@@ -419,6 +419,7 @@ main.fold-streak .sk-head,main.fold-waiting .wtitle{font-size:inherit}
 .pick .txt b{font-weight:600}
 .pick .txt p{margin:2px 0 0;font-size:13.5px;color:var(--muted)}
 .pick.on{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.pick.have{cursor:default} .pick.have .sico{color:var(--ok)} .pick.have .txt b{color:var(--muted)}
 .cmd{display:flex;gap:8px;align-items:center;background:var(--bg);border-radius:12px;padding:8px 8px 8px 12px}
 .cmd code{flex:1;min-width:0;font:13px/1.45 var(--mono);overflow-wrap:anywhere;color:var(--fg)}
 .fs{border:0;margin:0;padding:14px;border-radius:14px;background:var(--bg);display:flex;flex-direction:column;gap:10px;min-width:0}
@@ -2941,7 +2942,7 @@ async function fetchLogo(domain){
 // Updates: the kit on GitHub has version.json. When its number is higher than this page's, Today shows how to update
 // the Worklaude you already have (same link, same app; routines, answers and Drive stay). Raise KIT_VERSION here and
 // "version" in version.json together, in the same push.
-const KIT_VERSION = 13, KIT_REPO = "JaimeJr1/worklaude-kit", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/worklaude.html`;
+const KIT_VERSION = 14, KIT_REPO = "JaimeJr1/worklaude-kit", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/worklaude.html`;
 const UPDATE_MSG = `Publish the attached file as a new version of my existing Worklaude artifact, exactly as it is: use the file itself, don't retype or change it. Find it with list_artifacts (its title is Worklaude) and republish that one; don't make a new artifact. Declare the mcp capability for "Google Drive" with the tools search_files, read_file_content, create_file and trash_file, for "Gmail" with list_labels, and for "Google Calendar" with list_calendars, plus the desktop capability. Keep it pinned.`;
 let kitNew = null, updCopied = ""; // kitNew: {version, what, message} from GitHub, only when it's newer than this page
 async function checkKitVersion(){ // at most twice a day
@@ -3216,7 +3217,7 @@ function renderSetup(mode){
   const st3 = s.routinesDone ? "done" : s.folder ? "current" : "todo";
   const st4 = s.app ? "done" : s.folder ? "current" : "todo";
   const b3 = !routines.length
-    ? `<p>Add each routine you want on this page. You say when it runs, then paste a short block into the routine so it reports here.</p><button class="btn primary" type="button" data-act="add">Add a routine</button>`
+    ? `<p>Pick from the ready-made routines. Each one is made for you and reports here.</p><button class="btn primary" type="button" data-act="add">Add a routine</button>`
     : `${routineRows()}<button class="btn" type="button" data-act="add">Add another routine</button>`;
   const b4 = installState === "available"
     ? `<p>Gives the feed its own window and ${isWin() ? "taskbar" : "Dock"} icon. After installing, ${isWin() ? "right-click its taskbar icon → Pin to taskbar" : "right-click the Dock icon → Options → Keep in Dock"}.</p><button class="btn primary" type="button" data-act="install">Install as app</button><span class="sm" id="installmsg"></span>`
@@ -3257,6 +3258,7 @@ const ROUTINE_TOOLS = ["Bash","Read","Write","Edit","Glob","Grep","WebSearch","W
 const ROUTINE_MODEL = "claude-sonnet-5-5";
 const normName = s => String(s || "").toLowerCase().replace(/[^a-z]/g, "");
 const starterOf = id => STARTERS.find(s => s.id === id);
+const onFeed = s => routines.find(r => r.key === s.id || r.key.startsWith(s.id + "-") || normName(r.name) === normName(s.name)); // this ready-made routine is on the feed: by the key a setup gave it, or by its name
 const detectedTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; } };
 let wiz = null;          // saved progress: {step, picks, f, sched, tz, made, env, cv, done}
 let cc = null;           // Claude Code check: null | {busy} | {ok, bin} | {err:"app"|"access"|"missing"|"signin"|"other", bin?, msg?}
@@ -3267,7 +3269,7 @@ let creating = false;
 const wizRows = new Map(); // row id -> {st:"todo"|"busy"|"ok"|"err", text}
 let wizErr = "";           // the form's or a step's error line
 try { wiz = JSON.parse(lsGet("setup") || "null"); if (!wiz || typeof wiz !== "object" || !Number.isInteger(wiz.step)) wiz = null; } catch { wiz = null; }
-// The About you answers outlive a setup: the next one (Add starter routines) starts from them, so nothing is typed twice.
+// The About you answers outlive a setup: the next one (Add a routine) starts from them, so nothing is typed twice.
 const keepAbout = () => { if (wiz && wiz.f) lsSet("about", JSON.stringify({f:wiz.f, tz:wiz.tz, cv:wiz.cv, af:wiz.af})); };
 function lastAbout(){ try { const a = JSON.parse(lsGet("about") || "null"); return a && typeof a === "object" && a.f && typeof a.f === "object" ? a : null; } catch { return null; } }
 if (!lsGet("about")) keepAbout(); // a setup finished before this version
@@ -3860,11 +3862,17 @@ const SCREENS = [
     if (cc.err === "missing" || cc.err === "signin") return {title, sub, body:ccSteps(cc.err, cc.bin, cc.api), main:["Check again", "cc"]};
     return {title, sub, body:wrow("err", "Couldn't reach your routines", esc(cc.msg || "Unknown error.")), main:["Check again", "cc"]};
   },
-  function pick(){
-    return {title:"Pick your routines", sub:"They run in the cloud on a schedule, so your computer can be off. You can add more later.",
-      body:`${STARTERS.map(s => `<label class="pick ${wiz.picks.includes(s.id) ? "on" : ""}"><input type="checkbox" data-pick="${s.id}" id="w-pick-${s.id}" ${wiz.picks.includes(s.id) ? "checked" : ""}>
-        <span class="txt"><b>${esc(s.name)}</b><p>${esc(s.desc)}</p></span></label>`).join("")}
-        <p class="sm">Already have routines of your own? <button type="button" class="textbtn" data-wiz="hand">Add them by hand instead</button></p>`,
+  function pick(){ // the ready-made routines are the only way to add one: nothing about a routine is typed in
+    const have = s => !wiz.made[s.id] && !!onFeed(s); // on the feed before this setup: it isn't made a second time
+    if (wiz.picks.some(id => have(starterOf(id)))){ wiz.picks = wiz.picks.filter(id => !have(starterOf(id))); saveWiz(); }
+    const left = STARTERS.some(s => !have(s));
+    return {title: wiz.manual ? "Add a routine" : "Pick your routines",
+      sub: !left ? "Every ready-made routine is already on your feed." : wiz.manual ? "Pick the ones you want. They run in the cloud on a schedule, so your computer can be off."
+        : "They run in the cloud on a schedule, so your computer can be off. You can add more later.",
+      body:STARTERS.map(s => have(s)
+        ? `<div class="pick have"><span class="sico" aria-hidden="true">${CHECK_ICON}</span><span class="txt"><b>${esc(s.name)}</b><p>Already on your feed.</p></span></div>`
+        : `<label class="pick ${wiz.picks.includes(s.id) ? "on" : ""}"><input type="checkbox" data-pick="${s.id}" id="w-pick-${s.id}" ${wiz.picks.includes(s.id) ? "checked" : ""}>
+        <span class="txt"><b>${esc(s.name)}</b><p>${esc(s.desc)}</p></span></label>`).join(""),
       main:["Next", "next", !wiz.picks.length]};
   },
   function about(){
@@ -4004,12 +4012,6 @@ async function wizAct(act, b){
     const t = b.dataset.cmd;
     try { await navigator.clipboard.writeText(t); b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 2000); }
     catch { const c = b.previousElementSibling; const r = document.createRange(); r.selectNodeContents(c); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); b.textContent = isWin() ? "Press Ctrl+C" : "Press Cmd+C"; }
-    return;
-  }
-  if (act === "hand"){ // their own routines: make the folder, then the Add a routine form (with the copy-and-paste block)
-    b.disabled = true; b.textContent = "Making your folder…";
-    try { await ensureFolder(); } catch (e){ b.disabled = false; b.textContent = "Add them by hand instead"; wizErr = writeErrorText(e, "create the folder"); renderWizard(true); return; }
-    wiz.done = true; saveWiz(); manageOpen = true; formState = {editing:null}; render(); $("manage").scrollIntoView({behavior:"smooth", block:"start"});
     return;
   }
   if (act === "about"){
@@ -4357,7 +4359,7 @@ function renderManage(){
       <div class="links"><button class="btn" type="button" data-act="block" data-key="${esc(r.key)}">Paste block</button><button class="btn" type="button" data-act="edit" data-key="${esc(r.key)}">Edit</button><button class="btn danger" type="button" data-act="remove" data-key="${esc(r.key)}">Remove</button></div></div>`).join("") || `<p class="sm">No routines yet.</p>`}
     ${answers.length ? `<h2>Your saved answers</h2><p class="sm">Routines read these before they start, so they never ask the same thing twice.</p>
       ${answers.map((x, i) => `<div class="rrow"><div class="txt"><b>${esc(x.q)}</b><p class="sm">${esc(x.a)}</p></div><div class="links"><button class="btn danger" type="button" data-act="forget" data-key="${i}">Remove</button></div></div>`).join("")}` : ""}
-    <div class="links"><button class="btn primary" type="button" data-act="add">Add a routine</button><button class="btn" type="button" data-act="starters">Add starter routines</button>${setupMode() === null && setupSteps().count < 4 ? `<button class="btn" type="button" data-act="showsetup">Setup checklist</button>` : ""}<button class="btn" type="button" data-act="closemanage">Close</button></div>
+    <div class="links"><button class="btn primary" type="button" data-act="add">Add a routine</button>${setupMode() === null && setupSteps().count < 4 ? `<button class="btn" type="button" data-act="showsetup">Setup checklist</button>` : ""}<button class="btn" type="button" data-act="closemanage">Close</button></div>
     <p class="err-msg" id="manageerr" hidden></p>`;
 }
 
@@ -4503,13 +4505,12 @@ document.addEventListener("click", async ev => {
       else { formState = {block:feedBlock(key), name:r.name, url:r.url}; render(); $("manage").scrollIntoView({behavior:"smooth", block:"start"}); }
       return;
     }
-    if (act === "add"){ manageOpen = true; formState = {editing:null}; render(); $("manage").scrollIntoView({behavior:"smooth", block:"start"}); return; }
+    if (act === "add"){ manageOpen = false; formState = null; newWiz(2); wiz.manual = true; saveWiz(); wizRows.clear(); cc = null; render(); window.scrollTo(0, 0); return; } // the ready-made routines (the Pick step)
     if (act === "edit"){ formState = {editing:key}; render(); return; }
     if (act === "block"){ const r = routines.find(x => x.key === key); formState = {block:feedBlock(key), name:r.name, url:r.url}; render(); return; }
     if (act === "closeform"){ formState = null; render(); return; }
     if (act === "closemanage"){ manageOpen = false; render(); return; }
     if (act === "forget") return forgetAnswer(Number(key));
-    if (act === "starters"){ manageOpen = false; newWiz(2); wiz.manual = true; saveWiz(); wizRows.clear(); cc = null; render(); window.scrollTo(0, 0); return; }
     if (act === "remove") return removeRoutine(b, key);
     if (act === "copy"){
       const t = $("blocktext");

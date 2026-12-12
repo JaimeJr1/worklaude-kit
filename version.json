@@ -1,4 +1,4 @@
 {
-  "version": 13,
-  "what": "In the setup, steps that are not done yet show a small dot. The open circles looked like buttons to select."
+  "version": 14,
+  "what": "Add a routine now shows the ready-made routines to pick from. The form that asked for a routine's name, times and link is gone, and a routine that is already on your feed can't be added twice."
 }

@@ -59,7 +59,7 @@ Open Worklaude (Dock or Launchpad on a Mac, Start menu on Windows) and follow it
 
 The steps check that Claude Code is installed and signed in on your computer (if not, they show the one command to paste), check your connectors, then create each routine with its instructions written from your answers and the feed step already in it. **Run it now** on the last screen shows a first card within a few minutes.
 
-Already have routines of your own? On the Pick step choose **Add them by hand instead**: the page makes the folder and shows a short block to paste at the end of each routine. Starter routines can be added later from **Manage routines → Add starter routines**.
+Want more later? **Manage routines → Add a routine** shows the same ready-made routines. The ones already on your feed are marked and can't be added twice. A routine you added by hand in an earlier version stays on your feed.
 
 ### On Windows
 
