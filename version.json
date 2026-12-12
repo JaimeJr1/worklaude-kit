@@ -1,4 +1,4 @@
 {
-  "version": 14,
-  "what": "Add a routine now shows the ready-made routines to pick from. The form that asked for a routine's name, times and link is gone, and a routine that is already on your feed can't be added twice."
+  "version": 15,
+  "what": "A job shortlist with applications still open now stays on screen: a newer list waits until you finish them, and the routine pauses in Claude meanwhile. Older copies of your routines in Claude are switched off and listed in Manage routines, with a link to delete each."
 }

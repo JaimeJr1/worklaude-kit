@@ -1449,6 +1449,8 @@ const trigOf = r => (/\b(trig_[A-Za-z0-9]+)\b/.exec(String(r && r.url || "")) ||
 const runNowState = new Map(); // routine key -> "starting" | error text
 const RUN_GAP = 30*6e4; // runs started from here: one at a time, and at least 30 minutes apart
 function runLock(r, now = Date.now()){
+  const open = isShortlist(r) ? openList(r.key) : null;
+  if (open) return {why:"open", n:open.n}; // a new search would start a new list while jobs of this one are still open
   const last = Number(lsGet("runnow:" + r.key) || 0);
   if (!last) return null;
   const f = latestFor(r.key), e = f ? entries.get(f.id) : null, rep = f ? fileTime(f, e && !e.error ? e : null) : 0;
@@ -1456,7 +1458,7 @@ function runLock(r, now = Date.now()){
   if (now - last < RUN_GAP) return {why:"gap", until:last + RUN_GAP};
   return null;
 }
-const lockNote = l => l.why === "running" ? "It's already running. You can start it again once its results are in." : `You can start it again at ${fmtTime(l.until)}.`;
+const lockNote = l => l.why === "open" ? `Finish the ${l.n} open job${l.n === 1 ? "" : "s"} first. A new search starts a new list.` : l.why === "running" ? "It's already running. You can start it again once its results are in." : `You can start it again at ${fmtTime(l.until)}.`;
 function runNowHtml(r){
   const trig = trigOf(r), st = runNowState.get(r.key);
   if (!trig) return "";
@@ -2127,10 +2129,125 @@ function laneSave(lane, sid, jobs){ // after a run. jobs: how many new jobs it s
   lsSet("lane:" + lane, JSON.stringify({sid, at: Date.now(), n: (same ? o.n : 0) + jobs}));
 }
 const ownSess = s => s && s.sess && Date.now() - (s.at || 0) < OWN_FOR ? s.sess : ""; // the session that has this job's tab
+// --- one shortlist open at a time --------------------------------------------------------------------------------
+// The feed shows a routine's newest result, and Apply keeps each job's progress under the list it was pressed on. A
+// result that landed while jobs were still open used to take that list, and its buttons (I signed in, I submitted it),
+// off the screen. Now a job shortlist with jobs still open on this computer stays on screen and a newer result waits
+// behind it. While it is open the routine is switched off in Claude, so its schedule can't make another list, and Find
+// more jobs is off. A job is open while Apply works on it, while it waits for you (a sign-in, a question) or while its
+// form is filled and you haven't said whether you submitted it. A job nobody touched for 3 days stops holding its list.
+const HOLD_FOR = 3*864e5, OPEN_STATUS = ["review", "question", "signin"];
+function openJobs(id){ // job numbers of a list that are still open here
+  const out = new Set(filling.get(id) || []), from = Math.max(Date.now() - HOLD_FOR, Number(lsGet("openskip:" + id) || 0));
+  for (const [n, s] of Object.entries(fillState(id))) if (s && OPEN_STATUS.includes(s.status) && (s.at || 0) > from) out.add(Number(n));
+  return out;
+}
+function openList(key){ // the list to keep on screen: the routine's oldest result (of its last 7) with open jobs. null: show the newest
+  const mine = files.filter(f => keyOf(f.title) === key).slice(0, 7).map(f => { const e = entries.get(f.id); return e && !e.error ? {f, e, id: runSidOf(e) || f.id} : null; }).filter(Boolean);
+  const old = [...mine].reverse().find(x => openJobs(x.id).size);
+  if (!old) return null;
+  const top = mine.find(x => x.id === old.id), newest = latestFor(key); // a run's later files (swapped jobs) belong to the same list
+  return {f: top.f, e: top.e, id: old.id, n: openJobs(old.id).size, newer: newest && newest.id !== top.f.id ? newest : null};
+}
+// Only a routine this computer switched off is switched back on from here; one you had switched off yourself stays off.
+const pausedHere = key => /^trig_/.test(lsGet("paused:" + key) || "");
+let pauseBusy = false, pauseAgain = false, pauseFailAt = 0;
+async function syncPause(){
+  if (pauseBusy){ pauseAgain = true; return; } // things changed while Claude was answering: look once more afterwards
+  if (ccHere !== "ok" || access !== "granted" || !canChat() || Date.now() - pauseFailAt < 10*6e4) return;
+  pauseBusy = true;
+  try {
+    for (const r of routines.filter(isShortlist)){
+      const trig = trigOf(r), mark = lsGet("paused:" + r.key) || "", open = !!openList(r.key);
+      if (open && !mark && trig){
+        lsSet("paused:" + r.key, "no"); // one try for each time a list is open; without it the list still stays on screen
+        const bin = await findClaude(), got = await remoteTrigger(bin, {action:"get", trigger_id:trig}), t = got && (got.trigger || got);
+        if (t && t.enabled === true){ await remoteTrigger(bin, {action:"update", trigger_id:trig, body:{enabled:false}}); lsSet("paused:" + r.key, trig); render(); }
+      } else if (!open && /^trig_/.test(mark)){
+        try { await remoteTrigger(await findClaude(), {action:"update", trigger_id:mark, body:{enabled:true}}); } catch (e){ pauseFailAt = Date.now(); throw e; } // tried again at the next refresh
+        lsSet("paused:" + r.key, null); render();
+      } else if (!open && mark) lsSet("paused:" + r.key, null);
+    }
+  } catch {} finally { pauseBusy = false; if (pauseAgain){ pauseAgain = false; setTimeout(syncPause, 0); } }
+}
+function openNoteHtml(x){ // above the jobs of a list that is kept on screen
+  const o = x.open;
+  if (!o || !(o.newer || o.paused)) return "";
+  const jobs = `${o.n} open job${o.n === 1 ? "" : "s"}`, name = esc(x.r.name);
+  const text = o.newer ? `<b>A newer list is waiting (${o.newer.jobs ? `${o.newer.jobs} jobs, ` : ""}${esc(fmtWhen(o.newer.at))}).</b> It shows up here when you finish the ${jobs} below.${o.paused ? ` ${name} is paused in Claude until then.` : ""}`
+    : `<b>${name} is paused in Claude until you finish the ${jobs} below.</b> A new list can't replace this one while you're still applying.`;
+  return `<div class="note"><p>${text}</p>
+    <div class="links"><button type="button" class="textbtn" data-act="skipopen" data-key="${esc(x.r.key)}">${o.newer ? "Show the new list now" : "Don't wait for these jobs"}</button></div></div>`;
+}
+
+// --- one routine of each kind in Claude ------------------------------------------------------------------------------
+// Claude keeps every routine ever made, so a routine that was made a second time left its older copy running next to
+// it. Each routine on the feed is one routine in Claude: the one its newest settings point to. Any other routine in the
+// account that writes results for the same feed routine is an old copy, and so is the older of two job shortlists. Worklaude
+// switches old copies off and names them "(old copy, delete me)". Claude's routines API can't delete a routine, so Manage
+// routines lists them, each with a link to its page, where you can delete it.
+const OLD_TAG = "(old copy, delete me)", LEFT_RE = /\((?:old copy|unused copy), delete me\)|\(delete me\)/i, TIDY_GAP = 6*36e5;
+let tidying = false, tidyAt = 0;
+function oldCopies(){ try { const a = JSON.parse(lsGet("oldcopies") || "[]"); return Array.isArray(a) ? a.filter(o => o && /^trig_[A-Za-z0-9]+$/.test(o.id || "")) : []; } catch { return []; } }
+function feedKeyOf(t){ // the feed routine a routine in Claude writes results for, when it writes to this feed's folder
+  const p = String((t && t.derived_state && t.derived_state.prompt) || ""), m = folderId && p.includes(folderId) ? /"routine"\s*:\s*"([a-z0-9-]{1,30})"/.exec(p) : null;
+  return m ? m[1] : null;
+}
+async function tidyRoutines(force){
+  if (tidying || ccHere !== "ok" || access !== "granted" || !canChat() || setupMode() === "wizard" || !routines.length || !folderId || filling.size) return;
+  if (!force && Date.now() - tidyAt < TIDY_GAP) return;
+  tidying = true; tidyAt = Date.now();
+  try {
+    const bin = await findClaude(), list = ((await remoteTrigger(bin, {action:"list"})) || {}).data;
+    if (!Array.isArray(list)) return;
+    const used = new Set(routines.map(trigOf).filter(Boolean)), byKey = new Map(routines.map(r => [r.key, r]));
+    const old = new Map(); // routine id -> {t, drop: the feed routine that leaves the feed with it}
+    for (const t of list){
+      if (used.has(t.id)) continue;
+      const r = byKey.get(feedKeyOf(t));
+      if ((r && trigOf(r)) || (t.enabled === false && LEFT_RE.test(t.name || ""))) old.set(t.id, {t});
+    }
+    const lists = routines.filter(r => isShortlist(r) && trigOf(r)).map(r => ({r, t: list.find(t => t.id === trigOf(r))})).filter(x => x.t)
+      .sort((a, b) => Date.parse(b.t.created_at) - Date.parse(a.t.created_at));
+    for (const x of lists.slice(1)) if (!openList(x.r.key)) old.set(x.t.id, {t: x.t, drop: x.r}); // two job shortlists: the newer one stays
+    const had = new Set(oldCopies().map(o => o.id)), out = [];
+    for (const {t, drop} of old.values()){
+      let on = t.enabled !== false, name = String(t.name || "Routine");
+      if (on || !LEFT_RE.test(name)){
+        const next = LEFT_RE.test(name) ? name : `${name.slice(0, 79 - OLD_TAG.length)} ${OLD_TAG}`;
+        try { await remoteTrigger(bin, {action:"update", trigger_id:t.id, body:{name:next, enabled:false}}); on = false; name = next; } catch {} // Claude refused: it is listed as still on
+      }
+      if (drop && !on){
+        for (const f of configFiles.filter(f => configKeyOf(f.title) === drop.key)) await mcp.callTool(DRIVE, "trash_file", {fileId:f.id}).catch(() => {});
+        configFiles = configFiles.filter(f => configKeyOf(f.title) !== drop.key);
+        lsSet("paused:" + drop.key, null);
+      }
+      out.push({id:t.id, name:name.slice(0, 80), on});
+    }
+    lsSet("oldcopies", out.length ? JSON.stringify(out) : null);
+    if (out.some(o => !had.has(o.id))) lsSet("oldnote", "1");
+    if (!out.length) lsSet("oldnote", null);
+    rebuildRoutines(); render();
+  } catch {} finally { tidying = false; }
+}
+function oldCopiesHtml(){ // in Manage routines
+  const a = oldCopies();
+  if (!a.length) return "";
+  return `<h2>Old copies in Claude</h2><p class="sm">A newer routine does the same job, so Worklaude switched these off. Claude only deletes a routine from its own page: open it, open the menu next to its name and choose Delete. It leaves this list after that.</p>
+    ${a.map(o => `<div class="rrow"><div class="txt"><b>${esc(o.name)}</b><p class="sm">${o.on ? "Still on: Claude didn't let Worklaude switch it off. Switch it off or delete it on its page." : "Switched off"}</p></div>
+      <div class="links">${claudeLink("https://claude.ai/code/routines/" + o.id, "Open to delete", "btn")}</div></div>`).join("")}`;
+}
+function oldNoteHtml(){ // on Today, once after old copies were found
+  const n = oldCopies().length;
+  if (!n || lsGet("oldnote") !== "1" || setupMode() === "wizard") return "";
+  return `<div class="note"><p><b>${n} old routine ${n === 1 ? "copy is" : "copies are"} switched off in Claude.</b> ${n === 1 ? "It" : "Each"} had a newer routine doing the same job. To delete ${n === 1 ? "it" : "them"}, open Manage routines: it links to ${n === 1 ? "its" : "each one's"} page in Claude.</p>
+    <div class="links"><button type="button" class="textbtn" data-act="oldnoteok">OK</button></div></div>`;
+}
+
 async function fillHere(v, jobs, extra){
   const id = v.listId, key = fillKey(v);
   if (!jobs.length || filling.size || !canChat()) return false;
-  filling.set(id, jobs.map(it => it.n)); fillingKey = key; fillPhase = "prep"; chatError.delete(key); render();
+  filling.set(id, jobs.map(it => it.n)); fillingKey = key; fillPhase = "prep"; chatError.delete(key); render(); syncPause();
   const st = fillState(id), answered = numsIn("answered", id), lines = [];
   const final = new Map(), reached = new Set(); // job number -> how it ended; jobs that got to the fill step
   const put = (it, s) => { final.set(it.n, s.status); st[it.n] = {...s, at: Date.now()}; if (s.status === "question") answered.delete(it.n); lsSet("fill:" + id, JSON.stringify(st)); saveNums("answered", id, answered); lines.push(fillLine(it, s)); };
@@ -2201,7 +2318,7 @@ async function fillHere(v, jobs, extra){
   } catch (e){
     fillError(e, key);
     if (lines.length) addFillMsg(key, lines.join("\n\n"));
-  } finally { filling.delete(id); fillingKey = null; fillPhase = ""; if (cl) settleClaims(cl.mine, final, reached); render(); checkAccess(); nextSignin(); }
+  } finally { filling.delete(id); fillingKey = null; fillPhase = ""; if (cl) settleClaims(cl.mine, final, reached); render(); checkAccess(); nextSignin(); syncPause(); }
   return ok;
 }
 // I signed in, under a job that waits for your sign-in. One at a time, like Apply (it drives this computer's Chrome): a
@@ -2241,7 +2358,7 @@ async function continueSignin(v, n, extra){
     if (chromeHere && chromeHere.err === "nolink") chromeHere = null;
     ok = true;
   } catch (e){ fillError(e, key); }
-  finally { filling.delete(id); fillingKey = null; fillPhase = ""; render(); checkAccess(); nextSignin(); }
+  finally { filling.delete(id); fillingKey = null; fillPhase = ""; render(); checkAccess(); nextSignin(); syncPause(); }
   return ok;
 }
 // Apply again for one job, with what you just answered. A job that came through a sign-in carries on in its form.
@@ -2252,7 +2369,7 @@ function settleJob(id, n, how){ // "Don't submit", or "I submitted it"
   st[n] = {...s, status: how, note: how === "skipped" ? "You chose not to submit it." : "", at: Date.now()}; lsSet("fill:" + id, JSON.stringify(st));
   logQueue = logQueue.then(waitLog).then(() => fixForm(it.company, it.url || s.form, how)).catch(() => {});
   if (how === "submitted") packetToDrive(it, s); else releaseClaim(it);
-  addFillMsg(fillKey(v), fillLine(it, st[n])); render();
+  addFillMsg(fillKey(v), fillLine(it, st[n])); render(); syncPause();
 }
 function openFillFile(id, n, what, b){
   const s = fillState(id)[n], path = s && (what === "cover" ? s.cover : s.resume);
@@ -2942,7 +3059,7 @@ async function fetchLogo(domain){
 // Updates: the kit on GitHub has version.json. When its number is higher than this page's, Today shows how to update
 // the Worklaude you already have (same link, same app; routines, answers and Drive stay). Raise KIT_VERSION here and
 // "version" in version.json together, in the same push.
-const KIT_VERSION = 14, KIT_REPO = "JaimeJr1/worklaude-kit", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/worklaude.html`;
+const KIT_VERSION = 15, KIT_REPO = "JaimeJr1/worklaude-kit", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/worklaude.html`;
 const UPDATE_MSG = `Publish the attached file as a new version of my existing Worklaude artifact, exactly as it is: use the file itself, don't retype or change it. Find it with list_artifacts (its title is Worklaude) and republish that one; don't make a new artifact. Declare the mcp capability for "Google Drive" with the tools search_files, read_file_content, create_file and trash_file, for "Gmail" with list_labels, and for "Google Calendar" with list_calendars, plus the desktop capability. Keep it pinned.`;
 let kitNew = null, updCopied = ""; // kitNew: {version, what, message} from GitHub, only when it's newer than this page
 async function checkKitVersion(){ // at most twice a day
@@ -2966,8 +3083,9 @@ function renderUpdate(){
   const show = !!kitNew && setupMode() !== "wizard" && Date.now() - later > 3*864e5;
   const upg = lsGet("upgnote") === "1" && setupMode() !== "wizard";
   const blocked = setupMode() !== "wizard" ? blockedShortlist() : null;
-  box.hidden = !show && !upg && !blocked;
-  setHtml(box, (blocked ? sitesNoteHtml(blocked) : "") + (upg ? `<div class="note"><p><b>Your job shortlist got better.</b> From its next run it lists jobs only from the companies' own job sites, and every job is checked to be still open. Your answers stay as they were.</p>
+  const oldNote = oldNoteHtml();
+  box.hidden = !show && !upg && !blocked && !oldNote;
+  setHtml(box, oldNote + (blocked ? sitesNoteHtml(blocked) : "") + (upg ? `<div class="note"><p><b>Your job shortlist got better.</b> From its next run it lists jobs only from the companies' own job sites, and every job is checked to be still open. Your answers stay as they were.</p>
     <div class="links"><button type="button" class="textbtn" data-act="upgnoteok">OK</button></div></div>` : "") + (show ? `<div class="note"><p><b>A new version of Worklaude is out.</b>${kitNew.what ? " " + esc(kitNew.what) : ""}</p>
     <p>Updating takes about 3 minutes and keeps everything you've set up: routines, answers, your Drive folder, Chrome.</p>
     <ol class="steps"><li>Press <b>Download it</b>, then the download button at the top right of the file on that page.</li>
@@ -3084,6 +3202,13 @@ function render(){
     else if (dueEarlierToday && lastFetch && todaySlots.some(t => t < now - 3*36e5 && t > firstDue)) today.push({r, f:null, e:null, status:"missed"});
     if (next && (!reportedToday || todaySlots.some(t => t > now))) coming.push({r, next});
     if (!today.some(x => x.r === r)) today.push({r, f, e, older: true, idle: true, next, status: (e && !e.error && STATUS_LABEL[e.status] && e.status !== "missed") ? e.status : "idle"});
+  }
+  for (const x of today){ // a job shortlist with jobs still open stays on screen; a newer result waits behind it
+    const o = isShortlist(x.r) ? openList(x.r.key) : null;
+    if (!o) continue;
+    const ne = o.newer ? entries.get(o.newer.id) : null, at = fileTime(o.f, o.e);
+    x.open = {n: o.n, paused: pausedHere(x.r.key), newer: o.newer ? {at: fileTime(o.newer, ne && !ne.error ? ne : null), jobs: ne && !ne.error && Array.isArray(ne.items) ? ne.items.length : 0} : null};
+    if (x.f !== o.f || ["missed", "failed", "idle"].includes(x.status)) Object.assign(x, {f: o.f, e: o.e, idle: false, older: !sameLocalDay(at, now), status: x.status === "running" ? "running" : "worked"});
   }
 
   const scheduledToday = routines.filter(r => slots(r, now, 1).some(t => sameLocalDay(t, now)) || today.some(x => x.r === r && !x.older)).length;
@@ -3258,7 +3383,7 @@ const ROUTINE_TOOLS = ["Bash","Read","Write","Edit","Glob","Grep","WebSearch","W
 const ROUTINE_MODEL = "claude-sonnet-5-5";
 const normName = s => String(s || "").toLowerCase().replace(/[^a-z]/g, "");
 const starterOf = id => STARTERS.find(s => s.id === id);
-const onFeed = s => routines.find(r => r.key === s.id || r.key.startsWith(s.id + "-") || normName(r.name) === normName(s.name)); // this ready-made routine is on the feed: by the key a setup gave it, or by its name
+const onFeed = s => routines.find(r => r.key === s.id || r.key.startsWith(s.id + "-") || normName(r.name) === normName(s.name) || (s.id === "job-shortlist" && isShortlist(r))); // this ready-made routine is on the feed: by the key a setup gave it, or by its name
 const detectedTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; } };
 let wiz = null;          // saved progress: {step, picks, f, sched, tz, made, env, cv, done}
 let cc = null;           // Claude Code check: null | {busy} | {ok, bin} | {err:"app"|"access"|"missing"|"signin"|"other", bin?, msg?}
@@ -3478,7 +3603,7 @@ async function makeRoutine(bin, s){
   if (!m.cfg){
     rowSet(s.id, "busy", "Adding it to your feed…");
     await writeConfig(configFor(s, m));
-    m.cfg = true; saveWiz();
+    m.cfg = true; saveWiz(); tidyAt = 0;
   }
   rowSet(s.id, "ok", "Runs " + describeSchedule(cleanConfig(configFor(s, m))));
   return true;
@@ -4102,7 +4227,7 @@ function rowHtml(x){
   const v = viewOf(x), bad = v.status === "failed" || v.status === "missed" || v.status === "running";
   return `<button type="button" class="row" data-open="${esc(v.r.key)}">
     <span class="ico" style="background:var(--${v.r.tint})">${ICONS[v.r.icon]}</span>
-    <span class="txt"><span class="big${x.idle ? " dimtxt" : ""}">${esc(v.headline)}</span><span class="sm">${esc(v.r.name)}${v.when ? " · " + esc(v.when) : ""}${x.idle && x.next ? " · Next run " + esc(fmtWhen(x.next)) : ""}${bad ? ` · <span class="st ${v.status}">${STATUS_LABEL[v.status]}</span>` : ""}</span></span>
+    <span class="txt"><span class="big${x.idle ? " dimtxt" : ""}">${esc(v.headline)}</span><span class="sm">${esc(v.r.name)}${v.when ? " · " + esc(v.when) : ""}${x.idle && x.next ? " · Next run " + esc(fmtWhen(x.next)) : ""}${x.open && x.open.newer ? " · New list waiting" : ""}${bad ? ` · <span class="st ${v.status}">${STATUS_LABEL[v.status]}</span>` : ""}</span></span>
     ${v.needsYou ? `<i class="dotnew" aria-label="Waiting for you"></i>` : ""}<em class="chev" aria-hidden="true">›</em>
   </button>`;
 }
@@ -4303,6 +4428,7 @@ function detailHtml(x){
     ${menuOpen ? menuHtml(v) : ""}
     <div><h2 class="title">${esc(r.name)}</h2><p class="sm">${v.when ? esc(v.when) : ""}${status === "failed" || status === "missed" || status === "running" ? ` · <span class="st ${status}">${STATUS_LABEL[status]}</span>` : ""}</p></div>
     <p class="head">${esc(v.headline)}</p>
+    ${openNoteHtml(x)}
     ${coverHtml(cover)}
     ${details ? `<p class="details">${esc(details)}</p>` : ""}
     ${status === "missed" || status === "failed" ? runNowHtml(r) : ""}
@@ -4359,6 +4485,7 @@ function renderManage(){
       <div class="links"><button class="btn" type="button" data-act="block" data-key="${esc(r.key)}">Paste block</button><button class="btn" type="button" data-act="edit" data-key="${esc(r.key)}">Edit</button><button class="btn danger" type="button" data-act="remove" data-key="${esc(r.key)}">Remove</button></div></div>`).join("") || `<p class="sm">No routines yet.</p>`}
     ${answers.length ? `<h2>Your saved answers</h2><p class="sm">Routines read these before they start, so they never ask the same thing twice.</p>
       ${answers.map((x, i) => `<div class="rrow"><div class="txt"><b>${esc(x.q)}</b><p class="sm">${esc(x.a)}</p></div><div class="links"><button class="btn danger" type="button" data-act="forget" data-key="${i}">Remove</button></div></div>`).join("")}` : ""}
+    ${oldCopiesHtml()}
     <div class="links"><button class="btn primary" type="button" data-act="add">Add a routine</button>${setupMode() === null && setupSteps().count < 4 ? `<button class="btn" type="button" data-act="showsetup">Setup checklist</button>` : ""}<button class="btn" type="button" data-act="closemanage">Close</button></div>
     <p class="err-msg" id="manageerr" hidden></p>`;
 }
@@ -4464,6 +4591,8 @@ document.addEventListener("click", async ev => {
     if (act === "showall"){ showAll.add(key); render(); return; }
     if (act === "nope") return toggleNope(key, Number(b.dataset.n));
     if (act === "tick") return toggleTick(key, Number(b.dataset.n));
+    if (act === "skipopen"){ const o = openList(key); if (o){ lsSet("openskip:" + o.id, String(Date.now())); render(); syncPause(); } return; }
+    if (act === "oldnoteok"){ lsSet("oldnote", null); return render(); }
     if (act === "tickall"){ const v = lastView && lastView.listId === key ? lastView : null; if (v) tickAll(v, b.dataset.on === "1"); return; }
     if (act === "sendplan") return sendPlan(key);
     if (act === "whychip"){ const cur = whyOf(key), w = b.dataset.v; drafts.set("why:" + key, (cur.includes(w) ? cur.filter(x => x !== w) : cur.concat(w)).join(", ")); render(); return; }
@@ -4532,7 +4661,7 @@ function openRoutine(key){
 }
 function closeRoutine(){ navigate("pop", () => { current = null; statsView = null; menuOpen = false; render(); window.scrollTo(0, listScroll); }); }
 document.addEventListener("keydown", ev => { if (ev.key === "Escape" && (current || statsView)) closeRoutine(); });
-$("managebtn").addEventListener("click", () => { manageOpen = !manageOpen; formState = null; render(); if (manageOpen) $("manage").scrollIntoView({behavior:"smooth", block:"start"}); });
+$("managebtn").addEventListener("click", () => { manageOpen = !manageOpen; formState = null; render(); if (manageOpen) tidyRoutines(true); if (manageOpen) $("manage").scrollIntoView({behavior:"smooth", block:"start"}); });
 
 async function createFolder(btn){
   btn.disabled = true; btn.textContent = "Creating…";
@@ -4672,7 +4801,9 @@ function onList(result){
   for (const f of configFiles) if (!configs.has(f.id)) readConfig(f);
   rebuildRoutines();
   for (const r of routines){ const f = latestFor(r.key); if (f) readEntry(f); }
+  for (const r of routines) if (isShortlist(r)) loadHistory(r.key); // an earlier list may still have open jobs
   render();
+  syncPause(); tidyRoutines();
 }
 function rebuildRoutines(){
   const seen = new Set(), out = [];
