@@ -1586,6 +1586,7 @@ function jobsFor(key, f, e, sid){
 function askedFor(id, sid, r){
   const here = fillsHere(r), set = here ? new Set() : numsIn("asked", id); // a list that applies here: jobs once sent to its cloud run (older versions) can be picked again
   if (filling.has(id)) filling.get(id).forEach(n => set.add(n));
+  upNext.forEach(q => { if (q.id === id) set.add(q.n); }); // a press that waits its turn (see upNext): as good as started
   if (sid && !here) for (const m of loadChat(sid)){ const g = /^Go ahead with ([\d, ]+)\.$/.exec(m.text); if (g) g[1].split(",").map(Number).filter(Number.isInteger).forEach(n => set.add(n)); }
   return set;
 }
@@ -1694,7 +1695,11 @@ async function sendPlan(id){
     }
   }
   drafts.delete("why:" + id); render();
-  if (fill){ const t0 = Date.now(); if (await fillHere(v, plan.go)) saveChat(fillKey(v), loadChat(fillKey(v)).concat({t:t0, text:goShow})); render(); }
+  if (fill){ // your press shows in Updates at once; it is taken back if Apply could not run
+    const t0 = Date.now(), key = fillKey(v); saveChat(key, loadChat(key).concat({t:t0, text:goShow}));
+    if (!(await fillHere(v, plan.go))) saveChat(key, loadChat(key).filter(m => m.t !== t0));
+    render();
+  }
 }
 // A question the run needs answered before it can fill a form
 // Saved answers: what the person filled in for a job once. Kept in the feed folder (the newest "answers__" file), which
@@ -1739,12 +1744,13 @@ function rememberAnswer(q, a){
 function forgetAnswer(i){ if (!answers[i]) return; answers.splice(i, 1); render(); saveAnswers().catch(() => {}); }
 async function answerAll(v, it){ // every field in the box, then Apply again for that job
   const id = v.listId, n = it.n, k = `${id}:${n}`, parts = [];
+  if (heard(id, n) || hearing.has(k)) return; // a second press while the first is being taken in
   for (const [i, q] of it.questions.entries()){
     const a = q.file ? pendingDocs.get(`${k}:${i}`) : String(drafts.get(`ans:${k}:${i}`) || "").trim().slice(0, 600);
     if (!a){ askNote.set(k, q.file ? "Choose the file first." : "Fill in each one first."); render(); return; }
     parts.push([q, a]);
   }
-  askNote.delete(k);
+  askNote.delete(k); hearing.add(k);
   const said = [];
   try {
     for (const [q, a] of parts){
@@ -1752,12 +1758,8 @@ async function answerAll(v, it){ // every field in the box, then Apply again for
       else { const name = await saveDoc(a); said.push(`${q.q}: the file docs/${name}`); }
     }
   } catch (e){ askNote.set(k, "Couldn't save the file: " + String(e && e.message || e).slice(0, 120)); render(); return; }
-  const t0 = Date.now(), done = numsIn("answered", id); done.add(n); saveNums("answered", id, done); render();
-  if (await applyAgain(v, it, {n, a: said.join("; ")})){
-    saveChat(fillKey(v), loadChat(fillKey(v)).concat({t:t0, text:`${n}. ${it.company}: ${said.map(s => s.replace(/^.*?: /, "")).join(", ")}`}));
-    it.questions.forEach((q, i) => { drafts.delete(`ans:${k}:${i}`); pendingDocs.delete(`${k}:${i}`); });
-  } else { const b = numsIn("answered", id); b.delete(n); saveNums("answered", id, b); }
-  render();
+  finally { hearing.delete(k); }
+  return heardAnswer(v, it, {n, a: said.join("; ")}, `${n}. ${it.company}: ${said.map(s => s.replace(/^.*?: /, "")).join(", ")}`);
 }
 async function answerJob(id, n){
   const v = lastView, it = v && v.listId === id ? v.items.find(x => x.n === n) : null;
@@ -1765,12 +1767,7 @@ async function answerJob(id, n){
   if (it && it.questions && fillsHere(v.r)) return answerAll(v, it);
   if (!it || !text || (!v.sid && !fillsHere(v.r))) return;
   rememberAnswer(it.question, text); // kept even if the send fails, so it's filled in next time
-  if (fillsHere(v.r)){
-    const t0 = Date.now(), a = numsIn("answered", id); a.add(n); saveNums("answered", id, a); render();
-    if (await applyAgain(v, it, {n, a:`${it.question}: ${text}`})){ saveChat(fillKey(v), loadChat(fillKey(v)).concat({t:t0, text:`${n}. ${it.company}: ${text}`})); drafts.delete(`ans:${id}:${n}`); }
-    else { const b = numsIn("answered", id); b.delete(n); saveNums("answered", id, b); }
-    render(); return;
-  }
+  if (fillsHere(v.r)) return heardAnswer(v, it, {n, a:`${it.question}: ${text}`}, `${n}. ${it.company}: ${text}`);
   const next = v.r.action === "cover_letters" ? "Use it and finish that job now." : "Use it to fill that form now. Do not submit anything.";
   const ok = await sendToRun(v.sid, `Answer for ${n}. ${it.company}, ${it.role}. You asked: ${it.question} My answer: ${text.replace(/[.!?\s]*$/, ".")} ${next} It's saved in my answers file too, so use it for any later job that needs the same.`,
     {show: `${n}. ${it.company}: ${text}`});
@@ -2248,10 +2245,20 @@ async function fillHere(v, jobs, extra){
   const id = v.listId, key = fillKey(v);
   if (!jobs.length || filling.size || !canChat()) return false;
   filling.set(id, jobs.map(it => it.n)); fillingKey = key; fillPhase = "prep"; chatError.delete(key); render(); syncPause();
-  const st = fillState(id), answered = numsIn("answered", id), lines = [];
+  const st = fillState(id), lines = [];
   const final = new Map(), reached = new Set(); // job number -> how it ended; jobs that got to the fill step
-  const put = (it, s) => { final.set(it.n, s.status); st[it.n] = {...s, at: Date.now()}; if (s.status === "question") answered.delete(it.n); lsSet("fill:" + id, JSON.stringify(st)); saveNums("answered", id, answered); lines.push(fillLine(it, s)); };
-  let ok = false, cl = null;
+  // Each result is added to what is saved now, not to what was saved when Apply started: a button pressed meanwhile
+  // (I submitted it, Don't submit, an answer) is kept. A job with a result is no longer being worked on, so its own
+  // buttons (an answer, I signed in) work while Apply goes on with the others.
+  const put = (it, s) => {
+    final.set(it.n, s.status);
+    if (filling.has(id)) filling.set(id, filling.get(id).filter(n => n !== it.n));
+    const cur = fillState(id); cur[it.n] = st[it.n] = {...s, at: Date.now()}; lsSet("fill:" + id, JSON.stringify(cur));
+    if (s.status === "question"){ const a = numsIn("answered", id); a.delete(it.n); saveNums("answered", id, a); }
+    lines.push(fillLine(it, s));
+  };
+  let ok = false, cl = null, told = false;
+  const tell = () => { if (lines.length){ addFillMsg(key, lines.join("\n\n")); lines.length = 0; told = true; render(); } }; // to Updates, as soon as it is known
   try {
     if (!(await hasChrome())){ chromeHere = {err:"nochrome"}; throw new Error("Chrome isn't set up on this computer yet. The steps are at the top of Today"); }
     const cv = await cvHere(), mode = resumeMode();
@@ -2293,6 +2300,7 @@ async function fillHere(v, jobs, extra){
         if (wait){ put(it, {status:"signin", site: clip(x.site, 30), form: safeUrl(x.form_url) || "", note, rel, resume, cover, answers: pdir + sep + "answers.md", sess: p1.sid}); continue; }
         go.push({it, x, rel, pdir, resume, cover, note});
       }
+      tell(); // what the first step found: answer or sign in while the forms are being filled
       if (go.length){
         fillPhase = "fill"; go.forEach(g => reached.add(g.it.n)); render();
         const p2 = await claudeRun("fill.md", fillBrief(go, docs, dir, sep), {chrome:true, edit:"./packets/**", sess:p1.sid});
@@ -2311,27 +2319,54 @@ async function fillHere(v, jobs, extra){
         }
       }
     }
-    if (lines.some(l => /submitted ✓/.test(l)) && folderId) lines.push("What each one sent is in Applications, in your Worklaude folder in Google Drive.");
-    addFillMsg(key, lines.length ? lines.join("\n\n") : "Nothing was done. Check the tabs in Chrome.");
+    if ([...final.values()].includes("submitted") && folderId) lines.push("What each one sent is in Applications, in your Worklaude folder in Google Drive.");
+    if (lines.length || !told) addFillMsg(key, lines.length ? lines.join("\n\n") : "Nothing was done. Check the tabs in Chrome.");
     if (chromeHere && chromeHere.err === "nolink") chromeHere = null;
     ok = true;
   } catch (e){
     fillError(e, key);
     if (lines.length) addFillMsg(key, lines.join("\n\n"));
-  } finally { filling.delete(id); fillingKey = null; fillPhase = ""; if (cl) settleClaims(cl.mine, final, reached); render(); checkAccess(); nextSignin(); syncPause(); }
+  } finally { filling.delete(id); fillingKey = null; fillPhase = ""; if (cl) settleClaims(cl.mine, final, reached); render(); checkAccess(); nextUp(); syncPause(); }
   return ok;
 }
-// I signed in, under a job that waits for your sign-in. One at a time, like Apply (it drives this computer's Chrome): a
-// press while another job is being filled lines the job up, and it starts when that one ends.
-const signinNext = []; // {v, id, n}
+// Presses that need Chrome: I signed in, and an answer to what Claude asked. Apply drives this computer's Chrome one job
+// at a time, but a press never has to wait for it: it is taken in at once (the answer is saved, its job says Next in
+// line, Updates shows it) and it starts when the job before it ends. The line is kept only while the app is open: after
+// a restart the question box is back, filled in with the saved answer.
+const upNext = []; // {v, id, n, kind: "signin" | "answer", extra, t}
+const linedUp = (id, n) => upNext.some(q => q.id === id && q.n === n);
+const heard = (id, n) => linedUp(id, n) || (filling.get(id) || []).includes(n); // Claude has it: in line, or being used now
+const hearing = new Set(); // "<list>:<job>" while an answer's file is being saved
+// The answer box is replaced by "Got it" or "Using it now" only while that is true (a list that applies in the cloud: once sent)
+const answerSent = (r, id, n) => numsIn("answered", id).has(n) && (!fillsHere(r) || heard(id, n));
 function pressContinue(id, n){
   const v = lastView && lastView.listId === id ? lastView : null;
   if (!v) return;
   if (!filling.size) return continueSignin(v, n);
-  if (!signinNext.some(q => q.id === id && q.n === n)) signinNext.push({v, id, n});
+  if (!linedUp(id, n)) upNext.push({v, id, n, kind:"signin"});
   render();
 }
-function nextSignin(){ const q = signinNext.shift(); if (q) setTimeout(() => continueSignin(q.v, q.n), 0); }
+function nextUp(){ const q = upNext.shift(); if (q) setTimeout(() => q.kind === "answer" ? useAnswer(q.v, q.n, q.extra, q.t) : continueSignin(q.v, q.n), 0); }
+function heardAnswer(v, it, extra, show){ // an answer just given: marked on its job and shown in Updates before Claude gets to it
+  const id = v.listId, n = it.n, t = Date.now();
+  if (heard(id, n)) return false;
+  const a = numsIn("answered", id); a.add(n); saveNums("answered", id, a);
+  saveChat(fillKey(v), loadChat(fillKey(v)).concat({t, text:show}));
+  if (filling.size){ upNext.push({v, id, n, kind:"answer", extra, t}); render(); return true; }
+  render();
+  return useAnswer(v, n, extra, t);
+}
+async function useAnswer(v, n, extra, t){ // Apply again for that job, with the answer
+  const id = v.listId, it = v.items.find(x => x.n === n), base = `ans:${id}:${n}`;
+  if (it && await applyAgain(v, it, extra)){
+    for (const k of [...drafts.keys()]) if (k === base || String(k).startsWith(base + ":")) drafts.delete(k);
+    for (const k of [...pendingDocs.keys()]) if (String(k).startsWith(`${id}:${n}:`)) pendingDocs.delete(k);
+    render(); return true;
+  }
+  const b = numsIn("answered", id); b.delete(n); saveNums("answered", id, b); // not used: its box comes back, still filled in
+  saveChat(fillKey(v), loadChat(fillKey(v)).filter(m => m.t !== t)); render();
+  return false;
+}
 async function continueSignin(v, n, extra){
   const id = v.listId, key = fillKey(v), it = v.items.find(x => x.n === n), s0 = fillState(id)[n];
   if (!it || !s0 || !s0.rel || filling.size || !canChat()) return false;
@@ -2358,7 +2393,7 @@ async function continueSignin(v, n, extra){
     if (chromeHere && chromeHere.err === "nolink") chromeHere = null;
     ok = true;
   } catch (e){ fillError(e, key); }
-  finally { filling.delete(id); fillingKey = null; fillPhase = ""; render(); checkAccess(); nextSignin(); syncPause(); }
+  finally { filling.delete(id); fillingKey = null; fillPhase = ""; render(); checkAccess(); nextUp(); syncPause(); }
   return ok;
 }
 // Apply again for one job, with what you just answered. A job that came through a sign-in carries on in its form.
@@ -2426,7 +2461,7 @@ function chatHtml(sid){ // no chat box: only what the run said back after a butt
   if (!canChat()) return "";
   const list = thread(sid), last = list[list.length-1];
   const busy = sending.has(sid), since = waitingSince(sid), min = chatMin();
-  const wait = fillingKey === sid ? `${FILL_WAIT[fillPhase] || "Applying on this computer."} Keep Worklaude open. If Chrome asks to let Claude use a site, choose Allow.` : busy ? "Sending…" : since ? (Date.now() - since < REPLY_WAIT ? "Waiting for Claude…" : "No update saved yet. Open the run from the ••• menu.") : "";
+  const wait = fillingKey === sid ? `${FILL_WAIT[fillPhase] || "Applying on this computer."} Keep Worklaude open. If Chrome asks to let Claude use a site, choose Allow.${upNext.length ? ` Next in line: the ${upNext.length === 1 ? "job" : upNext.length + " jobs"} you answered or signed in for.` : ""}` : busy ? "Sending…" : since ? (Date.now() - since < REPLY_WAIT ? "Waiting for Claude…" : "No update saved yet. Open the run from the ••• menu.") : "";
   const err = chatError.has(sid) ? `<p class="err-msg">${esc(chatError.get(sid))}</p>` : "";
   const perms = ([NO_ACCESS, WINDOW_HIDDEN].includes(chatError.get(sid)) || ACCESS_RETRY.test(chatError.get(sid) || "")) ?`<div class="links"><button type="button" class="btn" data-act="perms" data-key="${sid}">Turn on full access</button></div>` : "";
   if (!list.length && !wait && !err) return "";
@@ -4224,7 +4259,7 @@ function viewOf(x){
   const items = (status === "worked" || status === "running") && f && ok ? withFill(sid || f.id, jobsFor(r.key, f, e, sid)) : [];
   const listId = sid || (f ? f.id : "");
   const applied = items.length ? doneFor(listId, items).size : 0;
-  const asks = items.filter(it => it.question && !doneFor(listId, items).has(it.n) && !numsIn("answered", listId).has(it.n)).length + items.filter(it => it.status === "review" || it.status === "signin").length;
+  const asks = items.filter(it => it.question && !doneFor(listId, items).has(it.n) && !answerSent(r, listId, it.n)).length + items.filter(it => it.status === "review" || it.status === "signin").length;
   if (items.length && isShortlist(r)) queueLinks(items); // checked before you open the list
   const shown = items.length - (applied && isShortlist(r) ? items.filter(it => goneHere({r, listId}, it, doneFor(listId, items), askedFor(listId, sid, r))).length : 0);
   return {r, f, e, status, ok, headline: applied ? `${applied} of ${shown} applied` : headline, when, runUrl, sid, items, applied, listId,
@@ -4242,7 +4277,7 @@ function jobRow(v, it, done, no, asked, w){
   const id = v.listId;
   const now = (filling.get(id) || []).includes(it.n) ? PHASE_TAG[fillPhase] || "Applying" : "", other = !done.has(it.n) && it.status !== "review" ? otherClaim(it) : null;
   const tag = done.has(it.n) ? ` <span class="applied">${it.status === "filled" && !numsIn("applied", id).has(it.n) ? "Filled · press Submit" : "Applied"}</span>`
-    : now ? ` <span class="asked">${now}</span>` : it.status === "review" ? ` <span class="asked">Filled · check in Chrome</span>`
+    : now ? ` <span class="asked">${now}</span>` : linedUp(id, it.n) ? ` <span class="asked">Next in line</span>` : it.status === "review" ? ` <span class="asked">Filled · check in Chrome</span>`
     : it.status === "signin" ? ` <span class="asked">Waiting for your sign-in</span>`
     : other ? ` <span class="asked" title="${esc(claimWhy(other))}">${esc(claimTag(other))}</span>`
     : asked.has(it.n) && !jobGone(it) ? ` <span class="asked">${!fillsHere(v.r) && v.r.action === "cover_letters" ? "Drafting letter" : "Applying"}</span>` : it.status === "skipped" ? ` <span class="asked" style="color:var(--faint)">Skipped</span>`
@@ -4264,7 +4299,7 @@ function jobRow(v, it, done, no, asked, w){
       <p class="sm">Its form is open in a Chrome tab on this computer. Change anything you like there first.</p>
       <div class="pair"><button type="button" class="cta" data-act="selfsubmit" data-key="${k}" data-n="${n}">I submitted it</button><button type="button" class="btn" data-act="skipjob" data-key="${k}" data-n="${n}">Don't submit</button></div></div>`;
   } else if (it.status === "signin" && !done.has(it.n) && !no.has(it.n)){ // its form sits behind a sign-in: you sign in in its tab, then I signed in has Claude fill it
-    const s = fillState(id)[it.n] || {}, busy = (filling.get(id) || []).includes(it.n), lined = signinNext.some(q => q.id === id && q.n === it.n), who = esc(it.company) + (s.site ? " on " + esc(s.site) : "");
+    const s = fillState(id)[it.n] || {}, busy = (filling.get(id) || []).includes(it.n), lined = linedUp(id, it.n), who = esc(it.company) + (s.site ? " on " + esc(s.site) : "");
     const line = busy ? "Claude is looking at its Chrome tab. Leave that tab alone until it's done"
       : s.wait === "check" ? `${esc(s.site || it.company)} is showing a bot check in the tab. Claude never does those. Do it yourself, then press I did it`
       : s.wait === "failed" ? `Claude couldn't finish it${s.note ? ": " + esc(s.note.replace(/[.\s]+$/, "")) : ""}. Press Try again`
@@ -4274,19 +4309,19 @@ function jobRow(v, it, done, no, asked, w){
       ? `<button type="button" class="cta" data-act="signedin" data-key="${esc(id)}" data-n="${it.n}" ${busy || lined ? "disabled" : ""}>${busy ? "Filling in Chrome…" : lined ? "Next in line" : s.wait === "check" ? "I did it" : s.wait === "failed" ? "Try again" : "I signed in"}</button>`
       : `<p class="sm">Open the installed Worklaude app to continue.</p>`}</div>`;
   } else if (it.questions && fillsHere(v.r) && !done.has(it.n) && !no.has(it.n)){ // Apply here needs these for this job; typed answers are saved
-    const sent = numsIn("answered", id).has(it.n), busy = filling.size > 0, k = `${id}:${it.n}`;
+    const sent = answerSent(v.r, id, it.n), lined = linedUp(id, it.n), one = it.questions.length === 1, k = `${id}:${it.n}`;
     const field = (q, i) => {
       if (q.file){ const f = pendingDocs.get(`${k}:${i}`); return `<p class="q">${esc(q.q)}</p><div class="links"><label class="btn">${f ? "Choose another file" : "Choose the file"}<input type="file" data-docfile="${esc(k + ":" + i)}" hidden></label>${f ? `<span class="sm">${esc(f.name)}</span>` : ""}</div>`; }
       const dk = `ans:${k}:${i}`, known = savedAnswer(q.q); if (known && !drafts.has(dk)) drafts.set(dk, known.a);
       return `<p class="q">${esc(q.q)}</p><textarea data-draft="${esc(dk)}" maxlength="600" placeholder="Type it once; it's saved for next time" aria-label="${esc(q.q)} (for ${esc(it.company)})">${esc(drafts.get(dk) || "")}</textarea>`;
     };
-    ask = `<div class="ask"><p class="q"><b>Claude needs ${it.questions.length === 1 ? "this" : "these"} to apply:</b></p>${sent ? `<p class="sm">Using ${it.questions.length === 1 ? "it" : "them"} now ✓ Typed answers are saved, so they're never asked again.</p>` : canChat()
-      ? `${it.questions.map(field).join("")}${askNote.has(k) ? `<p class="err-msg">${esc(askNote.get(k))}</p>` : ""}<button type="button" class="btn" data-act="answer" data-key="${esc(id)}" data-n="${it.n}" ${busy ? "disabled" : ""}>${busy ? "Wait…" : "Apply with " + (it.questions.length === 1 ? "this" : "these")}</button>`
+    ask = `<div class="ask"><p class="q"><b>Claude needs ${one ? "this" : "these"} to apply:</b></p>${sent ? `<p class="sm">${lined ? `Got it ✓ Claude uses ${one ? "it" : "them"} right after the job it's on.` : `Using ${one ? "it" : "them"} now ✓`} Typed answers are saved, so they're never asked again.</p>` : canChat()
+      ? `${it.questions.map(field).join("")}${askNote.has(k) ? `<p class="err-msg">${esc(askNote.get(k))}</p>` : ""}<button type="button" class="btn" data-act="answer" data-key="${esc(id)}" data-n="${it.n}">Apply with ${one ? "this" : "these"}</button>${filling.size ? `<p class="sm">Claude is on another job. Answer now: it's used as soon as that one ends.</p>` : ""}`
       : `<p class="sm">Open the installed Worklaude app to answer ${it.questions.length === 1 ? "it" : "them"}.</p>`}</div>`;
   } else if (it.question && !done.has(it.n) && !no.has(it.n)){ // the run needs one thing for this job; the answer is saved so it's never asked again
-    const sent = numsIn("answered", id).has(it.n), busy = (!!v.sid && sending.has(v.sid)) || filling.size > 0, dk = `ans:${id}:${it.n}`, known = savedAnswer(it.question);
+    const here = fillsHere(v.r), sent = answerSent(v.r, id, it.n), lined = linedUp(id, it.n), busy = !here && ((!!v.sid && sending.has(v.sid)) || filling.size > 0), dk = `ans:${id}:${it.n}`, known = savedAnswer(it.question);
     if (known && !drafts.has(dk)) drafts.set(dk, known.a);
-    ask = `<div class="ask"><p class="q">Claude needs: ${esc(it.question)}</p>${sent ? `<p class="sm">${fillsHere(v.r) ? "Using it now ✓ Saved, so it's never asked again." : "Sent ✓ Saved, so no routine asks for it again."}</p>` : (v.sid || fillsHere(v.r)) && canChat()
+    ask = `<div class="ask"><p class="q">Claude needs: ${esc(it.question)}</p>${sent ? `<p class="sm">${lined ? "Got it ✓ Claude uses it right after the job it's on. Saved, so it's never asked again." : here ? "Using it now ✓ Saved, so it's never asked again." : "Sent ✓ Saved, so no routine asks for it again."}</p>` : (v.sid || here) && canChat()
       ? `<textarea data-draft="${esc(dk)}" maxlength="600" placeholder="Type it once; it's saved for next time" aria-label="${esc(it.question)} (for ${esc(it.company)})">${esc(drafts.get(dk) || "")}</textarea>${known ? `<p class="sm">Filled in from your saved answers.</p>` : ""}<button type="button" class="btn" data-act="answer" data-key="${esc(id)}" data-n="${it.n}" ${busy ? "disabled" : ""}>${busy ? (filling.size ? "Wait…" : "Sending…") : fillsHere(v.r) ? "Fill it in" : "Send"}</button>`
       : `<p class="sm">Open the installed Worklaude app to answer it.</p>`}</div>`;
   }
