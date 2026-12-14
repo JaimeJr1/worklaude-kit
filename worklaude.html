@@ -175,9 +175,9 @@ main.in-detail .center-col>:not(#detail):not(#notice):not(#access){display:none}
 .job input{appearance:none;-webkit-appearance:none;flex:none;width:22px;height:22px;margin:0;border:1.5px solid var(--faint);border-radius:50%;display:grid;place-content:center;cursor:pointer}
 .job input:checked{background:var(--accent);border-color:var(--accent)}
 .job .tickpad{flex:none;width:22px}
-.job .nope{flex:none;width:30px;height:30px;border:0;border-radius:50%;background:none;color:var(--faint);display:grid;place-content:center;cursor:pointer;padding:0;transition:transform .16s cubic-bezier(.32,.72,0,1),background-color .2s,color .2s}
-.job .nope svg{width:17px;height:17px}
-.job .nope:active{transform:scale(.88)}
+.job .nope,.job .bin{flex:none;width:30px;height:30px;border:0;border-radius:50%;background:none;color:var(--faint);display:grid;place-content:center;cursor:pointer;padding:0;transition:transform .16s cubic-bezier(.32,.72,0,1),background-color .2s,color .2s}
+.job .nope svg,.job .bin svg{width:17px;height:17px}
+.job .nope:active,.job .bin:active{transform:scale(.88)}
 .job .nope.on{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
 .job.noped>a,.job.noped>div{opacity:.42}
 .job.noped>a .pt,.job.noped>div .pt{text-decoration:line-through}
@@ -1531,6 +1531,7 @@ async function sendToRun(sid, text, opts){
 // replacements for the thumbs-down ones. Replacements show up here (a loading row until then) and wait for a go-ahead.
 // A run can save several result files. Jobs are kept by url across all of that run's files: a file with no items changes nothing.
 const THUMB_DOWN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>`;
+const BIN_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`;
 let lastView = null; // the routine screen last drawn
 const runUrlOf = e => e && !e.error ? ([e.run_url].concat((Array.isArray(e.links) ? e.links : []).map(l => l && l.url)).find(u => typeof u === "string" && RUN_RE.test(u)) || null) : null;
 const runSidOf = e => { const u = runUrlOf(e); return u ? RUN_RE.exec(u)[1] : null; };
@@ -1622,6 +1623,30 @@ function toggleNope(id, n){
   no.has(n) ? no.delete(n) : no.add(n);
   saveNums("nope", id, no); render();
   const b = document.querySelector(`.nope[data-n="${n}"]`); if (b && no.has(n)) pop(b);
+}
+// The garbage can takes a job off its list and does nothing else: no other job is looked for, nothing is sent to Claude,
+// nothing goes in job_dislikes.md or the log. Kept per list on this computer. Put back, under the list, returns them all.
+function keptItems(id, items){ const gone = numsIn("removed", id); return gone.size ? items.filter(it => !gone.has(it.n)) : items; }
+function removeJob(id, n){
+  const gone = numsIn("removed", id); gone.add(n); saveNums("removed", id, gone);
+  const it = lastView && lastView.listId === id ? lastView.items.find(x => x.n === n) : null, st = fillState(id), s = st[n];
+  if (s && (s.status === "question" || s.status === "signin")){ // it was waiting for you: it stops holding its list open
+    delete st[n]; lsSet("fill:" + id, JSON.stringify(st));
+    const q = upNext.findIndex(x => x.id === id && x.n === n); if (q >= 0) upNext.splice(q, 1); // and leaves the line of presses that wait their turn
+    if (it) releaseClaim(it);
+  }
+  const w = swapWait(id);
+  if (w && it && !w.known.includes(it.key)) // one of the new jobs that came in: no "Finding a new job…" row comes back for it
+    lsSet("swapwait:" + id, JSON.stringify({...w, k: Math.max(0, w.k - 1) || 0}));
+  render(); syncPause();
+}
+function putBack(id){
+  const back = numsIn("removed", id), w = swapWait(id);
+  saveNums("removed", id, new Set()); render();
+  const v = lastView && lastView.listId === id ? lastView : null; // drawn again just now, with those jobs in it
+  const old = w && v ? v.items.filter(it => back.has(it.n) && !w.known.includes(it.key)).map(it => it.key) : [];
+  if (old.length){ lsSet("swapwait:" + id, JSON.stringify({...w, known: w.known.concat(old)})); render(); } // while new jobs are being found, a job put back is not counted as one that came in
+  syncPause();
 }
 const dislikesPath = () => APPLICATIONS_CSV ? APPLICATIONS_CSV.replace(/[^/]*$/, "job_dislikes.md") : ""; // read when used: APPLICATIONS_CSV is set further down
 async function addDislikes(add){ // appends lines to job_dislikes.md next to the log
@@ -4259,13 +4284,14 @@ function viewOf(x){
   // If the run reported its own conversation link, messages and the run button go to that run.
   const runUrl = ok ? runUrlOf(e) : null;
   const sid = runUrl ? RUN_RE.exec(runUrl)[1] : null;
-  const items = (status === "worked" || status === "running") && f && ok ? withFill(sid || f.id, jobsFor(r.key, f, e, sid)) : [];
+  const all = (status === "worked" || status === "running") && f && ok ? withFill(sid || f.id, jobsFor(r.key, f, e, sid)) : [];
   const listId = sid || (f ? f.id : "");
+  const items = keptItems(listId, all), removed = all.length - items.length; // jobs taken off with the garbage can are left out of everything below
   const applied = items.length ? doneFor(listId, items).size : 0;
   const asks = items.filter(it => it.question && !doneFor(listId, items).has(it.n) && !answerSent(r, listId, it.n)).length + items.filter(it => it.status === "review" || it.status === "signin").length;
   if (items.length && isShortlist(r)) queueLinks(items); // checked before you open the list
   const shown = items.length - (applied && isShortlist(r) ? items.filter(it => goneHere({r, listId}, it, doneFor(listId, items), askedFor(listId, sid, r))).length : 0);
-  return {r, f, e, status, ok, headline: applied ? `${applied} of ${shown} applied` : headline, when, runUrl, sid, items, applied, listId,
+  return {r, f, e, status, ok, headline: applied ? `${applied} of ${shown} applied` : headline, when, runUrl, sid, items, applied, listId, removed,
     needsYou: (items.length && (() => { const p = planOf({listId, sid, items}); return p.go.length + p.swap.length + asks > 0; })()) || (sid && unread(sid))};
 }
 function rowHtml(x){
@@ -4294,6 +4320,7 @@ function jobRow(v, it, done, no, asked, w){
   const mark = done.has(it.n) ? (mine ? `<button type="button" class="tickdone" data-act="unapply" data-key="${esc(id)}" data-n="${it.n}" data-sid="${v.sid || ""}" aria-label="Applied to ${esc(it.company)}. Tap to undo">✓</button>` : `<span class="tickdone" aria-hidden="true">✓</span>`) : "";
   const pick = tickable(it, done, no, asked) ? `<input type="checkbox" data-act="tick" data-key="${esc(id)}" data-n="${it.n}" ${numsIn("untick", id).has(it.n) ? "" : "checked"} aria-label="${!fillsHere(v.r) && v.r.action === "cover_letters" ? "Draft a cover letter for" : "Apply to"} ${esc(it.company)}">` : done.has(it.n) ? "" : `<span class="tickpad" aria-hidden="true"></span>`;
   const nope = done.has(it.n) || asked.has(it.n) || it.status === "review" ? "" : `<button type="button" class="nope${no.has(it.n) ? " on" : ""}" data-act="nope" data-key="${esc(id)}" data-n="${it.n}" aria-pressed="${no.has(it.n)}" aria-label="${no.has(it.n) ? "Undo thumbs down on" : "Thumbs down"} ${esc(it.company)}">${THUMB_DOWN}</button>`;
+  const bin = nope ? `<button type="button" class="bin" data-act="binjob" data-key="${esc(id)}" data-n="${it.n}" aria-label="Remove ${esc(it.company)} from the list">${BIN_ICON}</button>` : ""; // takes it off the list, nothing else (removeJob)
   let ask = other && !no.has(it.n) ? `<p class="sm claimnote">${esc(claimWhy(other))}</p>` : "";
   if (it.status === "review" && !done.has(it.n)){ // filled in Chrome, never submitted: you check the form and press Submit there
     const s = fillState(id)[it.n] || {}, k = esc(id), n = it.n, wrote = s.written || [];
@@ -4330,10 +4357,11 @@ function jobRow(v, it, done, no, asked, w){
       : `<p class="sm">Open the installed Worklaude app to answer it.</p>`}</div>`;
   }
   return `<div class="job${no.has(it.n) && !done.has(it.n) ? " noped" : ""}${off ? " off" : ""}">${mark}${pick}
-      ${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">${body}<em class="chev" aria-hidden="true">›</em></a>` : `<div>${body}</div>`}${nope}</div>${ask}`;
+      ${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">${body}<em class="chev" aria-hidden="true">›</em></a>` : `<div>${body}</div>`}${nope}${bin}</div>${ask}`;
 }
 function jobsHtml(v){
-  if (!v.items.length) return "";
+  const back = v.removed > 0 ? `<p class="sm center">${v.removed === 1 ? "1 job" : v.removed + " jobs"} removed · <button type="button" class="textbtn" data-act="putback" data-key="${esc(v.listId)}">Put back</button></p>` : "";
+  if (!v.items.length) return back; // a list emptied with the garbage can still has its Put back
   const id = v.listId, done = doneFor(id, v.items), no = numsIn("nope", id), asked = askedFor(id, v.sid, v.r), w = swapWait(id);
   if (isShortlist(v.r)) queueLinks(v.items);
   const gone = v.items.filter(it => goneHere(v, it, done, asked));
@@ -4352,7 +4380,7 @@ function jobsHtml(v){
   const main = rest.length || wait ? `<div class="group">${rest.map(it => jobRow(v, it, done, no, asked, w)).join("")}${wait}</div>` : "";
   const signs = sign.length ? `<div class="sechead signhead"><p class="label">Need your sign-in (${sign.length})</p></div><p class="sm signnote">Apply opens these in Chrome and stops at the sign-in page. You sign in there (or make your account), press I signed in, and Claude fills the form.</p><div class="group">${sign.map(it => jobRow(v, it, done, no, asked, w)).join("")}</div>` : "";
   const app = shut.length ? `<div class="sechead"><p class="label">Applied (${shut.length})</p>${foldBtn("appliedjobs", "applied jobs")}</div>${isFolded("appliedjobs") ? "" : `<div class="group">${shut.map(it => jobRow(v, it, done, no, asked, w)).join("")}</div>`}` : "";
-  return linkNote + main + signs + app;
+  return linkNote + main + signs + app + back;
 }
 const WHY_NOT = ["Wrong place", "Not my field", "Wrong level", "The company", "Pay"];
 const whyOf = id => String(drafts.get("why:" + id) || "").split(", ").filter(w => WHY_NOT.includes(w));
@@ -4655,6 +4683,8 @@ document.addEventListener("click", async ev => {
     if (act === "menu"){ menuOpen = !menuOpen; render(); if (menuOpen) anim(document.querySelector("#detail .menu"), [{opacity:0, transform:"translateY(-8px) scale(.97)"}, {opacity:1, transform:"none"}], 240); return; }
     if (act === "showall"){ showAll.add(key); render(); return; }
     if (act === "nope") return toggleNope(key, Number(b.dataset.n));
+    if (act === "binjob") return removeJob(key, Number(b.dataset.n));
+    if (act === "putback") return putBack(key);
     if (act === "tick") return toggleTick(key, Number(b.dataset.n));
     if (act === "skipopen"){ const o = openList(key); if (o){ lsSet("openskip:" + o.id, String(Date.now())); render(); syncPause(); } return; }
     if (act === "oldnoteok"){ lsSet("oldnote", null); return render(); }
