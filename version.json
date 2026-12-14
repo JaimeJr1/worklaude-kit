@@ -1,4 +1,4 @@
 {
-  "version": 16,
-  "what": "Claude now stays on each job's own sites while it applies. Updating gets easier: from this version, Get the update saves the new version in Downloads for you."
+  "version": 17,
+  "what": "Answer Claude's questions while it is still applying, without waiting. Chrome keeps only the tabs that need you, jobs Claude left out are crossed off, and each job has a bin to take it off your list."
 }

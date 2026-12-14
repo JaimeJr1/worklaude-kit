@@ -139,7 +139,7 @@ const saved = {
 // Stand-ins for the rest of the page: nothing is being filled, no other computer has a job, every link works
 const standIns = {
   filling: new Map(), PHASE_TAG: {}, fillPhase: "", otherClaim: () => null, numsIn: () => new Set(), claimWhy: () => "", claimTag: () => "", jobGone: () => false,
-  fillsHere: () => true, isShortlist: () => true, uncheckedHere: () => false, signinSite: () => "", THUMB_DOWN: "", fillState: () => saved, signinNext: [],
+  fillsHere: () => true, isShortlist: () => true, uncheckedHere: () => false, signinSite: () => "", THUMB_DOWN: "", fillState: () => saved, upNext: [],
   canChat: () => true, pendingDocs: new Map(), savedAnswer: () => null, drafts: new Map(), askNote: new Map(), sending: new Set(),
 };
 // A name the row needs from another part of the page that has no stand-in above gets an empty one, so this file only

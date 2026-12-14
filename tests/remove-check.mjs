@@ -51,7 +51,7 @@ function world({open = true, fill = null, wait = null, line = []} = {}){
   if (wait) store.set("swapwait:" + LIST, JSON.stringify(wait));
   let P = null;
   const draw = () => { if (open) P.setView({listId: LIST, items: P.keptItems(LIST, raw)}); }; // what the page's render does for the routine on screen
-  const names = ["lsGet", "lsSet", "render", "syncPause", "releaseClaim", "signinNext", ...NO_CALL];
+  const names = ["lsGet", "lsSet", "render", "syncPause", "releaseClaim", "upNext", ...NO_CALL];
   P = new Function(...names, LOGIC)(lsGet, lsSet, () => { calls.render++; draw(); }, () => { calls.syncPause++; }, it => { calls.released.push(it.n); }, line,
     ...NO_CALL.map(name => () => { calls.bad.push(name); }));
   draw();
@@ -201,7 +201,7 @@ function screen({removed = [], applied = [], asked = [], nope = [], fill = null}
   if (fill) store.set("fill:" + LIST, JSON.stringify(fill));
   const raw = jobs(), no = () => false, none = () => null, text = () => "";
   const env = {
-    lsGet: k => store.has(k) ? store.get(k) : null, filling: new Map(), PHASE_TAG: {}, signinNext: [], pendingDocs: new Map(), drafts: new Map(), askNote: new Map(), sending: new Set(), linkBusy: new Set(),
+    lsGet: k => store.has(k) ? store.get(k) : null, filling: new Map(), PHASE_TAG: {}, upNext: [], linedUp: () => false, heard: () => false, answerSent: () => false, pendingDocs: new Map(), drafts: new Map(), askNote: new Map(), sending: new Set(), linkBusy: new Set(),
     otherClaim: none, claimWhy: text, claimTag: text, jobGone: no, uncheckedHere: no, goneHere: no, signinSite: text, savedAnswer: none, unread: no, isFolded: no, foldBtn: text, queueLinks: () => {},
     fillsHere: () => true, isShortlist: () => true, canChat: () => true, inSignin: it => it.status === "signin", askedFor: () => new Set(asked),
     runUrlOf: none, RUN_RE: /^$/, fileTime: () => 0, fmtWhen: text, fmtTime: text, jobsFor: () => raw,

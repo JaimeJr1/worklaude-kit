@@ -2143,7 +2143,9 @@ function fillError(e, key){
 // One Chrome tab group for each kind of job. Every new Claude run gets a Chrome window and tab group of its own, and only a
 // run that carries on an earlier session (--resume) keeps that session's group and tabs. So this computer keeps one
 // session going for the plain forms and one for the forms behind a sign-in, and each job's later runs (after you sign in,
-// after you answer a question) carry on the session that has its tab: nothing opens twice and nothing is typed twice.
+// after you answer a question) carry on the session that has its tab, so nothing opens twice. A tab stays open only
+// when it needs you: a filled form that waits for your Submit, a sign-in page, a bot check. Claude closes the tab of a
+// job it crossed off, could not fill or has a question about, and opens that form again once you have answered.
 // A session is left behind after an hour without use or 6 jobs, so no run has to read a long history first.
 const LANE_FOR = 36e5, LANE_JOBS = 6, OWN_FOR = 864e5;
 function laneGet(lane){ try { const o = JSON.parse(lsGet("lane:" + lane) || "null"); return o && typeof o.sid === "string" && o.sid ? o : null; } catch { return null; } }
@@ -3122,7 +3124,7 @@ async function fetchLogo(domain){
 // Updates: the kit on GitHub has version.json. When its number is higher than this page's, Today shows how to update
 // the Worklaude you already have (same link, same app; routines, answers and Drive stay). Raise KIT_VERSION here and
 // "version" in version.json together, in the same push.
-const KIT_VERSION = 16, KIT_REPO = "JaimeJr1/worklaude-kit", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/worklaude.html`;
+const KIT_VERSION = 17, KIT_REPO = "JaimeJr1/worklaude-kit", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/worklaude.html`;
 const UPDATE_MSG = `Publish the attached file as a new version of my existing Worklaude artifact, exactly as it is: use the file itself, don't retype or change it. Find it with list_artifacts (its title is Worklaude) and republish that one; don't make a new artifact. Declare the mcp capability for "Google Drive" with the tools search_files, read_file_content, create_file and trash_file, for "Gmail" with list_labels, and for "Google Calendar" with list_calendars, plus the desktop capability. Keep it pinned.`;
 let kitNew = null, updCopied = "", updGot = ""; // updGot: "" | "busy" | "ok" | "failed" (Get the update saved the new page in Downloads) // kitNew: {version, what, message} from GitHub, only when it's newer than this page
 async function checkKitVersion(){ // at most twice a day

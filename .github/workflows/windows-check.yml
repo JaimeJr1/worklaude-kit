@@ -26,6 +26,12 @@ jobs:
           Invoke-Expression $cmd
       - name: Run the page's Claude Code code on Windows
         run: node tests/os-check.mjs
+      - name: Run Apply's checks (answers taken while it is busy, which tabs stay open, the bin)
+        shell: bash
+        run: |
+          node tests/answers-check.mjs
+          node tests/tabs-check.mjs
+          node tests/remove-check.mjs
   scanner:
     name: Job scanner (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
