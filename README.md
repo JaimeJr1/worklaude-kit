@@ -1,6 +1,13 @@
 # Worklaude
 
-A page that shows what your Claude routines did today, in an iPhone-style list. Tap a routine to see its result and turn down jobs you don't want. It installs as its own app, its setup screens create your routines for you, and after that everything is buttons: no chatting.
+Worklaude helps students find and apply to internships with Claude.
+
+- **Every day** it finds open internships that fit you, checked against your graduation date, location and work authorization.
+- **You pick** the jobs. Claude tailors your resume, fills each form in your Chrome and leaves it for you to check and submit. It never submits for you.
+- **What you need:** a Mac or Windows PC and a paid Claude plan (Pro or higher). The daily search and each application use your plan's Claude usage, so heavy weeks can reach your usage limit.
+- **Setup** takes about 30 minutes, with no technical knowledge needed. After that it's all buttons.
+
+It installs as its own app and shows what your Claude routines did today, in an iPhone-style list. Tap a routine to see its result and turn down jobs you don't want.
 
 ## Set it up from scratch (about 30 minutes)
 
@@ -95,7 +102,7 @@ For each job, Claude first reads the posting and the form and writes its packet 
 
 **Job sites that need a sign-in (Workday, iCIMS, Oracle and the like).** These jobs are listed in their own section, **Need your sign-in**. Apply still tailors your resume for them, opens each one in Chrome and stops at its sign-in page. Sign in there yourself (or make your account; Chrome's own password manager can fill it in), then press **I signed in** under the job. Claude looks at the tab, lets the site fill what it can from your resume (Workday's "Autofill with Resume", for example), fills in the rest page by page and stops on the review page, so you check it and press Submit yourself. It leaves the skills list to the site's own resume reader.
 
-**Tabs in Chrome.** Each job keeps one tab from start to finish, so nothing has to be typed twice. The jobs that need a sign-in share one tab group and the other jobs share another. Claude starts a fresh pair of groups after an hour without use, or after 6 jobs, so it never has to read a long history first. If the tab is still on the sign-in page, the job says so and waits. Sign-ins on these sites run out fast, so press the button right after you sign in. The first time a form needs a box ticked that says you agree to its terms, Claude asks whether it may tick such boxes, and remembers your answer. If the site shows a bot check, Claude stops and tells you: you do the check yourself. Keep Worklaude open while it works; if Chrome asks to let Claude use a site, choose Allow.
+**Tabs in Chrome.** Each job keeps one tab from start to finish, so nothing has to be typed twice. The jobs that need a sign-in share one tab group and the other jobs share another. Claude starts a fresh pair of groups after an hour without use, or after 6 jobs, so it never has to read a long history first. If the tab is still on the sign-in page, the job says so and waits. Sign-ins on these sites run out fast, so press the button right after you sign in. The first time a form needs a box ticked that says you agree to its terms, Claude asks whether it may tick such boxes, and remembers your answer. A box that says your answers are true, and any place for your signature, are always left for you: Claude says which ones under Updates, so you do them before you submit. If the site shows a bot check, Claude stops and tells you: you do the check yourself. Keep Worklaude open while it works; if Chrome asks to let Claude use a site, choose Allow.
 
 Every job goes in your application log (`~/.worklaude/applications.csv` unless you point `APPLICATIONS_CSV` at your own), shown under Applications on Today. When you press **I submitted it**, that application's resume, cover letter and answers are also copied to an **Applications** folder in your Worklaude folder in Drive. A shortlist routine you made yourself can apply the same way: ask Claude to set `OPEN_CHROME_ON_PICKS` to `true` in the page and publish again.
 
@@ -130,11 +137,11 @@ The settings file takes your own words (`roles`, `locations`, `avoid`, `sponsors
 
 To check the scanner on your computer: `python3 tests/test_scanner.py` (no network needed).
 
-## Updating (3 minutes)
+## Updating (about a minute)
 
 When a new version is out, Worklaude says **A new version of Worklaude is out** at the top of Today (it checks this page about twice a day). Updating keeps everything: your routines, answers, Drive folder, Claude Code and Chrome.
 
-1. Download `worklaude.html` again (open the file in this repo, then the download button).
+1. Press **Get the update** on that note. It saves the new `worklaude.html` in your Downloads folder and copies the message below. (With full access off, press **Download it** instead: it opens the file here, where the download button saves it.)
 2. In the Claude app, start a new chat and drag `worklaude.html` from Downloads into the message box.
 3. Paste this message and send it (the app's **Copy the message** button copies the same one):
 
@@ -145,6 +152,22 @@ When a new version is out, Worklaude says **A new version of Worklaude is out** 
 An update can also improve the routines Worklaude made for you, in place: the next time the app opens, it updates their instructions and keeps your answers. For example, version 2 makes the job shortlist check that every job is still open, and version 5 makes it start with the job scanner.
 
 Don't use the setup message from step 4 above to update: it makes a second Worklaude with a new link, and you'd install the app again.
+
+## Your data and privacy
+
+Worklaude has no server of its own and collects nothing. Everything stays in your own accounts and on your own computer:
+
+- **In your Google Drive**, in a folder named Worklaude: your setup answers (these can include your work authorization, citizenship, visa status, graduation date and grades), each routine's results, your resume copy and the applications you submitted.
+- **On your computer**, in a `.worklaude` folder in your home folder: your CV, tailored resumes and cover letters, files you gave it for applications, and your application log.
+- **What Claude reads:** your CV, your own LinkedIn profile page (only when you fill in the setup form), and the job pages it opens. The inbox and calendar routines read your mail and calendar, only if you add them; they never send, delete or change anything.
+- **What leaves your computer besides Claude:** company website names go to Google's icon service for logos, the page fetches a daily quote from ZenQuotes, and it checks this GitHub repository about twice a day for a new version. The job scanner reads public job lists and job boards.
+- **What Claude never does:** submit an application, create an account, type a password, solve a bot check, tick a box that says your answers are true, or sign for you.
+
+To remove everything, delete the Worklaude folder in your Google Drive, the `.worklaude` folder in your home folder, and your Worklaude routines at claude.ai/code/routines.
+
+## License
+
+MIT: see `LICENSE`.
 
 ## Files
 

@@ -1,4 +1,4 @@
 {
-  "version": 15,
-  "what": "A job shortlist with applications still open now stays on screen: a newer list waits until you finish them, and the routine pauses in Claude meanwhile. Older copies of your routines in Claude are switched off and listed in Manage routines, with a link to delete each."
+  "version": 16,
+  "what": "Claude now stays on each job's own sites while it applies, and always leaves boxes that say your answers are true, and your signature, for you. Updating gets easier: from this version, Get the update saves the new version in Downloads for you."
 }
