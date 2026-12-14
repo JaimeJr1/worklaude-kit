@@ -1,4 +1,4 @@
 {
-  "version": 17,
-  "what": "Answer Claude's questions while it is still applying, without waiting. Chrome keeps only the tabs that need you, jobs Claude left out are crossed off, and each job has a bin to take it off your list."
+  "version": 18,
+  "what": "One line at the top says what is going on: what Claude is doing, what waits for you, what comes next. Your shortlist routine is no longer switched off while you apply, so it can't miss a day, and a job you marked applied no longer holds its list."
 }

@@ -32,6 +32,7 @@ jobs:
           node tests/answers-check.mjs
           node tests/tabs-check.mjs
           node tests/remove-check.mjs
+          node tests/status-check.mjs
   scanner:
     name: Job scanner (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
