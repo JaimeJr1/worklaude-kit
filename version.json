@@ -1,4 +1,4 @@
 {
-  "version": 18,
-  "what": "One line at the top says what is going on: what Claude is doing, what waits for you, what comes next. Your shortlist routine is no longer switched off while you apply, so it can't miss a day, and a job you marked applied no longer holds its list."
+  "version": 19,
+  "what": "The box under your shortlist, Anything else Claude should look for?, now empties when you press Save. A small popup says it got it and gives you 10 seconds to press Undo before it is saved."
 }

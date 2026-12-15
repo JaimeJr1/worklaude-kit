@@ -177,6 +177,12 @@ main.in-detail .center-col>:not(#detail):not(#notice):not(#access){display:none}
 .also b{color:var(--fg);font-weight:600;font-size:14px}
 .also .field{gap:8px}
 .also .btn{flex:none}
+.toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:60;max-width:min(92vw,440px);display:flex;align-items:center;gap:14px;background:var(--fg);color:var(--bg);border-radius:14px;padding:11px 16px 13px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.3);overflow:hidden}
+.toast .tt{overflow-wrap:anywhere;min-width:0}
+.toast .textbtn{flex:none;color:inherit;font-weight:600;font-size:14px;text-decoration:underline}
+.toast .bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--accent);transform-origin:left;animation:toastbar 10s linear forwards}
+@keyframes toastbar{to{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce){.toast .bar{animation:none}}
 .cover b{color:var(--fg);font-weight:600}
 .job{display:flex;gap:12px;align-items:center;padding:10px 0}
 .job>a,.job>div{display:flex;gap:10px;align-items:center;flex:1;min-width:0;color:var(--fg);text-decoration:none}
@@ -507,6 +513,7 @@ main.fold-streak .sk-head,main.fold-waiting .wtitle{font-size:inherit}
  </div>
  <aside id="right" aria-label="Updates, streak and what is waiting"><div id="updates"></div><div id="streak"></div><div id="waiting"></div></aside>
 </main>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <script>
@@ -1498,6 +1505,7 @@ async function runNow(key){
   if (runLock(r)){ render(); return; } // already running, or started less than 30 minutes ago
   runNowState.set(key, "starting"); render();
   try {
+    await alsoKeep(); // words typed in the box under the list a moment ago: this search should already look for them
     await remoteTrigger(await findClaude(), {action:"run", trigger_id:trig});
     lsSet("runnow:" + key, String(Date.now()));
     runNowState.delete(key); menuOpen = false;
@@ -2589,6 +2597,7 @@ function chatHtml(sid){ // no chat box: only what the run said back after a butt
     ${err}${perms}
   </div>`;
 }
+window.addEventListener("pagehide", () => { alsoKeep(); }); // closing within the 10 seconds: what was typed is still kept
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkAccess(); if (!document.hidden && mcp && lastFetch && Date.now() - lastFetch > 3e4) refresh(); });
 let refreshing = false;
 async function refreshNow(){
@@ -3208,7 +3217,7 @@ async function fetchLogo(domain){
 // Updates: the kit on GitHub has version.json. When its number is higher than this page's, Today shows how to update
 // the Worklaude you already have (same link, same app; routines, answers and Drive stay). Raise KIT_VERSION here and
 // "version" in version.json together, in the same push.
-const KIT_VERSION = 18, KIT_REPO = "JaimeJr1/worklaude-kit", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/worklaude.html`;
+const KIT_VERSION = 19, KIT_REPO = "JaimeJr1/worklaude-kit", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/worklaude.html`;
 const UPDATE_MSG = `Publish the attached file as a new version of my existing Worklaude artifact, exactly as it is: use the file itself, don't retype or change it. Find it with list_artifacts (its title is Worklaude) and republish that one; don't make a new artifact. Declare the mcp capability for "Google Drive" with the tools search_files, read_file_content, create_file and trash_file, for "Gmail" with list_labels, and for "Google Calendar" with list_calendars, plus the desktop capability. Keep it pinned.`;
 let kitNew = null, updCopied = "", updGot = ""; // updGot: "" | "busy" | "ok" | "failed" (Get the update saved the new page in Downloads) // kitNew: {version, what, message} from GitHub, only when it's newer than this page
 async function checkKitVersion(){ // at most twice a day
@@ -4554,26 +4563,53 @@ function coverHtml(c){
   return `<div class="note cover"><p><b>${head}</b></p>${did.length ? `<p>It looked through ${did.join(" and ")}.</p>` : ""}</div>`;
 }
 // "Anything else Claude should look for?": one box under the shortlist. The person types other kinds of jobs, places or
-// employers and presses Save. It is kept with their saved answers (ALSO_Q), and the shortlist routine reads it at the
-// start of every search. Nothing answers here: it is a setting, not a chat.
+// employers and presses Save. The box empties and a small popup says "Got it" with Undo. For 10 seconds nothing is
+// saved, so Undo puts the words back in the box. Then the popup goes and the words are added to their saved answers
+// (ALSO_Q), which the shortlist routine reads at the start of every search. Nothing answers here: it is a setting.
 let alsoNote = "";
+let alsoWait = null; // what was just typed, until the popup goes: {text, timer}
+const ALSO_MAX = 300; // letters, for everything saved together
+const ALSO_UNDO = 10000; // how long the popup, and Undo, stay
+function alsoSaved(){ const s = answers.find(x => normQ(x.q) === normQ(ALSO_Q)); return s ? clean(s.a) : ""; }
 function alsoHtml(v){
   if (!isShortlist(v.r)) return "";
-  const saved = answers.find(x => normQ(x.q) === normQ(ALSO_Q)), val = drafts.has("also") ? drafts.get("also") : saved ? saved.a : "";
-  const hint = alsoNote || (saved ? "Every search also looks for these. Change or clear it any time." : "Type other kinds of jobs, places or employers. Every search from then on also looks for them.");
+  const hint = alsoNote || (alsoSaved() ? "Every search also looks for what you saved here. To see or remove it, press Manage routines on Today." : "Type other kinds of jobs, places or employers. Every search from then on also looks for them.");
   return `<div class="note also"><div class="field"><label for="also-in"><b>Anything else Claude should look for?</b></label>
-    <div class="pair"><input id="also-in" type="text" data-draft="also" maxlength="300" value="${esc(val)}" placeholder="Data analyst internships, Airbus, jobs in Chicago" autocomplete="off"><button type="button" class="btn" data-act="savealso" ${alsoNote === "Saving…" ? "disabled" : ""}>Save</button></div></div>
+    <div class="pair"><input id="also-in" type="text" data-draft="also" maxlength="${ALSO_MAX}" value="${esc(drafts.get("also") || "")}" placeholder="Data analyst internships, Airbus, jobs in Chicago" autocomplete="off"><button type="button" class="btn" data-act="savealso">Save</button></div></div>
     <p class="sm">${esc(hint)}</p></div>`;
 }
+// The popup is its own piece of the page, outside the parts that are redrawn, so its 10-second bar runs undisturbed.
+function toast(html){ const t = $("toast"); t.innerHTML = html || ""; t.hidden = !html; }
+// Save: the box empties and the popup shows. Nothing is saved until the popup goes.
 async function saveAlso(){
-  if (alsoNote === "Saving…") return;
-  const n = normQ(ALSO_Q), saved = answers.find(x => normQ(x.q) === n), typed = clean(drafts.has("also") ? drafts.get("also") : saved ? saved.a : "").slice(0, 300);
-  if (!typed && !saved){ alsoNote = "Type what to look for first."; render(); return; }
-  answers = answers.filter(x => normQ(x.q) !== n).concat(typed ? [{q:ALSO_Q, a:typed, at:new Date().toISOString()}] : []);
-  drafts.delete("also");
-  alsoNote = "Saving…"; render();
-  try { await saveAnswers(); alsoNote = typed ? "Saved. The next search also looks for these." : "Cleared. Searches go back to what you chose in setup."; }
-  catch { alsoNote = "Kept on this computer, but not saved to your Google Drive. Press Save to try again."; }
+  const typed = clean(drafts.get("also") || "");
+  if (!typed){ alsoNote = "Type what to look for first."; render(); return; }
+  const had = [alsoSaved(), alsoWait ? alsoWait.text : ""].filter(Boolean).join(", ");
+  if ((" " + normQ(had) + " ").includes(" " + normQ(typed) + " ")){ drafts.delete("also"); alsoNote = "That is already saved."; render(); const i = $("also-in"); if (i) i.value = ""; return; }
+  if ((had ? had + ", " : "").length + typed.length > ALSO_MAX){ alsoNote = `That does not fit. Everything saved together can be ${ALSO_MAX} letters at most. To make room, press Manage routines on Today and remove what is saved.`; render(); return; }
+  await alsoKeep(); // something typed just before this: save it now, the popup is for the newest
+  drafts.delete("also"); alsoNote = "";
+  alsoWait = {text: typed, timer: setTimeout(alsoKeep, ALSO_UNDO)};
+  toast(`<span class="tt">Got it: <b>${esc(typed)}</b></span><button type="button" class="textbtn" data-act="undoalso">Undo</button><i class="bar"></i>`);
+  render();
+  const i = $("also-in"); if (i) i.value = ""; // the screen is only redrawn when something on it changed, so empty the box itself
+}
+// Undo, while the popup is there: nothing was saved, and the words go back in the box.
+function undoAlso(){
+  if (!alsoWait) return;
+  clearTimeout(alsoWait.timer);
+  if (!clean(drafts.get("also") || "")) drafts.set("also", alsoWait.text);
+  alsoWait = null; alsoNote = ""; toast(""); render();
+  const i = $("also-in"); if (i) i.focus({preventScroll:true});
+}
+// The popup's time is up (or a search is starting, or the app is closing): add the words to what is saved.
+async function alsoKeep(){
+  if (!alsoWait) return;
+  const text = alsoWait.text, saved = alsoSaved(), n = normQ(ALSO_Q);
+  clearTimeout(alsoWait.timer); alsoWait = null; toast("");
+  answers = answers.filter(x => normQ(x.q) !== n).concat({q:ALSO_Q, a:saved ? saved + ", " + text : text, at:new Date().toISOString()});
+  try { await saveAnswers(); alsoNote = ""; }
+  catch { alsoNote = "Kept on this computer, but not saved to your Google Drive yet. It is saved there the next time you save an answer."; }
   render();
 }
 function detailHtml(x){
@@ -4722,6 +4758,7 @@ document.addEventListener("click", async ev => {
     if (act === "back") return closeRoutine();
     if (act === "runnow") return runNow(key);
     if (act === "savealso") return saveAlso();
+    if (act === "undoalso") return undoAlso();
     if (act === "stats"){ listScroll = window.scrollY; navigate("push", () => { current = null; statsView = {filter: key || null, all: false}; render(); window.scrollTo(0, 0); }); return; }
     if (act === "company"){ listScroll = window.scrollY; navigate("push", () => { current = null; statsView = {company: key, all: false}; render(); window.scrollTo(0, 0); }); return; }
     if (act === "fixoa") return fixOA(key, b.dataset.kind, b.dataset.how);
