@@ -545,9 +545,16 @@ img.logo{border:1px solid var(--line)}
 .umoreb{margin-top:8px}
 .dock{margin:auto -24px -24px;padding:14px 24px;border-top:1px solid var(--line);gap:12px}
 .dock:empty{display:none}
-.dockrow{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.dockrow p{margin:0;font-size:14px;line-height:1.4;color:var(--muted)}
-.dockrow .cta{flex:none;white-space:nowrap}
+/* Apply: the one thing to press on the shortlist. It stays in view while a long list scrolls */
+.applybar{position:sticky;bottom:0;z-index:2;background:var(--bg);margin-inline:-6px;padding:4px 6px 14px;display:flex;flex-direction:column;gap:10px}
+.applybar::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:16px;background:linear-gradient(to top,var(--bg),transparent);pointer-events:none}
+.cta.apply{width:100%;min-height:54px;font-size:18px;letter-spacing:-.01em;border-radius:12px;background:var(--accent);color:var(--onaccent)}
+.cta.apply:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 90%,var(--fg))}
+.cta.apply:active:not(:disabled){transform:scale(.985)}
+.cta.apply:disabled{background:var(--chip);color:var(--muted);opacity:1}
+.applysays{text-align:center}
+.applysays p{margin:0;font-size:14px;line-height:1.5;color:var(--muted)}
+.dock.still{position:static;margin-top:8px}
 .whychips{justify-content:flex-start}.whychips .sm{text-align:left}
 .pickbar .cta{background:var(--btn)}
 #detail{gap:16px;min-height:calc(100vh - 48px - env(safe-area-inset-top,0px))}
@@ -635,7 +642,7 @@ main[data-page=setup] #setup.first{width:100%;max-width:none;margin:0;padding:0;
   .navbtn.streakline{margin:0 0 0 auto}
   #right{position:static;max-height:none;padding:0 24px 28px}
   #right #jobpane{display:none}
-  .dock .ulist{max-height:28vh;overflow-y:auto} /* the bar at the bottom stays small */
+  .dock:not(.still) .ulist{max-height:28vh;overflow-y:auto} /* the bar at the bottom stays small */
   .dock .chat{padding-top:0;border-top:0}
   #detail{min-height:calc(100vh - 110px)}
 }
@@ -647,7 +654,6 @@ main[data-page=setup] #setup.first{width:100%;max-width:none;margin:0;padding:0;
 @media (max-width:480px){
   .center-col{padding-inline:16px}.dock{margin-inline:-16px;padding-inline:16px}
   .navbtn.streakline{display:none}
-  .dockrow{flex-direction:column;align-items:stretch}
 }
 </style>
 
@@ -4792,13 +4798,13 @@ function appliedAllHtml(v){ // in the ••• menu: for people who applied on 
   const id = v.listId, done = v.items.length ? doneFor(id, v.items) : null, left = done ? v.items.filter(it => !done.has(it.n) && !goneHere(v, it, done, askedFor(id, v.sid, v.r))).map(it => it.n) : [];
   return left.length ? `<button type="button" class="btn" data-act="appliedall" data-key="${esc(id)}" data-sid="${v.sid || ""}" data-nums="${left.join(",")}">${confirmAll === id ? `Tap again: mark ${left.length} applied` : "I applied to all of these"}</button>` : "";
 }
-function picksHtml(v){ // the bar at the bottom: one button, and one line that says what it does
+function picksHtml(v){ // right under the jobs: one big button, and what it does in a line below it
   if (!v.items.length) return "";
   const id = v.listId, done = doneFor(id, v.items), total = v.items.length;
   const left = v.items.filter(it => !done.has(it.n) && !goneHere(v, it, done, askedFor(id, v.sid, v.r))).map(it => it.n);
   if (!left.length) return v.items.some(it => !done.has(it.n)) ? `<p class="sm">${done.size ? "The rest have" : "These jobs have all"} closed. Press Find more jobs for a fresh list.</p>${logHtml(v)}` : `<p class="sm">All ${total} marked applied ✓</p>${logHtml(v)}`;
   const plan = planOf(v), busy = (!!v.sid && sending.has(v.sid)) || filling.has(id) || prechecking.has(id), g = plan.go.length, k = plan.swap.length, fill = fillsHere(v.r);
-  const letters = !fill && v.r.action === "cover_letters", doG = letters ? `Draft ${g} cover letter${g === 1 ? "" : "s"}` : `Apply to ${g}`;
+  const letters = !fill && v.r.action === "cover_letters", doG = letters ? `Draft ${g} cover letter${g === 1 ? "" : "s"}` : `Apply to ${plural(g, "job")}`;
   const label = g && k ? `${doG}, find ${k} more` : g ? doG : `Find ${k} other job${k === 1 ? "" : "s"}`;
   let send = "";
   if (g || k){
@@ -4807,13 +4813,13 @@ function picksHtml(v){ // the bar at the bottom: one button, and one line that s
     const hint = [g ? starts : "", k ? `New jobs show up here first. Nothing is ${letters ? "drafted" : "applied to"} until you say so.` : ""].filter(Boolean).join(" ");
     if ((v.sid || (fill && !k)) && canChat()){
       const cvLine = fill && g && cvName() ? `<p title="${esc(cvName())}">Resume: ${resumeMode() === "asis" ? "your CV as it is" : "tailored from your CV"} · <label class="textbtn" style="padding:0">Change<input type="file" data-cvhere="1" accept=".pdf,application/pdf" hidden></label></p>` : "";
-      send = `${why}<div class="dockrow"><div>${busy ? "" : `<p>${hint}</p>${cvLine}`}</div><button type="button" class="cta" data-act="sendplan" data-key="${esc(id)}" ${busy || (fill && g && filling.size) ? "disabled" : ""}>${filling.has(id) ? (PHASE_TAG[fillPhase] || "Applying") + "…" : prechecking.has(id) ? "Checking the jobs are still open…" : busy ? "Sending…" : label}</button></div>`;
+      send = `${why}<button type="button" class="cta apply" data-act="sendplan" data-key="${esc(id)}" ${busy || (fill && g && filling.size) ? "disabled" : ""}>${filling.has(id) ? (PHASE_TAG[fillPhase] || "Applying") + "…" : prechecking.has(id) ? "Checking the jobs are still open…" : busy ? "Sending…" : label}</button>${busy ? "" : `<div class="applysays"><p>${hint}</p>${cvLine}</div>`}`;
     } else {
       const msg = planMsg(v, plan, "", false), web = v.runUrl || (v.r.cta && v.r.cta.url);
       send = `<div class="pickbar"><input readonly id="picktext-${esc(id)}" value="${esc(msg)}">${web ? claudeLink(web, v.runUrl ? "Copy &amp; open run" : "Copy &amp; open routine", "cta", "", ` data-copy="${esc(msg)}" data-file="${esc(id)}"`) : ""}</div>
         <p class="sm">${v.runUrl ? "Paste it into the run to send it." : "Paste it into the routine's newest run to send it."}</p>`;
     }
-  } else send = openToPick(v) ? `<p class="sm">Tick the jobs you want, then press Apply.</p>` : busy ? `<p class="sm">Claude is on it.</p>` : "";
+  } else send = openToPick(v) ? `<button type="button" class="cta apply" disabled>Apply</button><div class="applysays"><p>Tick the jobs you want first.</p></div>` : busy ? `<p class="sm">Claude is on it.</p>` : "";
   return send + logHtml(v);
 }
 function logHtml(v){ // shown when a row is marked here but the run hasn't been told (send failed or was busy)
@@ -4928,7 +4934,8 @@ function detailHtml(x){
     : thinHere ? thinHere.rest : v.ok ? String(v.e.details || "") : "";
   const chat = v.sid || (fillsHere(r) && (fillMsgs(v.listId).length || filling.has(v.listId) || chatError.has(v.listId))) ? chatHtml(fillKey(v)) : null;
   sideChat = chat && wide() ? chat : "";
-  const dock = picksHtml(v) + (chat !== null ? (sideChat ? "" : chat) : `${r.cta && status === "worked" ? claudeLink(r.cta.url, esc(r.cta.label), "cta wide") : ""}`);
+  const picks = picksHtml(v), pickHere = isShortlist(r) && picks.trim() ? `<div class="applybar">${picks}</div>` : ""; // the shortlist's Apply sits right under its jobs
+  const dock = (isShortlist(r) ? "" : picks) + (chat !== null ? (sideChat ? "" : chat) : `${r.cta && status === "worked" ? claudeLink(r.cta.url, esc(r.cta.label), "cta wide") : ""}`);
   const jobs = isShortlist(r), n = jobs ? openToPick(v) : 0, more = `<span class="navr"><button type="button" class="textbtn" data-act="refresh">${refreshing ? "Refreshing…" : "Refresh"}</button><button type="button" class="textbtn more-btn" data-act="menu" aria-label="More" aria-expanded="${menuOpen}">•••</button></span>`;
   const list = jobsHtml(v); // before the line on top: it may open a job
   const state = status === "failed" || status === "missed" || status === "running" ? `<span class="st ${status}">${STATUS_LABEL[status]}</span>` : "";
@@ -4946,11 +4953,12 @@ function detailHtml(x){
     ${details && !fold ? `<p class="details">${esc(details)}</p>` : ""}
     ${status === "missed" || status === "failed" ? runNowHtml(r) : ""}
     ${list}
+    ${pickHere}
     ${runBarHtml(v)}
     ${alsoHtml(v)}
     ${details && fold ? `<details class="foldline"><summary>About this search</summary><p class="details">${esc(details)}</p></details>` : ""}
     ${isOutreachRoutine(r) ? outreachPeopleHtml() : ""}
-    ${dock.trim() ? `<div class="dock">${dock}</div>` : ""}`;
+    ${dock.trim() ? `<div class="dock${jobs ? " still" : ""}">${dock}</div>` : ""}`;
 }
 
 // --- manage panel ------------------------------------------------------------
