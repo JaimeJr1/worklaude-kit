@@ -168,10 +168,6 @@ main.in-detail .center-col>:not(#detail):not(#notice):not(#access):not(#update){
 .head{font:600 16px/1.35 var(--display)}
 .details{font-size:14px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
 .cover{gap:8px}
-.also{gap:8px;align-items:stretch}
-.also b{color:var(--fg);font-weight:600;font-size:14px}
-.also .field{gap:8px}
-.also .btn{flex:none}
 .toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:60;max-width:min(92vw,440px);display:flex;align-items:center;gap:14px;background:var(--fg);color:var(--bg);border-radius:12px;padding:11px 16px 13px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.3);overflow:hidden}
 .toast .tt{overflow-wrap:anywhere;min-width:0}
 .toast .textbtn{flex:none;color:inherit;font-weight:600;font-size:14px;text-decoration:underline}
@@ -486,14 +482,20 @@ img.logo{border:1px solid var(--line)}
 .foldline summary{cursor:pointer;font-size:14px;color:var(--muted)}
 .foldline[open] summary{margin-bottom:6px}
 /* the job you picked */
-.jobcard{display:flex;flex-direction:column;gap:20px;min-width:0}
-.jobcard h2{font:700 20px/1.25 var(--display);margin:14px 0 0}
-.jobcard h3{font:600 16px/1.4 var(--display);margin:0}
+.jobcard{display:flex;flex-direction:column;gap:22px;min-width:0}
+.jobhead{display:grid;grid-template-columns:56px minmax(0,1fr);column-gap:16px;align-items:center}
+.jobhead .logo{grid-row:1/3}
+.jobcard h2{font:700 20px/1.25 var(--display);letter-spacing:-.015em;margin:0;align-self:end}
+.jobcard h3{font:600 16px/1.4 var(--display);margin:0 0 4px}
 .jobcard p{margin:0}
-.jobcard .where{color:var(--muted)}
-.facts{list-style:none;margin:0;padding:0}
-.facts li{display:grid;grid-template-columns:112px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
-.facts li span{color:var(--muted)}
+.jobcard .where{color:var(--muted);align-self:start}
+.facts{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.facts li{box-shadow:0 0 0 1px var(--line);padding:11px 14px;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.facts li span{display:block;font-size:14px;color:var(--muted);margin-bottom:1px}
+.asks{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.asks li{position:relative;padding-left:16px;line-height:1.45}
+.asks li::before{content:"";position:absolute;left:2px;top:.62em;width:5px;height:5px;border-radius:50%;background:var(--idle)}
+.job .side small{display:block;font-size:14px;color:var(--faint)}
 .acts{display:flex;flex-wrap:wrap;gap:10px}
 .acts>*,.jobcard .ask .btn,.jobcard .ask .cta,.pair .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:500 16px/1.2 var(--body);border-radius:8px;padding:9px 16px}
 .acts>*{white-space:nowrap}.acts svg{width:18px;height:18px;flex:none}
@@ -515,9 +517,20 @@ img.logo{border:1px solid var(--line)}
 .status.you,.status.busy{background:var(--tint)}
 .status .sdot{width:8px;height:8px}
 .note{border-radius:12px}
-.note.also{background:none;padding:0;margin-top:8px}
-.also .pair{align-items:stretch}.also .btn{flex:none}
-.also .field input{border-radius:8px;font-size:16px;min-height:44px}
+/* under the list: the next search */
+.nextcard{background:var(--side);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:16px;margin-top:8px}
+.nextcard p{margin:0}
+.also{display:flex;flex-direction:column;gap:10px}
+.also label{font:600 16px/1.35 var(--display);letter-spacing:-.01em}
+.alsofield{display:flex;align-items:center;gap:10px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:5px 5px 5px 14px;transition:border-color .15s}
+.alsofield:hover{border-color:var(--faint)}
+.alsofield:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--tint)}
+.alsofield svg{flex:none;width:18px;height:18px;color:var(--faint)}
+.alsofield input{flex:1;min-width:0;height:42px;border:0;background:none;color:var(--fg);font:16px var(--body);padding:0;outline:0}
+.alsofield input::placeholder{color:var(--faint)}
+.alsofield .btn{flex:none;min-height:42px;border:0;border-radius:8px;background:var(--btn);color:var(--onbtn)!important;font:600 14px var(--body);padding:0 18px}
+.nextrun{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:16px}
+.nextrun .pair .btn{background:var(--bg)}
 /* Updates: one row for each job, newest first */
 .chat{display:flex;flex-direction:column;gap:12px;padding-top:18px;border-top:1px solid var(--line);cursor:default}
 .chat p,.chat ul{margin:0;padding:0;list-style:none}
@@ -1071,7 +1084,7 @@ function goneHere(v, it, done, asked){ // a closed job is hidden (even one Apply
   return isShortlist(v.r) && !done.has(it.n) && jobGone(it) && it.status !== "review" && it.status !== "signin" && !it.question && !it.questions
     && !(filling.get(v.listId) || []).includes(it.n) && !numsIn("answered", v.listId).has(it.n) && !otherClaim(it);
 }
-function linkStale(u){ const x = linksMap()[u]; return !x || Date.now() - x.at > (x.s === "unknown" ? 6*36e5 : 864e5); } // "dead" too: a site that was down shows its job again
+function linkStale(u){ const x = linksMap()[u]; return !x || (x.s === "open" && !factsMap()[curlUrl(u)]) || Date.now() - x.at > (x.s === "unknown" ? 6*36e5 : 864e5); } // "dead" too: a site that was down shows its job again
 function queueLinks(items){
   if (!canChat() || access !== "granted") return;
   const m = linksMap();
@@ -1120,10 +1133,11 @@ async function checkLink(u){
   const api = async url => {
     let r = await curlGet(url);
     if (r.code === 429){ await new Promise(res => setTimeout(res, 4000)); r = await curlGet(url); } // too many at once (Workday): once more, a moment later
+    if (r.code === 200) keepFacts(u, r.text);
     return r.code === 200 ? "open" : r.code === 404 || r.code === 410 ? "dead" : null;
   };
   let m = /^https:\/\/(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io\/([A-Za-z0-9_-]+)\/jobs\/(\d+)/.exec(u); // EU boards too: the main API serves them
-  if (m) return api(`https://boards-api.greenhouse.io/v1/boards/${m[1]}/jobs/${m[2]}`);
+  if (m) return api(`https://boards-api.greenhouse.io/v1/boards/${m[1]}/jobs/${m[2]}?pay_transparency=true`);
   m = /^https:\/\/jobs(\.eu)?\.lever\.co\/([A-Za-z0-9_.-]+)\/([0-9a-f-]{36})/.exec(u);
   if (m) return api(`https://api${m[1] || ""}.lever.co/v0/postings/${m[2]}/${m[3]}`);
   m = /^https:\/\/([A-Za-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([A-Za-z0-9_-]+)\/job\/([^?#]+?)(?:\/apply(?:\/[^?#]*)?)?\/?(?:[?#].*)?$/.exec(u);
@@ -1133,18 +1147,20 @@ async function checkLink(u){
   if (m) return api(`https://api.smartrecruiters.com/v1/companies/${m[1]}/postings/${m[2]}`);
   m = /[?&]gh_jid=(\d+)/.exec(u); // a company's own page for a Greenhouse job: its Greenhouse board usually has the company's name
   const brand = m && (/^https:\/\/(?:[a-z0-9-]+\.)*?([a-z0-9-]+)\.(?:com|io|ai|co|org|net|dev|app|tech|co\.uk|de|fr|es|it|nl|eu)(?:[\/?#]|$)/i.exec(u) || [])[1];
-  if (brand && (await curlGet(`https://boards-api.greenhouse.io/v1/boards/${brand.toLowerCase()}/jobs/${m[1]}`)).code === 200) return "open";
+  if (brand && (await api(`https://boards-api.greenhouse.io/v1/boards/${brand.toLowerCase()}/jobs/${m[1]}?pay_transparency=true`)) === "open") return "open";
   const r = await curlGet(u);
   if (r.code === 404 || r.code === 410) return "dead";
   const path = x => String(x).replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase(), errPage = /\/(errorpage|error|404|not-?found|job-?not-?found)(\/|$)/;
   if (path(r.last) !== path(u) && path(u).startsWith(path(r.last) + "/")) return "dead"; // sent up to a general jobs page
   if (r.code !== 200) return null; // blocked, busy or down: the job stays, marked "Not checked", and is checked again later
-  if (/^https:\/\/jobs(\.eu)?\.ashbyhq\.com\//.test(u)) return r.text.includes('"posting":{') ? "open" : r.text.includes('"posting":null') ? "dead" : null; // drawn by script, with the job's data in the page
+  if (/^https:\/\/jobs(\.eu)?\.ashbyhq\.com\//.test(u)) return r.text.includes('"posting":{') ? (keepFacts(u, r.text), "open") : r.text.includes('"posting":null') ? "dead" : null; // drawn by script, with the job's data in the page
   if (path(r.last) !== path(u) && errPage.test(path(r.last)) && !errPage.test(path(u))) return "dead"; // sent to an error page
   if (/\bj2w\./.test(r.text) && /\/job\//.test(path(r.last)) && !/itemprop=["']?title|schema\.org\/JobPosting/i.test(r.text)) return "dead"; // SAP SuccessFactors: its job page, without the job
   const t = pageText(r.text);
   if (CLOSED_RE.test(t)) return "dead";
-  return t.length < 600 ? null : "open"; // a page drawn by script shows almost nothing here, so it can't be told
+  if (t.length < 600) return null; // a page drawn by script shows almost nothing here, so it can't be told
+  keepFacts(u, r.text);
+  return "open";
 }
 // Routines run in a Claude cloud environment, and the Default one blocks job sites. The shortlist says so in its result
 // ("blocked"), and Today shows how to allow them once: Limited network access plus these job-board domains.
@@ -4694,8 +4710,156 @@ function jobRow(v, it, done, no, asked, w){
   const off = it.status === "skipped" && !done.has(it.n), mine = numsIn("applied", id).has(it.n);
   const mark = done.has(it.n) ? (mine ? `<button type="button" class="tickdone" data-act="unapply" data-key="${esc(id)}" data-n="${it.n}" data-sid="${v.sid || ""}" aria-label="Applied to ${esc(it.company)}. Tap to undo">✓</button>` : `<span class="tickdone" aria-hidden="true">✓</span>`) : "";
   const pick = tickable(it, done, no, asked) && !needsYou(v, it, done, no) ? `<input type="checkbox" data-act="tick" data-key="${esc(id)}" data-n="${it.n}" ${numsIn("untick", id).has(it.n) ? "" : "checked"} aria-label="${!fillsHere(v.r) && v.r.action === "cover_letters" ? "Draft a cover letter for" : "Apply to"} ${esc(it.company)}">` : "";
-  return `<div class="job${no.has(it.n) && !done.has(it.n) ? " noped" : ""}${off ? " off" : ""}${on ? " on" : ""}">${mark}${pick}<button type="button" class="jobopen" data-act="pickjob" data-key="${esc(id)}" data-n="${it.n}" aria-expanded="${on}">${logoHtml(it.company)}<span class="txt"><span class="pt">${esc(it.company)}</span><span class="pm">${esc(it.role || "")}</span></span><span class="side">${tag || esc(it.location || "")}</span></button></div>${on && !wide() ? `<div class="jobinline">${jobPane(v, it, done, no, asked)}</div>` : ""}`;
+  return `<div class="job${no.has(it.n) && !done.has(it.n) ? " noped" : ""}${off ? " off" : ""}${on ? " on" : ""}">${mark}${pick}<button type="button" class="jobopen" data-act="pickjob" data-key="${esc(id)}" data-n="${it.n}" aria-expanded="${on}">${logoHtml(it.company)}<span class="txt"><span class="pt">${esc(it.company)}</span><span class="pm">${esc(it.role || "")}</span></span><span class="side">${tag || esc(it.location || "") + (sideBit(it) ? `<small>${esc(sideBit(it))}</small>` : "")}</span></button></div>${on && !wide() ? `<div class="jobinline">${jobPane(v, it, done, no, asked)}</div>` : ""}`;
 }
+// What a downloaded job posting says about the job: {pay, posted, due, about, asks}, or null when nothing in it can be read.
+// Plain text only, and the posting's own words: a fact it doesn't state stays empty. The caller escapes it.
+function postingFacts(raw, url){ try {
+  raw = String(raw || "").slice(0, 4e6);
+  const ENT = {nbsp:" ", amp:"&", lt:"<", gt:">", quot:'"', apos:"'", rsquo:"’", lsquo:"‘", ldquo:"“", rdquo:"”", ndash:"–", mdash:"—", hellip:"…", bull:"•", middot:"·", pound:"£", euro:"€", szlig:"ß"}, MARK = {acute:"\u0301", grave:"\u0300", circ:"\u0302", uml:"\u0308", tilde:"\u0303", cedil:"\u0327"};
+  const decode = s => s.replace(/&#(x[0-9a-f]{1,6}|\d{1,7});/gi, (m, n) => { const c = /^x/i.test(n) ? parseInt(n.slice(1), 16) : Number(n); return c > 31 && c <= 0x10ffff ? String.fromCodePoint(c) : " "; }).replace(/&([a-z])(acute|grave|circ|uml|tilde|cedil);/gi, (m, a, b) => (a + MARK[b]).normalize("NFC")).replace(/&([a-z]{2,6});/g, (m, n) => ENT[n] || m);
+  const parse = s => { try { return JSON.parse(s); } catch { try { return JSON.parse(s.replace(/[\x00-\x1f]+/g, " ")); } catch { return null; } } }; // some pages leave line breaks inside the quotes
+  const str = v => typeof v === "string" ? v : "", obj = v => v && typeof v === "object" ? v : {}, list = v => Array.isArray(v) ? v : v ? [v] : [];
+  // ---- the text as lines: {t: words, li: a bullet, h: a heading (its own tag, all in bold, or ending in a colon)}
+  const lines = html => {
+    html = str(html); if (!/<[a-z]/i.test(html) && /&lt;[a-z]/i.test(html)) html = decode(html); // Greenhouse escapes its HTML
+    html = html.split(/<(?=\/?(?:script|style|noscript|template|svg|select)\b)/i).map((p, i) => !i ? p : p[0] === "/" ? p.slice(p.indexOf(">") + 1) : "").join("\n"); // cut out by splitting: one pattern from start to end tag can take minutes on a broken page
+    html = html.replace(/<li\b[^<>]*>/gi, "\n\x01").replace(/<h[1-6]\b[^<>]*>/gi, "\n\x02").replace(/<(?:b|strong)(?:\s[^<>]*)?>/gi, "\x03").replace(/<\/(?:b|strong)\s*>/gi, "\x04").replace(/<\/?(?:p|div|ul|ol|li|br|h[1-6]|t[rdh]|table|section|header|footer|main|nav|d[td]|button|label|title)\b[^<>]*>/gi, "\n").replace(/<[^<>]*>/g, "");
+    const out = []; let li = false, h = false;
+    for (let s of decode(html).split("\n")){
+      if (s.includes("\x01")) li = true;
+      if (s.includes("\x02")) h = true;
+      const bold = !s.replace(/\x03[^\x04]*(?:\x04|$)/g, "").replace(/[\s:*\x00-\x1f\u200b]/g, "");
+      let t = s.slice(0, 6000).replace(/<\/?[a-z][^<>]*>/gi, " ").replace(/[\x00-\x08\u200b\ufeff]/g, "").replace(/[\s\x00-\x1f]+/g, " ").replace(/ ([.,;:)])(?= |$)/g, "$1").trim();
+      if (/^[•·▪●◦‣*–-]\s?(?=[^\s\d])/.test(t)){ li = true; t = t.replace(/^[•·▪●◦‣*–-]\s*/, ""); }
+      if (!t) continue; // <li><p>text: the bullet's mark waits for its words
+      out.push({t, li, h: (!li || (/:$/.test(t) && kind(t) === "plus")) && t.length < 110 && (h || bold || /:$/.test(t) || (t.length < 60 && !/[.!,;]$/.test(t) && !!kind(t)))}); li = h = false;
+    }
+    return out;
+  };
+  // ---- which part of the posting a heading opens
+  const kind = t => { t = t.replace(/’/g, "'");
+    return /cookie/i.test(t) ? "off" : /prefer|nice.to.have|bonus|\bplus\b|not required|desired|stand out|extra credit|recommended/i.test(t) ? "plus"
+      : /responsibilit|\bduties\b|\btasks\b|you can expect to\b|get to do|essential (job )?functions|following functions|(impact|difference) you|what (you|the intern).{0,4}( will| can| could)? ?(be )?(do|work|achieve|own|build)|you('ll| will)\W*$|you (will|could|may).{0,20}work on|typical day|quotidien/i.test(t) ? "do"
+      : /about you\b|who you are|qualif|require|must.have|minimum|eligib/i.test(t) && !/itar|physical/i.test(t) ? "must"
+      : /what (do )?(you('ll)?|we)( will)? (need|bring|have|look|value|want)|^education( and |[ &\/]+)experience|we('re| are) looking for|you (have|bring|are)\b|if you have|^([\w/]+[ ,&]+){0,3}skills\b|your (\w+ (and|&) )?(expertise|experience|profile)|ideal (candidate|intern)|(candidat|stagiaire) idéal/i.test(t) ? "ask"
+      : /about the .{0,14}(role|job|position|internship)|^the (role|job|position|opportunity)|(role|job|position|internship) (overview|summary|description|purpose|experience)|^(description|overview|summary)\b|what we do\b/i.test(t) ? "role"
+      : /^about\b|who we are|benefit|perk|compensation|\bpay\b|equal|offer|company|why (join|work)/i.test(t) ? "off" : ""; };
+  const parts = ls => { const out = [{k: "", ls: []}];
+    for (const l of ls){ const p = out[out.length - 1];
+      if (!l.h) p.ls.push(l); else out.push({k: kind(l.t) || (p.k && !p.ls.length ? p.k : ""), ls: []}); } // "Qualifications", then "Education": still the qualifications
+    return out; };
+  // ---- pay: an amount counts only next to a word for pay, and never next to one for funding, a bonus or a benefit
+  const CODE = "USD|CAD|EUR|GBP|CHF|AUD", SIGN = {USD: "$", CAD: "CA$", EUR: "€", GBP: "£"};
+  const PER = [["an hour", /\bhour(ly)?\b|\/ ?h(ou)?r\b|\bper hr\b/i, 5, 400], ["a year", /\bannual(ly|ized)?\b|\byear(ly)?\b|\/ ?y(ea)?r\b|\bannum\b/i, 9000, 2e6], ["every two weeks", /\bbi-?weekly\b/i, 300, 3e4], ["a week", /(^|[^-\w])week(ly)?\b/i, 100, 2e4], ["a month", /\bmonth(ly)?\b/i, 400, 8e4]];
+  const money = (lo, hi, cur, per) => { // "" for amounts no job pays; a period that can't be true is left out
+    [lo, hi] = [Number(lo) || Number(hi) || 0, Number(hi) || Number(lo) || 0]; if (lo > hi) [lo, hi] = [hi, lo];
+    if (lo < 5 || hi > 5e6) return "";
+    const p = PER.find(x => x[0] === per), n = v => (SIGN[cur] || (/^[A-Z]{3}$/.test(cur) ? cur + " " : cur || "$")) + v.toLocaleString("en-US", {minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2});
+    return (lo === hi ? n(lo) : n(lo) + " to " + n(hi)) + (p && lo >= p[2] && hi <= p[3] ? " " + per : ""); };
+  const period = s => { const f = PER.filter(p => p[1].test(s)); return f.length === 1 ? f[0][0] : ""; };
+  const lastPeriod = s => { for (const w of s.split(/[\s,;:()]+/).reverse()){ const p = period(w); if (p && !/^(week|month|year)$/i.test(w)) return p; } return ""; }; // "the hourly range is", not "3 days a week"
+  const span = (a, x = a[0]) => money(Math.min(...a.map(r => r.lo)), Math.max(...a.map(r => r.hi)), x.cur, x.per); // one range per city, level or degree: from the lowest to the highest
+  const PAY = /salar|\bpay\b|\bpaid\b|wage|compensat|\brate\b|\bbase\b|hourly|\brange (for|is)\b/gi, NOT = /fund|rais|revenue|valu(ed|ation)|bonus|stipend|401|match|reimburs|sign|reloc|hous|equity|asset|invest|spend|allowance|credit|award|grant|stock|commission|tuition|sav(e|ing)|\bcost|budget|insur|medical|health|fertil/gi;
+  const last = (re, s) => { let i = -1; for (const m of s.matchAll(re)) i = m.index; return i; };
+  const payText = ls => {
+    const N = `(\\d{1,3}(?:,\\d{3})+|\\d{2,7})(\\.\\d{1,2})?( ?k\\b)?`, C = `(?:(?:US|CA|C|AU|A)?[$£€]|(?:${CODE}) ?[$£€]?)`, U = `(?: ?\\(?(${CODE})\\b\\)?)?`, P = `(?: ?(?:\\/|per |an )? ?(?:hour|hr|year|yr|month|week)(?:ly)?\\b)?`;
+    const RE = new RegExp(`(${C})? ?${N}${U}(?:${P} ?(?:-|–|—|to|and) ?(${C})? ?${N}${U})?`, "gi"), got = [];
+    for (let i = 0; i < ls.length && got.length < 8; i++){
+      const t = ls[i].t; if (!/[$£€]|USD|CAD|EUR|GBP|CHF|AUD/.test(t) || !/\d\d/.test(t)) continue;
+      const above = ls.slice(Math.max(0, i - 2), i).filter(l => !l.li || !ls[i].li).map(l => l.t.slice(-240)).join(" ") + " ";
+      for (const m of t.slice(0, 6000).matchAll(RE)){
+        const sign = m[1] || m[6], code = (m[5] || m[10] || "").toUpperCase(); if (!sign && !code) continue;
+        const after = t.slice(m.index + m[0].length, m.index + m[0].length + 60), here = t.slice(0, m.index), same = here.slice(-160), near = same.slice(-70);
+        if (/^ ?(\+? ?([mb]n?\b|million|billion|trillion|thousand)|%)|^[.,]?\d/i.test(after)) continue;
+        if (/^ ?((?!and |plus |with |or |per |an? )[\w-]+ ){0,3}(bonus|stipend|funding|revenue|allowance|reimburse|credit|sign|relocat|match|award|grant)/i.test(after)) continue;
+        const pay = last(PAY, above + same), said = PER.filter(p => new RegExp("^[ )*]*(\\(|\\/|per |an? |each )? ?(" + p[1].source + ")", "i").test(after) || p[1].test(m[0])).map(p => p[0]);
+        if ((pay < 0 && said[0] !== "an hour") || last(NOT, near) > last(PAY, near)) continue; // the nearest word decides: "bonus of $5,000"
+        const num = (a, b, k) => a ? Number(a.replace(/,/g, "") + (b || "")) * (k ? 1000 : 1) : 0;
+        const lo = num(m[2], m[3], m[4] || (m[7] && m[9] && Number(m[2]) < 1000)), hi = num(m[7], m[8], m[9]);
+        const cur = code || (/[A-Z]{3}/.exec(sign) || [sign.replace(/^US/, "")])[0];
+        const per = said.concat(lastPeriod(same), lastPeriod(above)).find(x => PER.some(p => p[0] === x && lo >= p[2] && lo <= p[3])) || ""; if (lo < 5 || (!per && lo < 15)) continue;
+        got.push({i, lo, hi: hi || lo, cur, per, up: /\bup to\s*$/i.test(here)}); } }
+    if (!got.length) return "";
+    const a = got[0], run = got.filter((g, n) => g.cur === a.cur && g.per === a.per && g.i - a.i <= 2 * n && g.lo < a.lo * 3);
+    const s = span(run); return s && a.up && run.length === 1 && a.lo === a.hi ? "Up to " + s : s; };
+  // ---- dates: 03/04/2027 can be March or April, so it is left out
+  const day = v => { if (typeof v === "number") return v > 1e12 && v < 4e12 ? new Date(v).toISOString().slice(0, 10) : "";
+    const ok = (y, m, d) => { y = Number(y) + (y < 100 ? 2000 : 0); return y > 2000 && y < 2100 && m > 0 && m < 13 && d > 0 && d < 32 ? `${y}-${String(+m).padStart(2, "0")}-${String(+d).padStart(2, "0")}` : ""; }, mon = s => "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(s.slice(0, 3).toLowerCase()) / 3 + 1;
+    const M = "(jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]{0,6}\\.?"; let m = /(20\d\d)-(\d\d)-(\d\d)/.exec(v = str(v)); if (m) return ok(m[1], m[2], m[3]);
+    if ((m = new RegExp(`\\b${M} (\\d{1,2})(?:st|nd|rd|th)?,?(?: [\\d:]{5,8} [A-Z]{3})? (20\\d\\d)`, "i").exec(v))) return ok(m[3], mon(m[1]), m[2]);
+    if ((m = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)? ${M},? (20\\d\\d)`, "i").exec(v))) return ok(m[3], mon(m[2]), m[1]);
+    m = /\b(\d{1,2})\/(\d{1,2})\/(\d{4}|\d\d)\b/.exec(v); return !m || (m[1] < 13 && m[2] < 13 && m[1] !== m[2]) ? "" : m[1] > 12 ? ok(m[3], m[2], m[1]) : ok(m[3], m[1], m[2]); };
+  const dayAfter = (ls, re) => { for (let i = 0; i < ls.length; i++){ const m = re.exec(ls[i].t); if (m){ const d = day(ls[i].t.slice(m.index, m.index + 140) + " " + (ls[i].t.length < 40 && ls[i + 1] ? ls[i + 1].t.slice(0, 40) : "")); if (d) return d; } } return ""; };
+  // ---- the job in a few whole sentences, and what it asks for
+  const BAD = /equal (opportunity|employment)|regardless of|without regard|disabilit|accommodation|salary|compensation|benefits|401|founded in|https?:/i;
+  const sentences = t => t.replace(/([.!?][)"”’]?) (?=["“(]?[A-Z])/g, "$1\n").replace(/\b(e\.g|i\.e|U\.S|Inc|Ph\.D|[BM]\.S|vs|Dr|Sr|Jr)\.\n/g, "$1. ").split("\n");
+  const upTo = (ss, first) => { let s = "", n = 0; for (let x of ss){ x = x.replace(/[;,\s]+$/, ""); if (x.length < 15 || /:$/.test(x) || BAD.test(x)){ if (first && !n) return ""; continue; } if (!/[.!?…][)"”’]?$/.test(x)) x += "."; if (n > 2 || (s + " " + x).length > 320){ if (n || first) break; continue; } s += (s ? " " : "") + x; n++; } return s; };
+  const aboutOf = ps => { const use = ps.filter(p => !/off|plus|must|ask/.test(p.k)), prose = p => p.ls.filter(l => !l.li && l.t.length > 60 && /[.!?:]["”)]?$/.test(l.t));
+    const AS = /^(as (an? |our |the )?[^.!?]{3,110}?,? you('ll| will| can)\b(?! be (based|located|paid|eligible|required))|in this (role|position|internship|job)[^.!?]{0,60}? you('ll| will)\b)/i;
+    const starting = re => { for (const p of use) for (const l of prose(p)){ const ss = sentences(l.t), i = ss.findIndex(x => re.test(x.replace(/’/g, "'"))), s = i >= 0 && upTo(ss.slice(i), true); if (s) return s; } return ""; };
+    const as = starting(AS); if (as) return as; // "As a data intern, you will…" says it best
+    const dos = use.filter(p => p.k === "do"), marks = p => { const b = p.ls.filter(l => l.li).map(l => l.t); return /:$/.test(b[0]) ? "" : upTo(b); }; // "Models for:" and its own bullets make no sentences
+    for (const p of dos){ const s = marks(p); if (s) return s; }
+    const flat = p => prose(p).flatMap(l => sentences(l.t));
+    for (const p of dos){ const s = upTo(flat(p), true); if (s) return s; }
+    const will = starting(/\b(the|our|this) ([\w/&-]+ ){0,4}(intern|candidate|graduate) will (?!have|be (required|based|paid|eligible)|receive|work up to)/i); if (will) return will;
+    for (const p of use.filter(p => p.k === "role")) for (const s of [upTo(flat(p), true), marks(p)]) if (s) return s;
+    return ""; };
+  const asksOf = ps => { const out = [], add = k => { const all = ps.filter(p => p.k === k), any = all.some(p => p.ls.some(l => l.li)); for (const p of all){ for (const l of any ? p.ls.filter(l => l.li) : p.ls.filter(l => l.t.length > 20).flatMap(l => l.t.length < 260 ? l : sentences(l.t).map(t => ({t})))){
+      let t = l.t.replace(/[.;,\s]+$/, ""); if (out.length > 4 || t.length < 6 || /:$/.test(t) || /^please\b/i.test(t) || BAD.test(t)) continue;
+      if (t.length > 110) t = t.slice(0, 110).replace(/\s+\S*$/, "").replace(/[\s,;:(–—-]+$/, "") + "…";
+      if (!out.includes(t)) out.push(t); } } };
+    add("must"); if (out.length < 3) add("ask"); if (!out.length) add("plus"); return out; };
+  // ---- the shapes an answer comes in
+  let html = "", pay = "", posted = "", due = "", extra = "";
+  const ld = j => { const v = obj(obj(j.baseSalary).value), b = obj(j.baseSalary), n = typeof b.value === "object" ? v : {value: b.value}; // schema.org's JobPosting
+    html = str(j.description); posted = day(j.datePosted); due = day(j.validThrough); if (n.minValue || n.maxValue || n.value) pay = money(n.minValue || n.value, n.maxValue || n.value, str(b.currency || v.currency), period(str(n.unitText || b.unitText).toLowerCase())); };
+  const head = raw.slice(0, 200).trim()[0];
+  if (head === "{" || head === "["){
+    const j = parse(raw); if (!j || Array.isArray(j)) return null;
+    if (j.jobPostingInfo){ const w = obj(j.jobPostingInfo); html = str(w.jobDescription); posted = day(w.startDate); due = day(w.endDate); }
+    else if (j.jobAd){ const s = obj(j.jobAd.sections), c = obj(j.compensation), part = k => s[k] ? `<h1>${str(s[k].title)}</h1>${str(s[k].text)}` : ""; html = part("jobDescription") + part("qualifications"); extra = part("additionalInformation"); posted = day(j.releasedDate); pay = c.min || c.max ? money(c.min, c.max, str(c.currency), period(str(c.period).toLowerCase())) : ""; } // its companyDescription is about the company
+    else if (j.descriptionPlain !== undefined || j.lists){ const r = obj(j.salaryRange); html = (str(j.description) || str(j.descriptionPlain)) + list(j.lists).map(l => `<h3>${str(l.text)}</h3>${str(l.content)}`).join(""); extra = str(j.additional) || str(j.additionalPlain); posted = day(j.createdAt); if (r.min || r.max) pay = money(r.min, r.max, str(r.currency), period(str(r.interval).replace(/-/g, " "))); }
+    else if (j.content !== undefined){ html = str(j.content); posted = day(j.first_published); due = day(j.application_deadline); const hourly = /\bhourly (base |pay )?(rate|pay|range)|\bper hour\b/i.test(html);
+      const a = list(j.pay_input_ranges).filter(r => r && (r.min_cents || r.max_cents)).map(r => ({lo: (r.min_cents || r.max_cents) / 100, hi: (r.max_cents || r.min_cents) / 100, cur: r.currency_type, per: period(str(r.title)) || period(lines(r.blurb).map(l => l.t).join(" ")) || (r.max_cents < 4e4 && hourly ? "an hour" : "")})), s = a.filter(r => r.cur === a[0].cur && r.per === a[0].per); if (s.length) pay = span(s); }
+    else if (/JobPosting/.test(j["@type"])) ld(j); else return null;
+  } else {
+    for (let i = 0, n = 0; n < 20 && (i = raw.indexOf("ld+json", i)) >= 0; n++){ const a = raw.indexOf(">", i) + 1, b = a ? raw.indexOf("<\/script", a) : -1; if (b < 0) break;
+      const j = parse(raw.slice(a, b)), p = list(j).concat(list(obj(j)["@graph"])).find(x => /JobPosting/.test(String(obj(x)["@type"]))); i = b; if (p){ ld(p); break; } }
+    const a = raw.indexOf('"posting":{'); if (a >= 0){ const get = k => { const m = new RegExp(`"${k}":("(?:[^"\\\\]|\\\\.)*")`).exec(raw.slice(a)); return m ? str(parse(m[1])) : ""; }; // Ashby: the job is data inside the page
+      html = html || get("descriptionHtml"); posted = posted || day(get("publishedDate")); due = due || day(get("applicationDeadline")); pay = pay || payText([{t: "Pay: " + get("compensationTierSummary")}]); }
+    if (!html){ html = raw; const m = /itemprop=["']?datePosted["']?[^<>]{0,40}?content=["']([^"'<>]{6,40})/i.exec(raw); posted = m ? day(m[1]) : ""; }
+  }
+  const ls = lines(html), all = extra ? ls.concat(lines(extra)) : ls, ps = parts(ls);
+  const f = {pay: pay || payText(all), posted: posted || (html === raw ? dayAfter(all, /posting (start )?date|date posted/i) : ""), due: due || dayAfter(all, /application (window|period|deadline)|\bapply (by|before)\b|applications? (close|are due)|closing date/i), about: aboutOf(ps), asks: asksOf(ps)};
+  if (f.due && f.posted && f.due < f.posted) f.due = "";
+  return f.pay || f.posted || f.due || f.about || f.asks.length ? f : null;
+} catch { return null; } } // an answer in a shape nobody expected
+// What the job's own page says, for the details beside the list. Worklaude reads every posting anyway to see if it is
+// still open (checkLink), so its pay, dates and what it asks for are kept from that same read. Nothing extra is opened.
+let jobFacts = null;
+function factsMap(){ if (!jobFacts){ try { jobFacts = JSON.parse(lsGet("jobfacts") || "{}") || {}; } catch { jobFacts = {}; } } return jobFacts; }
+function keepFacts(u, text){
+  let f = null; try { f = postingFacts(text, u); } catch {}
+  const m = factsMap(); m[u] = {...f, at: Date.now()};
+  jobFacts = Object.fromEntries(Object.entries(m).sort((a, b) => b[1].at - a[1].at).slice(0, 200));
+  lsSet("jobfacts", JSON.stringify(jobFacts));
+}
+const factsOf = it => (it && it.url && factsMap()[curlUrl(it.url)]) || {};
+const dayOf = d => { const [y, m, n] = d.split("-").map(Number), t = new Date(y, m - 1, n); return t.toLocaleDateString([], {month:"short", day:"numeric", ...(y === new Date().getFullYear() ? {} : {year:"numeric"})}); };
+function daysAgo(d){ const [y, m, n] = d.split("-").map(Number), k = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(y, m - 1, n)) / 864e5); return k <= 0 ? "Today" : k === 1 ? "Yesterday" : k < 31 ? `${k} days ago` : dayOf(d); }
+function noteBits(it, fx){ // the routine's short note ("Sponsorship not stated; Greenhouse, no sign-in; posted 3d ago") as separate facts
+  const b = {posted: fx.posted ? daysAgo(fx.posted) : "", form: "", visa: "", rest: []};
+  for (const x of String(it.note || "").split(/;\s*/).map(y => y.trim()).filter(Boolean)){
+    const cap = x.charAt(0).toUpperCase() + x.slice(1);
+    if (/^posted \d+d ago$/i.test(x)) continue; // counted on the day of the search, so it is out of date by now
+    if (/no sign-in$|, sign-in$/i.test(x) && !b.form) b.form = cap; else if (/sponsorship|visa|CPT|OPT\b|citizen/i.test(x) && !b.visa) b.visa = cap; else b.rest.push(cap);
+  }
+  b.rest = b.rest.join("; ");
+  return b;
+}
+const sideBit = it => { const f = factsOf(it); return f.pay || (f.posted ? daysAgo(f.posted) : ""); }; // the small line under the place
 // Everything about one job: why it fits, what Claude needs or wrote, and what you can do with it.
 function jobPane(v, it, done, no, asked){
   const id = v.listId, k = esc(id), n = it.n, other = !done.has(n) && it.status !== "review" ? otherClaim(it) : null, off = it.status === "skipped" && !done.has(n);
@@ -4736,13 +4900,16 @@ function jobPane(v, it, done, no, asked){
       : `<p class="sm">Open the installed Worklaude app to answer it.</p>`}</div>`;
   }
   const site = fillsHere(v.r) && !done.has(n) ? signinSite(it) : "", x = it.url && linksMap()[it.url];
-  const facts = [["Posting", !it.url || off || done.has(n) ? "" : x && x.s === "dead" ? "Closed" : uncheckedHere(v, it, done, asked) ? "Not checked: open it before you apply" : x && x.s === "open" ? "Still open" : ""],
-    ["Form", site ? `On ${site}. You sign in, Claude fills it in` : ""], ["Note", !off && it.fit && it.note && !(site && /sign-in/i.test(it.note)) ? it.note : ""]].filter(f => f[1]);
+  const fx = factsOf(it), bits = noteBits(it, fx);
+  const facts = [["Pay", fx.pay], ["Posted", bits.posted], ["Apply by", fx.due ? dayOf(fx.due) : ""], ["Status", !it.url || off || done.has(n) ? "" : x && x.s === "dead" ? "Closed" : uncheckedHere(v, it, done, asked) ? "Not checked: open it before you apply" : x && x.s === "open" ? "Still open" : ""],
+    ["Form", site ? `On ${site}. You sign in, Claude fills it in` : bits.form], ["Visa", bits.visa], ["Note", !off && it.fit ? bits.rest : ""]].filter(f => f[1]);
   return `<div class="jobcard"><div class="jobhead">${logoHtml(it.company, true)}<h2>${esc(it.role || it.company)}</h2><p class="where">${esc([it.role ? it.company : "", it.location].filter(Boolean).join(", "))}</p></div>
     ${off ? `<div><h3>Why it was crossed off</h3><p>${esc(it.note || it.fit || "Claude left it out.")}</p></div>` : ""}${ask}
-    ${!off && (it.fit || it.note) ? `<div><h3>${it.fit ? "Why it fits you" : "Note"}</h3><p>${esc(it.fit || it.note)}</p></div>` : ""}
     ${facts.length ? `<ul class="facts">${facts.map(([a, b]) => `<li><span>${a}</span>${esc(b)}</li>`).join("")}</ul>` : ""}
-    <div class="acts">${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">Read the posting</a>` : ""}${nope}${bin}</div></div>`;
+    <div class="acts">${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">Read the posting</a>` : ""}${nope}${bin}</div>
+    ${!off && (it.fit || it.note) ? `<div class="why"><h3>${it.fit ? "Why it fits you" : "Note"}</h3><p>${esc(it.fit || it.note)}</p></div>` : ""}
+    ${!off && fx.about ? `<div><h3>What you'd do</h3><p>${esc(fx.about)}</p></div>` : ""}
+    ${!off && fx.asks && fx.asks.length ? `<div><h3>What they ask for</h3><ul class="asks">${fx.asks.map(a => `<li>${esc(a)}</li>`).join("")}</ul></div>` : ""}</div>`;
 }
 function openJob(rows){ // rows: [[v, job], ...]. On a wide window one job is always open beside the list: the picked one, or else the first
   if (!rows.length || !wide()) return;
@@ -4877,6 +5044,7 @@ function coverHtml(c){
 // employers and presses Save. The box empties and a small popup says "Got it" with Undo. For 10 seconds nothing is
 // saved, so Undo puts the words back in the box. Then the popup goes and the words are added to their saved answers
 // (ALSO_Q), which the shortlist routine reads at the start of every search. Nothing answers here: it is a setting.
+const LOOK_ICON = `<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13.2 13.2L17 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 let alsoNote = "";
 let alsoWait = null; // what was just typed, until the popup goes: {text, timer}
 const ALSO_MAX = 300; // letters, for everything saved together
@@ -4884,9 +5052,9 @@ const ALSO_UNDO = 10000; // how long the popup, and Undo, stay
 function alsoSaved(){ const s = answers.find(x => normQ(x.q) === normQ(ALSO_Q)); return s ? clean(s.a) : ""; }
 function alsoHtml(v){
   if (!isShortlist(v.r)) return "";
-  const hint = alsoNote || (alsoSaved() ? "Every search also looks for what you saved here. To see or remove it, press Manage routines on Today." : "Type other kinds of jobs, places or employers. Every search from then on also looks for them.");
-  return `<div class="note also"><div class="field"><label for="also-in"><b>Anything else Claude should look for?</b></label>
-    <div class="pair"><input id="also-in" type="text" data-draft="also" maxlength="${ALSO_MAX}" value="${esc(drafts.get("also") || "")}" placeholder="Data analyst internships, Airbus, jobs in Chicago" autocomplete="off"><button type="button" class="btn" data-act="savealso">Save</button></div></div>
+  const hint = alsoNote || (alsoSaved() ? "Every search also looks for what you saved here. To see or remove it, press Manage routines on Today." : "Every search from now on looks for it too.");
+  return `<div class="also"><label for="also-in">Anything else Claude should look for?</label>
+    <div class="alsofield">${LOOK_ICON}<input id="also-in" type="text" data-draft="also" maxlength="${ALSO_MAX}" value="${esc(drafts.get("also") || "")}" placeholder="A job, a city or an employer" autocomplete="off"><button type="button" class="btn" data-act="savealso">Add</button></div>
     <p class="sm">${esc(hint)}</p></div>`;
 }
 // The popup is its own piece of the page, outside the parts that are redrawn, so its 10-second bar runs undisturbed.
@@ -4923,6 +5091,11 @@ async function alsoKeep(){
   catch { alsoNote = "Kept on this computer, but not saved to your Google Drive yet. It is saved there the next time you save an answer."; }
   render();
 }
+// Under the list: the next search. What else it should look for, and starting it now.
+function nextHtml(v){
+  const also = alsoHtml(v), run = runBarHtml(v);
+  return also ? `<section class="nextcard">${also}${run ? `<div class="nextrun">${run}</div>` : ""}</section>` : run;
+}
 function detailHtml(x){
   const v = viewOf(x), {r, status} = v;
   lastView = v;
@@ -4954,8 +5127,7 @@ function detailHtml(x){
     ${status === "missed" || status === "failed" ? runNowHtml(r) : ""}
     ${list}
     ${pickHere}
-    ${runBarHtml(v)}
-    ${alsoHtml(v)}
+    ${nextHtml(v)}
     ${details && fold ? `<details class="foldline"><summary>About this search</summary><p class="details">${esc(details)}</p></details>` : ""}
     ${isOutreachRoutine(r) ? outreachPeopleHtml() : ""}
     ${dock.trim() ? `<div class="dock${jobs ? " still" : ""}">${dock}</div>` : ""}`;

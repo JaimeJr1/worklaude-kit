@@ -30,7 +30,7 @@ async function check(name, fn){
 const must = (ok, msg) => { if (!ok) throw new Error(msg); };
 const same = (a, b, msg) => must(a === b, `${msg}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`);
 
-const PIECES = ["const normQ = ", "const clean = ", "const ALSO_Q = ", "let alsoNote = ", "let alsoWait = ", "const ALSO_MAX = ", "const ALSO_UNDO = ", "function alsoSaved(){",
+const PIECES = ["const normQ = ", "const clean = ", "const ALSO_Q = ", "const LOOK_ICON = ", "let alsoNote = ", "let alsoWait = ", "const ALSO_MAX = ", "const ALSO_UNDO = ", "function alsoSaved(){",
   "function alsoHtml(v){", "function toast(html){", "async function saveAlso(){", "function undoAlso(){", "async function alsoKeep(){"];
 const LOGIC = [...PIECES.map(piece), "return {alsoHtml, saveAlso, undoAlso, alsoKeep, alsoSaved, ALSO_Q, ALSO_MAX, ALSO_UNDO, note: () => alsoNote, waits: () => alsoWait && alsoWait.text, answers: () => answers};"].join("\n");
 

@@ -238,7 +238,7 @@ await check("Job links: closed jobs are hidden, open pages stay", async () => {
   const one = s => { const i = page.indexOf("\n" + s); return page.slice(i + 1, page.indexOf("\n", i + 1)); };
   const block = s => { const i = page.indexOf("\n" + s); return page.slice(i + 1, page.indexOf("\n}\n", i) + 2); };
   const L = new Function("desk", "CURL", [one("const LINK_OK_RE"), one("const CLOSED_RE"), one("const ENTITIES"), block("function pageText(h){"), one("function curlUrl(u){"),
-    one("const linkOk"), block("function curlGet(url){"), block("async function checkLink(u){"), "return {linkOk, curlGet, checkLink, pageText, CLOSED_RE};"].join("\n"))(desk, P.CURL);
+    one("const linkOk"), block("function curlGet(url){"), block("async function checkLink(u){"), "const keepFacts = () => {};", "return {linkOk, curlGet, checkLink, pageText, CLOSED_RE};"].join("\n"))(desk, P.CURL);
   must(!L.linkOk("https://localhost/x") && !L.linkOk("https://192.168.1.1/x") && !L.linkOk("https://printer.local/x") && !L.linkOk("http://jobs.lever.co/a/b")
     && !L.linkOk("https://me@jobs.lever.co/a") && L.linkOk("https://jobs.lever.co/a/b") && L.linkOk("https://jobs.dlr.de/job/K%C3%B6ln-(wmd)/1/"), "local addresses must never be opened, and job links with % or ( must be");
   for (const t of ["Sie können diese Stelle nicht anzeigen, da sie derzeit nicht verfügbar ist.", "Cette offre n’est plus disponible.", "Esta oferta ya no está disponible.",
