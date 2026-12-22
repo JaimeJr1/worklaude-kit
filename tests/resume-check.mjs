@@ -13,13 +13,13 @@ function piece(start){
 }
 const PIECES = ["const clean = ", "const NO_ACCESS", "const noAccess", "let resumeSaved", "let resumeWork", "let resumeErr", "const RESUME_STEPS", "function resumeDraft(){", "function saveDraft(d){", "const resumeStep = ", "function resumeDiff(was, now){", "const numbersIn = ",
   "function putEdits(html, edits){", "const RESUME_UNSAFE", "const RESUME_PROMPT", "async function askResume(", "async function tellResume(text){", "function undoResume(){", "async function useResume(){", "async function setResume(html, stamp){", "async function shareResume(", "async function newerResume(){",
-  "function resumeMode(){", "const cvName = ", "async function saveCvHere(file){", "const shaOf = ", "async function cvUpload(title, file){"].map(piece).join("\n");
+  "async function fitPages(", "async function cvPages(path){", "async function fitCopy(cv){", "function resumeMode(){", "const cvName = ", "async function saveCvHere(file){", "const shaOf = ", "async function cvUpload(title, file){"].map(piece).join("\n");
 const make = new Function("W", `const {store, disk, desk, mcp, filling} = W, folderId = "F", DRIVE = "Google Drive", NOTES_FILE = "", fsPath = p => p, DOCX = "docx", drafts = new Map(), render = () => {}, talkDown = () => {}, checkChromeHere = () => {};
 let chromeHere = null, resumeMaking = null; const lsGet = k => store[k] ?? null, lsSet = (k, v) => { if (v == null) delete store[k]; else store[k] = String(v); };
 const findClaude = async () => "claude", workDir = async () => ({dir: "/w", sep: "/"}), runClaude = (b, a, o) => W.claude(a, o), toPdf = async (h, p) => { if (W.nopdf) throw new Error("Chrome isn't installed"); disk[p] = "PDF:" + disk[h]; }, pdfPages = async p => W.pages(disk[p]);
 const resumeLines = html => html.split(/<[^>]+>/).map(x => x.trim()).filter(Boolean);
 ${PIECES}
-return {tellResume, undoResume, useResume, newerResume, putEdits, resumeDiff, resumeDraft, drafts, saved: v => { if (v) resumeSaved = v; return resumeSaved; }, err: () => resumeErr, mode: resumeMode};`);
+return {fitPages, fitCopy, tellResume, undoResume, useResume, newerResume, putEdits, resumeDiff, resumeDraft, drafts, saved: v => { if (v) resumeSaved = v; return resumeSaved; }, err: () => resumeErr, mode: resumeMode};`);
 const b64 = s => Buffer.from(s, "latin1").toString("base64"), BASE = "<body><p>Sam Lee</p><p>Expected May 2026</p><p>GPA 3.6</p>", SHA = "aaaa";
 function world(answers, more = {}){
   const W = {store: {cvHere: "cv.pdf", cvSha: SHA, resumeFor: SHA, resumeMode: SHA + ":asis"}, disk: {"/w/cv.pdf": "FIRST", "/w/base-resume.html": BASE, "/w/base-resume.pdf": "PDF:" + BASE}, asked: [], drive: [{id: "1", title: "CV - Sam"}], trashed: [], filling: new Map(), pages: () => 1, ...more};
@@ -64,4 +64,9 @@ const NEW = {say: "Done.", edits: [E("GPA 3.6", "GPA 3.8")]}, GOT = "<body><p>Sa
 { const [P, W] = world([NEW]); await P.tellResume("GPA 3.8"); W.nodrive = true; await P.useResume(); is("Drive is out: used here, and it says so", [W.disk["/w/base-resume.html"] === GOT, /Google Drive didn't answer/.test(last(P).say)], [true, true]); }
 { const [P, W] = world([NEW], {drive: []}); await P.tellResume("GPA 3.8"); await P.useResume(); is("no CV of the search in the folder: it says so", /still reads the CV/.test(last(P).say), true); }
 { const [P, W] = world([NEW]); await P.tellResume("GPA 3.8"); W.store.cvSha = "bbbb"; is("another CV chosen: the draft is dropped", P.resumeDraft().steps.length, 0); }
+{ const over = h => Number((/data-fit="([\d.]+)"/.exec(h) || [])[1] || 1) > .92 ? 2 : 1, CV = "/Type /Pages /Count 1", [P, W] = world([], {pages: t => t === CV ? 1 : over(t)}); W.disk["/w/cv.pdf"] = CV;
+  const f = await P.fitCopy({path: "/w/cv.pdf"}); is("a copy that runs over is made smaller until it fits", [f.pages, /data-fit="0.91"/.test(f.html), W.disk["/w/base-resume.html"] === f.html, W.disk["/w/base-resume.pdf"] === "PDF:" + f.html, "/w/resume-draft.html" in W.disk], [1, true, true, true, false]);
+  const g = await P.fitPages(f.html, 1, "/w/x"); is("shrunk once, not twice over", (g.html.match(/data-fit/g) || []).length, 1); }
+{ const [P, W] = world([], {pages: () => 2}); const f = await P.fitCopy({path: "/w/cv.pdf"}); is("a CV that doesn't say its pages: left as it is", [f.html, f.pages], [BASE, 2]); }
+{ const CV = "/Type /Pages /Count 2", [P, W] = world([], {pages: () => 2}); W.disk["/w/cv.pdf"] = CV; is("a CV of two pages keeps two", (await P.fitCopy({path: "/w/cv.pdf"})).html, BASE); }
 process.exit(bad ? 1 : 0);
