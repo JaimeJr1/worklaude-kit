@@ -37,6 +37,7 @@ jobs:
           node tests/updates-check.mjs
           node tests/facts-check.mjs
           node tests/lang-check.mjs
+          node tests/resume-check.mjs
   scanner:
     name: Job scanner (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
