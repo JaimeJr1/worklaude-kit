@@ -1,4 +1,4 @@
-// Checks the garbage can on a job row: it takes the job off its list and does nothing else, and Put back returns it.
+// Checks Remove (the garbage can) in a job's details: it takes the job off its list and does nothing else, and Put back returns it.
 // The pieces are cut out of worklaude.html, so this checks the code people actually get. Everything around them is a
 // small stand-in: storage in memory, a render and a syncPause that count their calls, and stand-ins for the parts that
 // message Claude or write files, which fail the check if anything calls them.
@@ -190,11 +190,12 @@ check("Nothing is sent to Claude, no file is written, the thumbs down is left al
 
 // --- the page's code that draws the list, with stand-ins around it ---------------------------------------------------
 const DRAW = [
-  'let fillPhase = "";',
+  'let fillPhase = "", sel = null, jobPaneHtml = "";',
   piece("const esc = "), piece("const THUMB_DOWN = "), piece("const BIN_ICON = "), piece("const DONE_STATUS = "), piece("const doneFor = "), piece("const tickable = "),
   piece("function numsIn(kind, id){"), piece("function fillState(id){"), piece("function swapWait(id){"), piece("function keptItems(id, items){"),
-  piece("function planOf(v){"), piece("function viewOf(x){"), piece("function jobRow(v, it, done, no, asked, w){"), piece("function jobsHtml(v){"),
-  "return {jobRow, jobsHtml, viewOf, BIN_ICON, THUMB_DOWN};",
+  piece("function planOf(v){"), piece("function viewOf(x){"), piece("const needsYou = "), piece("const selected = "),
+  piece("function jobRow(v, it, done, no, asked, w){"), piece("function jobPane(v, it, done, no, asked){"), piece("function openJob(rows){"), piece("function jobsHtml(v){"),
+  "return {jobRow, jobPane, jobsHtml, viewOf, BIN_ICON, THUMB_DOWN, pane: (v, n) => jobPane(v, v.items.find(it => it.n === n), doneFor(v.listId, v.items), numsIn('nope', v.listId), askedFor(v.listId, v.sid, v.r)), beside: () => jobPaneHtml};",
 ].join("\n");
 function screen({removed = [], applied = [], asked = [], nope = [], fill = null} = {}){
   const store = new Map([["removed:" + LIST, JSON.stringify(removed)], ["applied:" + LIST, JSON.stringify(applied)], ["nope:" + LIST, JSON.stringify(nope)]]);
@@ -202,14 +203,14 @@ function screen({removed = [], applied = [], asked = [], nope = [], fill = null}
   const raw = jobs(), no = () => false, none = () => null, text = () => "";
   const env = {
     lsGet: k => store.has(k) ? store.get(k) : null, filling: new Map(), PHASE_TAG: {}, upNext: [], linedUp: () => false, heard: () => false, answerSent: () => false, pendingDocs: new Map(), drafts: new Map(), askNote: new Map(), sending: new Set(), linkBusy: new Set(),
-    otherClaim: none, claimWhy: text, claimTag: text, jobGone: no, uncheckedHere: no, goneHere: no, signinSite: text, savedAnswer: none, unread: no, isFolded: no, foldBtn: text, queueLinks: () => {},
+    otherClaim: none, claimWhy: text, claimTag: text, jobGone: no, uncheckedHere: no, goneHere: no, signinSite: text, savedAnswer: none, unread: no, isFolded: no, foldBtn: text, queueLinks: () => {}, wide: () => true, logoHtml: text, linksMap: () => ({}), cvName: text,
     fillsHere: () => true, isShortlist: () => true, canChat: () => true, inSignin: it => it.status === "signin", askedFor: () => new Set(asked),
     runUrlOf: none, RUN_RE: /^$/, fileTime: () => 0, fmtWhen: text, fmtTime: text, jobsFor: () => raw,
     withFill: (id, items) => { const st = JSON.parse(store.get("fill:" + id) || "{}"); for (const it of items) if (st[it.n]) it.status = st[it.n].status; return items; },
   };
   const D = new Function(...Object.keys(env), DRAW)(...Object.values(env));
   const v = D.viewOf({r: {key: "job-shortlist", name: "Job shortlist", action: "fill"}, f: {id: LIST, createdTime: "2026-01-01T09:00:00Z"}, e: {headline: "5 jobs"}, status: "worked"});
-  return {D, v, raw, html: () => D.jobsHtml(v)};
+  return {D, v, raw, html: () => D.jobsHtml(v), pane: n => D.pane(v, n)};
 }
 const count = (html, text) => html.split(text).length - 1;
 
@@ -227,26 +228,35 @@ check("Counts ignore removed jobs: x of y applied and the waiting dot", () => {
   must(!screen({removed: [4], fill: {4: {status: "signin", at: 5}}, applied: [1, 2, 3, 5]}).v.needsYou, "the dot shows for a removed job that waited for a sign-in");
   must(!screen({removed: [1, 2, 3, 4, 5]}).v.needsYou, "the dot shows on a list with every job removed");
 });
-check("Every job you can still thumbs-down has a garbage can next to it", () => {
-  const s = screen({nope: [3], fill: {4: {status: "signin", at: Date.now()}}}), html = s.html();
-  same([count(html, 'data-act="nope"'), count(html, 'data-act="binjob"')], [5, 5], "thumbs downs and garbage cans");
+check("Every job you can still thumbs-down has Remove next to it, in its details", () => {
+  const s = screen({nope: [3], fill: {4: {status: "signin", at: Date.now()}}});
   for (const n of [1, 2, 3, 4, 5]){
-    const at = html.indexOf(`<button type="button" class="bin" data-act="binjob" data-key="${LIST}" data-n="${n}" aria-label="Remove Company ${n} from the list">`);
-    must(at > 0, `no garbage can for job ${n}`);
-    must(html.slice(0, at).endsWith(s.D.THUMB_DOWN + "</button>"), `job ${n}: the garbage can is not right after the thumbs down`);
-    must(html.slice(at).startsWith(`<button type="button" class="bin" data-act="binjob" data-key="${LIST}" data-n="${n}" aria-label="Remove Company ${n} from the list">${s.D.BIN_ICON}</button></div>`), `job ${n}: the garbage can does not end the row`);
+    const html = s.pane(n), bin = `<button type="button" class="bin" data-act="binjob" data-key="${LIST}" data-n="${n}" aria-label="Remove Company ${n} from the list">${s.D.BIN_ICON}Remove</button>`, at = html.indexOf(bin);
+    same([count(html, 'data-act="nope"'), count(html, 'data-act="binjob"')], [1, 1], `job ${n}: thumbs downs and garbage cans`);
+    must(at > 0, `job ${n}: no Remove button`);
+    must(html.slice(0, at).endsWith((n === 3 ? "Undo not for me" : "Not for me") + "</button>"), `job ${n}: Remove is not right after the thumbs down`);
   }
-  must(!/class="bin[^"]*\bon\b/.test(html), "a garbage can is drawn as pressed");
+  must(!s.html().includes("binjob"), "the garbage can is also in the list");
 });
-check("No garbage can on a job that is applied, being worked on, or filled and waiting for Submit", () => {
-  const s = screen({applied: [1], asked: [2], fill: {3: {status: "review", at: Date.now()}}}), html = s.html();
-  const got = n => [html.includes(`data-act="nope" data-key="${LIST}" data-n="${n}"`), html.includes(`data-act="binjob" data-key="${LIST}" data-n="${n}"`)];
+check("On a wide window the job beside the list is one that is on it", () => {
+  const s = screen({removed: [1]});
+  s.html();
+  must(s.D.beside().includes('data-act="binjob" data-key="list-1" data-n="2"'), "the first job left on the list is not the one beside it");
+});
+check("A job waiting for you is under Check and submit, not in the list of jobs to pick", () => {
+  const s = screen({fill: {2: {status: "signin", at: Date.now()}, 3: {status: "review", at: Date.now()}}}), html = s.html();
+  must(!html.includes("Company 2") && !html.includes("Company 3"), "a waiting job is still among the jobs to pick");
+  must(html.includes("Company 1") && html.includes("Company 4"), "a job to pick is missing");
+});
+check("No Remove on a job that is applied, being worked on, or filled and waiting for Submit", () => {
+  const s = screen({applied: [1], asked: [2], fill: {3: {status: "review", at: Date.now()}}});
+  const got = n => { const html = s.pane(n); return [html.includes('data-act="nope"'), html.includes('data-act="binjob"')]; };
   same([got(1), got(2), got(3), got(4), got(5)], [[false, false], [false, false], [false, false], [true, true], [true, true]], "thumbs down and garbage can, jobs 1 to 5");
 });
 check("Names and list ids are escaped in the button", () => {
-  const s = screen(), v = {...s.v, listId: 'a"b', items: [{n: 1, company: 'A&B "Labs" <i>', role: "Intern", key: "k1", status: "new"}]};
-  const html = s.D.jobsHtml(v);
+  const s = screen(), v = {...s.v, listId: 'a"b', items: [{n: 1, company: 'A&B "Labs" <i>', role: "Intern", key: "k1", status: "new"}]}, html = s.D.pane(v, 1);
   must(html.includes('data-act="binjob" data-key="a&quot;b" data-n="1" aria-label="Remove A&amp;B &quot;Labs&quot; &lt;i&gt; from the list"'), "not escaped: " + html.slice(html.indexOf('class="bin"'), html.indexOf('class="bin"') + 160));
+  must(!/<i>/.test(html + s.D.jobsHtml(v)), "a company name is drawn as HTML");
   must(s.D.jobsHtml({...v, removed: 1}).includes('data-act="putback" data-key="a&quot;b"'), "Put back's list id is not escaped");
 });
 check("Under the list: how many were removed, and Put back", () => {
@@ -255,7 +265,7 @@ check("Under the list: how many were removed, and Put back", () => {
   must(one.endsWith(line(1, "1 job")), "1 removed: " + one.slice(-200));
   must(three.endsWith(line(3, "3 jobs")), "3 removed: " + three.slice(-200));
   must(!none.includes("removed") && !none.includes("putback"), "the line shows although nothing was removed");
-  same(count(one, 'data-act="binjob"'), 4, "garbage cans left after one job is removed");
+  same(count(one, 'data-act="pickjob"'), 4, "jobs left after one is removed");
   must(!one.includes("Company 2"), "the removed job is still drawn");
   return "1 job removed · Put back";
 });
@@ -271,21 +281,19 @@ check("The click handler knows both buttons", () => {
   must(page.includes(nope + '    if (act === "binjob") return removeJob(key, Number(b.dataset.n));\n    if (act === "putback") return putBack(key);\n'), "binjob and putback are not right after the thumbs down's line");
   same([count(page, 'act === "binjob"'), count(page, 'act === "putback"'), count(page, 'act === "nope"')], [1, 1, 1], "times each is handled");
 });
-check("jobRow shows the garbage can under the same condition as the thumbs down", () => {
-  const src = piece("function jobRow(v, it, done, no, asked, w){").split("\n");
+check("The details show Remove under the same condition as the thumbs down", () => {
+  const src = piece("function jobPane(v, it, done, no, asked){").split("\n");
   const i = src.findIndex(l => l.startsWith("  const nope = "));
   must(i > 0, "no line defines nope");
   must(src[i].startsWith('  const nope = done.has(it.n) || asked.has(it.n) || it.status === "review" ? "" : `<button'), "the thumbs down's condition changed: " + src[i].slice(0, 100));
   must(src[i + 1].startsWith("  const bin = nope ? `<button type=\"button\" class=\"bin\" data-act=\"binjob\""), "bin is not defined right after nope, from nope: " + src[i + 1].slice(0, 100));
-  must(/\$\{BIN_ICON\}<\/button>` : "";/.test(src[i + 1]), "bin has no icon, or no empty case");
-  const last = src[src.length - 2];
-  must(last.endsWith("${nope}${bin}</div>${ask}`;"), "the row does not end with ${nope}${bin}: " + last.slice(-60));
-  same(count(src.join("\n"), "${bin}"), 1, "times the garbage can is drawn in a row");
+  must(/\$\{BIN_ICON\}Remove<\/button>` : "";/.test(src[i + 1]), "bin has no icon and word, or no empty case");
+  same(count(src.join("\n"), "${nope}${bin}</div>"), 1, "times the two buttons are drawn");
 });
 check("The thumbs down is as it was", () => {
   const src = piece("function toggleNope(id, n){");
   same(src, 'function toggleNope(id, n){\n  const no = numsIn("nope", id);\n  no.has(n) ? no.delete(n) : no.add(n);\n  saveNums("nope", id, no); render();\n  const b = document.querySelector(`.nope[data-n="${n}"]`); if (b && no.has(n)) pop(b);\n}', "toggleNope");
-  must(piece("function jobRow(v, it, done, no, asked, w){").includes('class="nope${no.has(it.n) ? " on" : ""}" data-act="nope" data-key="${esc(id)}" data-n="${it.n}" aria-pressed="${no.has(it.n)}"'), "the thumbs-down button changed");
+  must(piece("function jobPane(v, it, done, no, asked){").includes('class="nope${no.has(it.n) ? " on" : ""}" data-act="nope" data-key="${esc(id)}" data-n="${it.n}" aria-pressed="${no.has(it.n)}"'), "the thumbs-down button changed");
 });
 check("The garbage can's icon is drawn like the thumbs down's", () => {
   const head = s => /^const \w+ = `(<svg [^>]*>)/.exec(s)[1], bin = piece("const BIN_ICON = ");
@@ -293,18 +301,15 @@ check("The garbage can's icon is drawn like the thumbs down's", () => {
   same(head(bin), '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">', "the svg's own settings");
   must(/^const BIN_ICON = `<svg [^>]*>(<path d="[-\d\s.,a-zA-Z]+"\/>){5}<\/svg>`;$/.test(bin), "not five plain strokes (lid, handle, body, two lines)");
 });
-check("The CSS covers .job .bin, and the pressed look stays the thumbs down's", () => {
-  const rule = sel => { const i = page.indexOf("\n" + sel + "{"); must(i > 0, "no rule " + sel); return page.slice(i + 1, page.indexOf("\n", i + 1)); };
-  const rest = rule(".job .nope,.job .bin");
-  for (const want of ["width:30px", "height:30px", "color:var(--faint)", "background:none", "border:0", "cursor:pointer", "transition:transform"]) must(rest.includes(want), "resting look lacks " + want);
-  same(rule(".job .nope svg,.job .bin svg"), ".job .nope svg,.job .bin svg{width:17px;height:17px}", "icon size");
-  same(rule(".job .nope:active,.job .bin:active"), ".job .nope:active,.job .bin:active{transform:scale(.88)}", "press animation");
-  same(rule(".job .nope.on"), ".job .nope.on{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}", "the thumbs down's pressed look");
+check("The CSS covers both buttons, and the pressed look stays the thumbs down's", () => {
+  must(/\n\.acts>\*[^\n{]*\{min-height:44px;/.test(page), "the buttons are smaller than 44px");
+  must(page.includes(".acts svg{width:18px;height:18px;flex:none}"), "icon size");
+  must(page.includes("\n.jobcard .nope.on{background:var(--tint)"), "the thumbs down has no pressed look");
   must(!page.includes(".bin.on"), "the garbage can has a pressed look");
 });
 check("No em dashes in the new text", () => {
   const src = [piece("function keptItems(id, items){"), piece("function removeJob(id, n){"), piece("function putBack(id){"), piece("const BIN_ICON = ")].join("\n")
-    + piece("function jobRow(v, it, done, no, asked, w){").split("\n").find(l => l.startsWith("  const bin = ")) + piece("function jobsHtml(v){").split("\n").find(l => l.startsWith("  const back = "));
+    + piece("function jobPane(v, it, done, no, asked){").split("\n").find(l => l.startsWith("  const bin = ")) + piece("function jobsHtml(v){").split("\n").find(l => l.startsWith("  const back = "));
   must(!/[—–]/.test(src), "a dash that is not a plain one");
 });
 

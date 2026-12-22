@@ -2,159 +2,159 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Worklaude</title>
-<meta name="claude:search" content="A personal dashboard that shows what your Claude routines did today, read from result files in your Google Drive. Numbered setup screens create the routines for you from one short form. It looks like an iPhone list, with one screen per routine, job lists you can thumb down, and buttons that send your choices to each run.">
+<meta name="claude:search" content="A personal dashboard that shows what your Claude routines did today, read from result files in your Google Drive. Numbered setup screens create the routines for you from one short form. A menu on the left opens the jobs found for you, the filled forms to check, your applications and your other routines; the job you pick shows its details on the right.">
 <meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
 <style>
-/* Layout: one narrow column — a Today list, and one screen per routine with its chat pinned at the bottom. */
+/* Layout: a menu on the left, a list in the middle, and the job you picked on the right. Text comes in 14, 16, 20 and
+   28 px (the first setup screen has one bigger line) and corners in 5, 8 and 12 px, so every screen looks like one app. */
 :root{
-  --bg:#f2f2f7; --card:#ffffff; --fg:#000000; --muted:#6c6c70; --faint:#8e8e93; --line:rgba(60,60,67,.18); --chip:#efeff4; --accent:#007aff;
-  --ok:#248a3d; --ok-bg:rgba(52,199,89,.16); --warn:#b25000; --warn-bg:rgba(255,149,0,.16); --bad:#d70015; --bad-bg:rgba(255,59,48,.14); --idle:#8e8e93;
-  --violet:#af52de; --violet-bg:rgba(175,82,222,.14); --blue:#007aff; --blue-bg:rgba(0,122,255,.12); --green:#34c759; --green-bg:rgba(52,199,89,.14);
-  --amber:#ff9500; --amber-bg:rgba(255,149,0,.14); --pink:#ff2d55; --pink-bg:rgba(255,45,85,.12); --teal:#30b0c7; --teal-bg:rgba(48,176,199,.14);
-  --body:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif; --display:-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif;
-  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --bg:#ffffff; --side:#f6f4f1; --card:#f6f4f1; --fg:#191614; --muted:#67605a; --faint:#77706a; --line:#e6e1dc; --chip:#eeeae6; --accent:#c93a12; --onaccent:#ffffff; --tint:#fdeee8; --btn:#191614; --onbtn:#ffffff;
+  --ok:#1d7a4c; --ok-bg:#e4f3ea; --warn:#8f5200; --warn-bg:#fdf1dc; --bad:#b3261e; --bad-bg:#fbe9e7; --idle:#8d857e; --green:#1d7a4c; --green-bg:#e4f3ea;
+  --violet:#7a3e9d; --violet-bg:#f2e9f7; --blue:#1f4f8f; --blue-bg:#e6edf6; --amber:#8a5a12; --amber-bg:#f8efdf; --pink:#a02c5a; --pink-bg:#f8e6ee; --teal:#1c7060; --teal-bg:#e2f1ee;
+  --body:"Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif; --display:var(--body);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#000000; --card:#1c1c1e; --fg:#ffffff; --muted:#98989f; --faint:#6e6e73; --line:rgba(84,84,88,.6); --chip:#2c2c2e; --accent:#0a84ff;
-  --ok:#30d158; --ok-bg:rgba(48,209,88,.18); --warn:#ff9f0a; --warn-bg:rgba(255,159,10,.18); --bad:#ff453a; --bad-bg:rgba(255,69,58,.18); --idle:#98989f;
-  --violet:#bf5af2; --violet-bg:rgba(191,90,242,.18); --blue:#0a84ff; --blue-bg:rgba(10,132,255,.18); --green:#30d158; --green-bg:rgba(48,209,88,.18);
-  --amber:#ff9f0a; --amber-bg:rgba(255,159,10,.18); --pink:#ff375f; --pink-bg:rgba(255,55,95,.18); --teal:#40c8e0; --teal-bg:rgba(64,200,224,.18); color-scheme:dark}}
+  --bg:#141312; --side:#1c1a19; --card:#1f1d1b; --fg:#f4f1ee; --muted:#aaa29b; --faint:#928a83; --line:#322e2b; --chip:#2a2725; --accent:#ff7a52; --onaccent:#191614; --tint:#35201a; --btn:#f4f1ee; --onbtn:#191614;
+  --ok:#63c794; --ok-bg:#1b3327; --warn:#f0b35a; --warn-bg:#372a16; --bad:#ff8a80; --bad-bg:#3b201e; --idle:#928a83; --green:#63c794; --green-bg:#1b3327;
+  --violet:#8d55b0; --violet-bg:#2d2236; --blue:#3f73b8; --blue-bg:#1e2937; --amber:#a06c1c; --amber-bg:#332815; --pink:#b8416f; --pink-bg:#38202b; --teal:#2b8574; --teal-bg:#1a302c; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#000000; --card:#1c1c1e; --fg:#ffffff; --muted:#98989f; --faint:#6e6e73; --line:rgba(84,84,88,.6); --chip:#2c2c2e; --accent:#0a84ff;
-  --ok:#30d158; --ok-bg:rgba(48,209,88,.18); --warn:#ff9f0a; --warn-bg:rgba(255,159,10,.18); --bad:#ff453a; --bad-bg:rgba(255,69,58,.18); --idle:#98989f;
-  --violet:#bf5af2; --violet-bg:rgba(191,90,242,.18); --blue:#0a84ff; --blue-bg:rgba(10,132,255,.18); --green:#30d158; --green-bg:rgba(48,209,88,.18);
-  --amber:#ff9f0a; --amber-bg:rgba(255,159,10,.18); --pink:#ff375f; --pink-bg:rgba(255,55,95,.18); --teal:#40c8e0; --teal-bg:rgba(64,200,224,.18); color-scheme:dark}
+  --bg:#141312; --side:#1c1a19; --card:#1f1d1b; --fg:#f4f1ee; --muted:#aaa29b; --faint:#928a83; --line:#322e2b; --chip:#2a2725; --accent:#ff7a52; --onaccent:#191614; --tint:#35201a; --btn:#f4f1ee; --onbtn:#191614;
+  --ok:#63c794; --ok-bg:#1b3327; --warn:#f0b35a; --warn-bg:#372a16; --bad:#ff8a80; --bad-bg:#3b201e; --idle:#928a83; --green:#63c794; --green-bg:#1b3327;
+  --violet:#8d55b0; --violet-bg:#2d2236; --blue:#3f73b8; --blue-bg:#1e2937; --amber:#a06c1c; --amber-bg:#332815; --pink:#b8416f; --pink-bg:#38202b; --teal:#2b8574; --teal-bg:#1a302c; color-scheme:dark}
 *{box-sizing:border-box}
-body{background:var(--bg);color:var(--fg);font:15px/1.55 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+body{background:var(--bg);color:var(--fg);font:16px/1.55 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 main{max-width:640px;margin:0 auto;padding-block:28px 48px;display:flex;flex-direction:column;gap:22px}
-h1{font:600 26px/1.2 var(--display);margin:0;text-wrap:balance;letter-spacing:-.01em}
-h2{font:600 18px/1.3 var(--display);margin:0}
+h1{font:600 28px/1.2 var(--display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h2{font:600 20px/1.3 var(--display);margin:0}
 .hero{display:flex;align-items:center;gap:18px}
 .hero p{margin:4px 0 0;color:var(--muted)}
 .ring{flex:none}
-.ring text{font:600 18px var(--display);fill:var(--fg)}
+.ring text{font:600 20px var(--display);fill:var(--fg)}
 .feed{display:flex;flex-direction:column;gap:12px}
 .ico{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
 .ico svg{width:22px;height:22px}
 .txt{min-width:0;flex:1}
-.big{font:600 19px/1.3 var(--display);margin:0;text-wrap:balance;overflow-wrap:anywhere}
-.sm{font-size:13px;color:var(--muted);margin:2px 0 0}
-.st{font-size:12px;font-weight:500;padding:3px 9px;border-radius:999px;flex:none;white-space:nowrap}
+.big{font:600 20px/1.3 var(--display);margin:0;text-wrap:balance;overflow-wrap:anywhere}
+.sm{font-size:14px;color:var(--muted);margin:2px 0 0}
+.st{font-size:14px;font-weight:500;padding:3px 9px;border-radius:999px;flex:none;white-space:nowrap}
 .st.worked{background:var(--ok-bg);color:var(--ok)} .st.nothing_new{background:var(--chip);color:var(--idle)}
 .st.failed{background:var(--bad-bg);color:var(--bad)} .st.missed{background:var(--warn-bg);color:var(--warn)}
-.chip{font-size:13px;padding:4px 10px;border-radius:999px;background:var(--chip);overflow-wrap:anywhere}
+.chip{font-size:14px;padding:4px 10px;border-radius:999px;background:var(--chip);overflow-wrap:anywhere}
 .links{display:flex;gap:8px;flex-wrap:wrap}
-.links a,.btn{font:500 13px var(--body);color:var(--fg);background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:6px 10px;text-decoration:none;cursor:pointer}
+.links a,.btn{font:500 14px var(--body);color:var(--fg);background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:6px 10px;text-decoration:none;cursor:pointer}
 .links a:hover,.btn:hover{border-color:var(--faint)}
 .btn.primary{background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:600;padding:9px 14px;font-size:14px}
 .btn.danger{color:var(--bad)}
-.hist{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--faint);flex-wrap:wrap}
+.hist{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--faint);flex-wrap:wrap}
 .dot{width:10px;height:10px;border-radius:3px;display:inline-block}
 .dot.worked{background:var(--ok)} .dot.nothing_new{background:var(--idle)} .dot.failed{background:var(--bad)} .dot.unknown{background:var(--line)}
-.cta{font:600 14px var(--body);color:var(--card);border-radius:10px;padding:9px 14px;text-decoration:none;white-space:nowrap}
+.cta{font:600 14px var(--body);color:var(--card);border-radius:8px;padding:9px 14px;text-decoration:none;white-space:nowrap}
 button.cta{border:0;cursor:pointer}
-.label{font-size:12px;color:var(--faint);letter-spacing:.06em;text-transform:uppercase;margin:0 0 8px}
+.label{font-size:14px;color:var(--faint);letter-spacing:.06em;text-transform:uppercase;margin:0 0 8px}
 .up{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
-.u{border-radius:12px;background:var(--chip);padding:10px 12px;font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:2px}
+.u{border-radius:12px;background:var(--chip);padding:10px 12px;font-size:14px;color:var(--muted);display:flex;flex-direction:column;gap:2px}
 .u b{color:var(--fg);font-weight:500}
 .note{font-size:14px;color:var(--muted);background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 .note.err{border-style:solid;border-color:var(--warn);background:var(--warn-bg);color:var(--fg)}
 .note p{margin:0}
 #update .note + .note{margin-top:12px}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:14px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:14px}
 .rrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
 .rrow .txt{min-width:140px}
 form{display:flex;flex-direction:column;gap:12px}
-.field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
-.field input,.field select{font:15px var(--body);color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0;width:100%}
+.field{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted)}
+.field input,.field select{font:16px var(--body);color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0;width:100%}
 .row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .days{display:flex;gap:6px;flex-wrap:wrap}
-.days label{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--fg);background:var(--chip);border-radius:8px;padding:5px 9px;cursor:pointer}
-.err-msg{color:var(--bad);font-size:13px;margin:0}
-textarea.block{width:100%;min-height:180px;font:12px/1.5 var(--mono);color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
+.days label{display:flex;align-items:center;gap:4px;font-size:14px;color:var(--fg);background:var(--chip);border-radius:8px;padding:5px 9px;cursor:pointer}
+.err-msg{color:var(--bad);font-size:14px;margin:0}
+textarea.block{width:100%;min-height:180px;font:14px/1.5 var(--mono);color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
 .steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--fg)}
-.setup{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:4px}
+.setup{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:4px}
 .shead{display:flex;align-items:center;gap:14px;margin-bottom:6px}
 .shead .txt p{margin:2px 0 0}
 .sring{flex:none;width:46px;height:46px}
-.sring text{font:600 13px var(--display);fill:var(--fg)}
-.shead .hide{margin-left:auto;align-self:flex-start;font:500 12px var(--body);background:none;border:none;color:var(--muted);text-decoration:underline;cursor:pointer;padding:0}
+.sring text{font:600 14px var(--display);fill:var(--fg)}
+.shead .hide{margin-left:auto;align-self:flex-start;font:500 14px var(--body);background:none;border:none;color:var(--muted);text-decoration:underline;cursor:pointer;padding:0}
 .ssteps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .sstep{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
 .sico{flex:none;width:22px;height:22px;margin-top:1px}
 .sico svg{width:22px;height:22px}
 .sstep.done .sico{color:var(--ok)} .sstep.current .sico{color:var(--blue)} .sstep.todo .sico{color:var(--faint)}
 .stxt{flex:1;min-width:0}
-.stitle{margin:0;font-weight:600;font-size:15px}
+.stitle{margin:0;font-weight:600;font-size:16px}
 .sstep.todo .stitle{color:var(--muted)}
 .sstep .sm{margin:2px 0 0}
 .sbody{margin-top:10px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;font-size:14px}
 .sbody p{margin:0}
-.sr{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:6px}
+.sr{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 11px;display:flex;flex-direction:column;gap:6px}
 .sr .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
-.sr .ok{color:var(--ok);font-size:13px;font-weight:500}
-.sr .wait{color:var(--faint);font-size:13px}
+.sr .ok{color:var(--ok);font-size:14px;font-weight:500}
+.sr .wait{color:var(--faint);font-size:14px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.foot{font-size:12px;color:var(--faint);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
+.foot{font-size:14px;color:var(--faint);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
 .footbtns{display:flex;gap:16px}
-.foot button{font:500 12px var(--body);background:none;border:none;color:var(--muted);text-decoration:underline;cursor:pointer;padding:0}
-/* iOS look */
+.foot button{font:500 14px var(--body);background:none;border:none;color:var(--muted);text-decoration:underline;cursor:pointer;padding:0}
+/* rows, buttons and small parts */
 [hidden]{display:none!important}
 body{-webkit-font-smoothing:antialiased}
 main{max-width:600px;gap:16px;padding-block:20px 40px}
 .hero{justify-content:space-between;align-items:flex-end;padding:0 4px}
-.dateline{margin:0;font-size:13px;color:var(--muted)}
-h1{font:700 34px/1.15 var(--display);letter-spacing:-.022em}
-.hero #summary{font-size:15px;margin-top:2px}
+.dateline{margin:0;font-size:14px;color:var(--muted)}
+h1{font:700 28px/1.15 var(--display);letter-spacing:-.022em}
+.hero #summary{font-size:16px;margin-top:2px}
 .ring{width:56px;height:56px}
-.ring text{font:600 19px var(--display)}
-h2{font:600 17px/1.3 var(--display);letter-spacing:-.01em}
-.ico{width:38px;height:38px;border-radius:9px;color:#fff}
+.ring text{font:600 20px var(--display)}
+h2{font:600 16px/1.3 var(--display);letter-spacing:-.01em}
+.ico{width:38px;height:38px;border-radius:8px;color:#fff}
 .ico svg{width:21px;height:21px}
 .txt .big{font:600 16px/1.3 var(--display);letter-spacing:-.01em}
 .st{font-weight:600;background:none;padding:0}
 .st.worked,.st.nothing_new,.st.failed,.st.missed,.st.running{background:none}
 .st.running{color:var(--accent)}
 .row .big.dimtxt{color:var(--muted)}
-.chip{font-size:12.5px}
-.links a,.btn,.textbtn{font:500 13px var(--body);color:var(--accent);background:var(--chip);border:0;border-radius:999px;padding:6px 12px;text-decoration:none;cursor:pointer}
+.chip{font-size:14px}
+.links a,.btn,.textbtn{font:500 14px var(--body);color:var(--accent);background:var(--chip);border:0;border-radius:999px;padding:6px 12px;text-decoration:none;cursor:pointer}
 .textbtn{background:none;padding:0}
-.btn.primary{background:var(--accent);color:#fff;font-size:14px}
+.btn.primary{background:var(--btn);color:var(--onbtn);font-weight:600;border-radius:8px;padding:9px 16px;font-size:14px}
 .btn.danger{color:var(--bad)}
 .cta{color:#fff;border-radius:999px;padding:8px 16px}
 .cta:disabled{opacity:.55;cursor:default}
-.label{text-transform:none;letter-spacing:0;font-size:13px;padding:0 16px;margin-bottom:6px;color:var(--muted)}
-.up{display:flex;flex-direction:column;gap:0;background:var(--card);border-radius:18px;padding:0 16px}
-.u{background:none;border-radius:0;padding:12px 0;flex-direction:row;justify-content:space-between;gap:12px;font-size:15px}
+.label{text-transform:none;letter-spacing:0;font-size:14px;padding:0 16px;margin-bottom:6px;color:var(--muted)}
+.up{display:flex;flex-direction:column;gap:0;background:var(--card);border-radius:12px;padding:0 16px}
+.u{background:none;border-radius:0;padding:12px 0;flex-direction:row;justify-content:space-between;gap:12px;font-size:16px}
 .u+.u{border-top:.5px solid var(--line)}
 .u b{color:var(--muted);font-weight:400;white-space:nowrap}
 .u span{color:var(--fg)!important}
-.note{border:0;border-radius:18px;background:var(--card)}
-.field input,.field select,textarea.block{border-radius:10px}
+.note{border:0;border-radius:12px;background:var(--card)}
+.field input,.field select,textarea.block{border-radius:8px}
 .sr{border-radius:12px}
 .foot{padding:0 4px}
-.foot button{text-decoration:none;color:var(--accent);font-size:13px}
+.foot button{text-decoration:none;color:var(--accent);font-size:14px}
 .shead .hide{text-decoration:none;color:var(--accent)}
 .chat{margin-top:14px;padding-top:12px;display:flex;flex-direction:column;gap:8px;cursor:default}
 .chat p{margin:0}
-.bubble{max-width:82%;padding:8px 13px;border-radius:18px;font-size:14px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
-.bubble.me{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:6px}
+.bubble{max-width:82%;padding:8px 13px;border-radius:12px;font-size:14px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
+.bubble.me{align-self:flex-end;background:var(--accent);color:var(--onaccent);border-bottom-right-radius:6px}
 .bubble.them{align-self:flex-start;background:var(--chip);color:var(--fg);border-bottom-left-radius:6px}
 .composer{display:flex;gap:8px;align-items:center}
 .composer input{flex:1;min-width:0;font:14px var(--body);color:var(--fg);background:none;border:1px solid var(--line);border-radius:999px;padding:8px 14px}
-.sendbtn{flex:none;width:32px;height:32px;border:0;border-radius:50%;background:var(--accent);color:#fff;font:600 17px/1 var(--body);cursor:pointer}
+.sendbtn{flex:none;width:32px;height:32px;border:0;border-radius:50%;background:var(--accent);color:var(--onaccent);font:600 16px/1 var(--body);cursor:pointer}
 .sendbtn:disabled{opacity:.45;cursor:default}
 /* list and routine screens */
-.group{background:var(--card);border-radius:14px;padding:0 14px;display:flex;flex-direction:column}
+.group{background:var(--card);border-radius:12px;padding:0 14px;display:flex;flex-direction:column}
 .group>*+*{border-top:.5px solid var(--line)}
 button.row{display:flex;gap:12px;align-items:center;width:100%;padding:12px 0;background:none;border:0;border-radius:0;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
 .group>button.row+button.row{border-top:.5px solid var(--line)}
 .row .txt,.job .txt{display:flex;flex-direction:column;min-width:0;flex:1}
-.row .big{font:600 15.5px/1.3 var(--display);overflow-wrap:anywhere}
+.row .big{font:600 16px/1.3 var(--display);overflow-wrap:anywhere}
 .row .sm{margin:1px 0 0}
 .chev{font-style:normal;font-size:20px;line-height:1;color:var(--faint);flex:none}
 .dotnew{width:9px;height:9px;border-radius:50%;background:var(--accent);flex:none}
-.status{display:flex;align-items:center;gap:10px;width:100%;margin:0;font:500 14px/1.35 var(--body);color:var(--fg);background:var(--card);border:0;border-radius:14px;padding:11px 14px;text-align:left}
+.status{display:flex;align-items:center;gap:10px;width:100%;margin:0;font:500 14px/1.35 var(--body);color:var(--fg);background:var(--card);border:0;border-radius:12px;padding:11px 14px;text-align:left}
 button.status{cursor:pointer}
 .status .stxt{flex:1}
 .status .sdot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--idle)}
@@ -162,14 +162,14 @@ button.status{cursor:pointer}
 .status.warn .sdot{background:var(--warn)}
 .status.idle{color:var(--muted)}
 .status .spin{width:14px;height:14px}
-main.in-detail .center-col>:not(#detail):not(#notice):not(#access){display:none}
+main.in-detail .center-col>:not(#detail):not(#notice):not(#access):not(#update){display:none}
 #detail{display:flex;flex-direction:column;gap:12px;min-height:calc(100vh - 60px)}
 #detail p{margin:0}
 .nav{display:flex;justify-content:space-between;align-items:center}
-.nav .textbtn{font-size:15px;padding:4px 0}
-.menu{background:var(--card);border-radius:14px;padding:12px;align-items:center}
+.nav .textbtn{font-size:16px;padding:4px 0}
+.menu{background:var(--card);border-radius:12px;padding:12px;align-items:center}
 .menu .hist{flex-basis:100%}
-.title{font:700 26px/1.2 var(--display);letter-spacing:-.02em}
+.title{font:700 28px/1.2 var(--display);letter-spacing:-.02em}
 .head{font:600 16px/1.35 var(--display)}
 .details{font-size:14px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
 .cover{gap:8px}
@@ -177,7 +177,7 @@ main.in-detail .center-col>:not(#detail):not(#notice):not(#access){display:none}
 .also b{color:var(--fg);font-weight:600;font-size:14px}
 .also .field{gap:8px}
 .also .btn{flex:none}
-.toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:60;max-width:min(92vw,440px);display:flex;align-items:center;gap:14px;background:var(--fg);color:var(--bg);border-radius:14px;padding:11px 16px 13px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.3);overflow:hidden}
+.toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:60;max-width:min(92vw,440px);display:flex;align-items:center;gap:14px;background:var(--fg);color:var(--bg);border-radius:12px;padding:11px 16px 13px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.3);overflow:hidden}
 .toast .tt{overflow-wrap:anywhere;min-width:0}
 .toast .textbtn{flex:none;color:inherit;font-weight:600;font-size:14px;text-decoration:underline}
 .toast .bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--accent);transform-origin:left;animation:toastbar 10s linear forwards}
@@ -189,10 +189,6 @@ main.in-detail .center-col>:not(#detail):not(#notice):not(#access){display:none}
 .job input{appearance:none;-webkit-appearance:none;flex:none;width:22px;height:22px;margin:0;border:1.5px solid var(--faint);border-radius:50%;display:grid;place-content:center;cursor:pointer}
 .job input:checked{background:var(--accent);border-color:var(--accent)}
 .job .tickpad{flex:none;width:22px}
-.job .nope,.job .bin{flex:none;width:30px;height:30px;border:0;border-radius:50%;background:none;color:var(--faint);display:grid;place-content:center;cursor:pointer;padding:0;transition:transform .16s cubic-bezier(.32,.72,0,1),background-color .2s,color .2s}
-.job .nope svg,.job .bin svg{width:17px;height:17px}
-.job .nope:active,.job .bin:active{transform:scale(.88)}
-.job .nope.on{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
 .job.noped>a,.job.noped>div{opacity:.42}
 .job.noped>a .pt,.job.noped>div .pt{text-decoration:line-through}
 .job.off .pt,.job.off .pm{color:var(--faint);text-decoration:line-through}
@@ -201,43 +197,43 @@ main.in-detail .center-col>:not(#detail):not(#notice):not(#access){display:none}
 .spin{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion: reduce){.spin{animation-duration:3s}}
-.job .newtag{color:var(--green);font-size:12px;font-weight:600;margin-left:6px}
+.job .newtag{color:var(--green);font-size:14px;font-weight:600;margin-left:6px}
 .ask{display:flex;flex-direction:column;gap:6px;padding:0 0 12px 0}
-.ask .q{font-size:13px;color:var(--fg);margin:0}
+.ask .q{font-size:14px;color:var(--fg);margin:0}
 .ask .said{white-space:pre-wrap;margin:0 0 6px;font-size:14px;line-height:1.4;color:var(--fg)}
 .ask .sm b{color:var(--fg)}
-.ask textarea{width:100%;box-sizing:border-box;min-height:44px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:15px/1.35 var(--body);background:var(--card);color:var(--fg)}
+.ask textarea{width:100%;box-sizing:border-box;min-height:44px;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:16px/1.35 var(--body);background:var(--card);color:var(--fg)}
 .ask .btn{align-self:flex-start;padding:6px 14px}
 .ask.signin .cta{align-self:flex-start;background:var(--accent)}
 .signhead{margin-top:14px}
 .signnote{padding:0 16px;margin:-2px 0 8px}
-.job .asked{color:var(--accent);font-size:12px;font-weight:600;margin-left:6px}
+.job .asked{color:var(--accent);font-size:14px;font-weight:600;margin-left:6px}
 .whychips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 .whychips .sm{flex-basis:100%;text-align:center;margin:0}
-.chipbtn{font:500 13px var(--body);color:var(--fg);background:var(--chip);border:0;border-radius:999px;padding:7px 12px;cursor:pointer}
-.chipbtn.on{background:var(--accent);color:#fff}
-.why textarea{width:100%;box-sizing:border-box;min-height:56px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:15px/1.35 var(--body);background:var(--card);color:var(--fg)}
-.job input:checked::after{content:"✓";color:#fff;font:700 13px/1 var(--body)}
-.pt{font-weight:600;font-size:14.5px}
-.pm{font-size:13px;color:var(--muted)}
-.pf{font-size:12.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chipbtn{font:500 14px var(--body);color:var(--fg);background:var(--chip);border:0;border-radius:999px;padding:7px 12px;cursor:pointer}
+.chipbtn.on{background:var(--accent);color:var(--onaccent)}
+.why textarea{width:100%;box-sizing:border-box;min-height:56px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:16px/1.35 var(--body);background:var(--card);color:var(--fg)}
+.job input:checked::after{content:"✓";color:#fff;font:700 14px/1 var(--body)}
+.pt{font-weight:600;font-size:14px}
+.pm{font-size:14px;color:var(--muted)}
+.pf{font-size:14px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .showall{background:none;border:0;color:var(--accent);font:500 14px var(--body);padding:11px 0;text-align:left;cursor:pointer}
 .dock{position:sticky;bottom:0;margin-top:auto;background:var(--bg);padding:10px 0 12px;display:flex;flex-direction:column;gap:8px;border-top:.5px solid var(--line)}
 .cta.wide{display:block;width:100%;text-align:center;background:var(--accent);padding:10px 16px}
 .center{text-align:center}
 .pickbar{display:flex;gap:8px;align-items:center}
-.pickbar input{flex:1;min-width:0;font:13px var(--mono);color:var(--fg);background:var(--chip);border:0;border-radius:10px;padding:8px 10px}
+.pickbar input{flex:1;min-width:0;font:14px var(--mono);color:var(--fg);background:var(--chip);border:0;border-radius:8px;padding:8px 10px}
 .pickbar .cta{background:var(--accent)}
-.chat{margin:0;border:0;padding:8px 12px 12px;background:var(--card);border-radius:16px;gap:8px}
+.chat{margin:0;border:0;padding:8px 12px 12px;background:var(--card);border-radius:12px;gap:8px}
 .chat.min{padding:4px 12px}
 .chatbar{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;color:var(--fg);font:inherit;padding:4px 0;text-align:left;cursor:pointer}
 .chatbar b{font-size:14px;font-weight:600}
-.chatbar span{flex:1;min-width:0;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chatbar em{font-style:normal;font-size:18px;line-height:1;color:var(--accent)}
+.chatbar span{flex:1;min-width:0;font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chatbar em{font-style:normal;font-size:20px;line-height:1;color:var(--accent)}
 .msgs{display:flex;flex-direction:column;gap:8px;max-height:28vh;overflow-y:auto}
 .bubble.them{background:var(--chip)}
-.tickdone{flex:none;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:var(--green);color:#fff;font:700 13px/1 var(--body);cursor:pointer}
-.applied{font:600 11.5px var(--body);color:var(--ok);background:var(--ok-bg);border-radius:999px;padding:2px 8px;margin-left:4px}
+.tickdone{flex:none;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:var(--green);color:#fff;font:700 14px/1 var(--body);cursor:pointer}
+.applied{font:600 14px var(--body);color:var(--ok);background:var(--ok-bg);border-radius:999px;padding:2px 8px;margin-left:4px}
 .pair{display:flex;gap:8px}
 .pair .btn{flex:1;padding:8px 12px}
 .navr{display:flex;gap:16px;align-items:center}
@@ -245,10 +241,10 @@ main.in-detail .center-col>:not(#detail):not(#notice):not(#access){display:none}
 .sechead .textbtn{padding-right:16px}
 button.row.stat{padding:12px 0}
 .swatch{width:10px;height:10px;border-radius:50%;flex:none}
-.row.stat .txt{font-size:15px;flex:1}
+.row.stat .txt{font-size:16px;flex:1}
 .count{color:var(--muted);font-variant-numeric:tabular-nums}
-.bar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--chip)}
-.roles{background:var(--card);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:12px;font-size:14px}
+.bar{display:flex;height:14px;border-radius:8px;overflow:hidden;background:var(--chip)}
+.roles{background:var(--card);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:12px;font-size:14px}
 .rl{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .rl span+span{color:var(--muted)}
 .roles i{display:block;height:6px;border-radius:3px;background:var(--accent);margin-top:5px}
@@ -275,88 +271,68 @@ html[data-nav="pop"]::view-transition-new(root){animation-name:from-left;z-index
 #apps{display:flex;flex-direction:column;gap:10px}
 #apps p{margin:0}
 #apps .label{margin:4px 0 -4px}
-.overview{background:var(--card);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
-.overview b{font:700 24px/1 var(--display);letter-spacing:-.02em}
+.overview{background:var(--card);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.overview b{font:700 28px/1 var(--display);letter-spacing:-.02em}
 .caution{padding:0 16px}
-/* three columns: companies, today, streak. Narrow windows stack them. */
-main{max-width:600px}
 .center-col{display:flex;flex-direction:column;gap:16px;min-width:0}
-#left,#right{display:flex;flex-direction:column;gap:12px;min-width:0}
-#left:empty{display:none}
-#right{order:-1}
-#left{order:1}
-#streak:empty,#waiting:empty,#updates:empty{display:none}
-main.in-detail #left,main.in-detail #right{display:none}
+#notice:empty,#streak:empty,#waiting:empty,#updates:empty,#jobpane:empty,#left:empty{display:none}
 .hero{flex-wrap:wrap;gap:14px;align-items:flex-start}
 .today{flex:none}
 #welcome{flex:1;min-width:180px;padding-top:4px}
 #welcome p{margin:0}
-.hi{font:700 22px/1.25 var(--display);color:var(--fg);background:none;border:0;padding:0;cursor:pointer;text-align:left}
-#welcome input,.dream input{font:600 16px var(--body);color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;width:100%;min-width:0}
-.quote{font-size:13px;line-height:1.4;color:var(--fg);opacity:.85;margin-top:4px!important}
-.by{font-size:11px;color:var(--faint)}
+.hi{font:700 28px/1.25 var(--display);color:var(--fg);background:none;border:0;padding:0;cursor:pointer;text-align:left}
+#welcome input,.dream input{font:600 16px var(--body);color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;width:100%;min-width:0}
+.quote{font-size:14px;line-height:1.4;color:var(--fg);opacity:.85;margin-top:4px!important}
+.by{font-size:14px;color:var(--faint)}
 .by a{color:inherit}
-.streakcard{background:#ff9500;color:#fff;border-radius:18px;padding:14px}
+.streakcard{background:#ff9500;color:#fff;border-radius:12px;padding:14px}
 .sk-head{display:flex;align-items:center;gap:8px;font-size:20px}
-.flame{font-size:26px}
+.flame{font-size:28px}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:10px;text-align:center}
-.cal em{font-style:normal;font-size:11px;font-weight:600;opacity:.85}
-.day{position:relative;height:28px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:11.5px;background:rgba(255,255,255,.18)}
+.cal em{font-style:normal;font-size:14px;font-weight:600;opacity:.85}
+.day{position:relative;height:28px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:14px;background:rgba(255,255,255,.18)}
 .day.later{background:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
 .day.used{background:#fff;color:#c25e00;font-weight:700}
 .day.now{box-shadow:0 0 0 2px #fff}
 .day i{position:absolute;bottom:2px;width:4px;height:4px;border-radius:50%;background:currentColor}
-.sk-foot{display:flex;justify-content:space-between;align-items:center;font-size:11px;margin-top:10px;gap:8px}
-.sk-foot button{font:600 11px var(--body);color:#fff;background:rgba(255,255,255,.22);border:0;border-radius:999px;padding:4px 9px;cursor:pointer;white-space:nowrap}
-.waitcard{background:#ff3b30;color:#fff;border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:8px}
-.waitcard p{margin:0;font-size:12px;font-weight:600}
+.sk-foot{display:flex;justify-content:space-between;align-items:center;font-size:14px;margin-top:10px;gap:8px}
+.sk-foot button{font:600 14px var(--body);color:#fff;background:rgba(255,255,255,.22);border:0;border-radius:999px;padding:4px 9px;cursor:pointer;white-space:nowrap}
+.waitcard{background:#ff3b30;color:#fff;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.waitcard p{margin:0;font-size:14px;font-weight:600}
 .waitrow{display:flex;gap:9px;align-items:center;background:none;border:0;padding:0;color:#fff;font:inherit;text-align:left;cursor:pointer;min-width:0}
 .waitrow span:last-child{display:flex;flex-direction:column;min-width:0}
 .waitrow b{font-size:14px}
-.waitrow small{font-size:12px;line-height:1.35}
-.waitpill{background:#fff;color:#8a140e;border:0;border-radius:12px;padding:9px 11px;font:600 12.5px var(--body);text-align:left;cursor:pointer}
-.logo{width:26px;height:26px;border-radius:7px;flex:none;object-fit:contain;background:#fff}
+.waitrow small{font-size:14px;line-height:1.35}
+.waitpill{background:#fff;color:#8a140e;border:0;border-radius:12px;padding:9px 11px;font:600 14px var(--body);text-align:left;cursor:pointer}
+.logo{width:26px;height:26px;border-radius:8px;flex:none;object-fit:contain;background:#fff}
 .logo.big{width:46px;height:46px;border-radius:12px;padding:3px}
-.logo.letter{display:inline-flex;align-items:center;justify-content:center;color:#fff;font:700 13px var(--display)}
-.logo.big.letter{font-size:22px}
-.dream,.most{display:flex;flex-direction:column;align-items:flex-start;gap:4px;border:0;border-radius:18px;padding:13px;color:#fff;font:inherit;text-align:left;cursor:pointer}
+.logo.letter{display:inline-flex;align-items:center;justify-content:center;color:#fff;font:700 14px var(--display)}
+.logo.big.letter{font-size:28px}
+.dream,.most{display:flex;flex-direction:column;align-items:flex-start;gap:4px;border:0;border-radius:12px;padding:13px;color:#fff;font:inherit;text-align:left;cursor:pointer}
 .dream{background:#af52de}
 .most{background:#007aff}
-.dream p,.most p{margin:0;font-size:12px;font-weight:600}
+.dream p,.most p{margin:0;font-size:14px;font-weight:600}
 .dream b,.most b{font-size:16px;overflow-wrap:anywhere}
-.dream small,.most small{font-size:12px}
-.star{font-size:34px;line-height:46px}
+.dream small,.most small{font-size:14px}
+.star{font-size:28px;line-height:46px}
 .co{display:flex;align-items:center;gap:4px}
 .coopen{flex:1;min-width:0;display:flex;gap:9px;align-items:center;background:none;border:0;padding:8px 0;color:var(--fg);font:14px var(--body);cursor:pointer;text-align:left}
 .coopen span:not(.logo){flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .coopen i{font-style:normal;color:var(--muted)}
-.costar{background:none;border:0;color:var(--line);font-size:15px;cursor:pointer;padding:4px}
+.costar{background:none;border:0;color:var(--line);font-size:16px;cursor:pointer;padding:4px}
 .costar.on{color:#ffcc00}
 #left .label{margin:0;padding:0 4px}
-@media (min-width:960px){
-  main{max-width:1180px;display:grid;grid-template-columns:220px minmax(0,600px) 280px;justify-content:center;align-items:start;gap:20px}
-  #right,#left{order:0}
-
-  #left,#right{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);max-height:calc(100vh - 24px);overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;padding-bottom:12px}
-  #left::-webkit-scrollbar,#right::-webkit-scrollbar{display:none}
-  #left:empty{display:flex}
-  main.in-detail #left,main.in-detail #right{display:flex}
-  main.side-updates #streak{display:none}
-  #updates .chat{padding:8px 14px 14px;border-radius:18px}
-  #updates .msgs{max-height:calc(100vh - 150px)}
-  #updates .bubble{max-width:94%;font-size:13.5px}
-}
 .qline{margin-top:8px;padding-left:12px;border-left:4px solid;border-image:linear-gradient(#ffcc00,#ff9500) 1}
-#welcome .qline .quote{font:italic 500 18px/1.38 "New York",Georgia,serif;color:var(--fg);opacity:1;margin:0!important}
-#welcome .qline .by{font-size:12px;font-weight:600;color:var(--amber);margin-top:6px}
-.credit{font-size:11px;color:var(--faint);text-decoration:none;margin-left:10px}
-.sk-month{margin:8px 0 0;font:600 13px var(--body);opacity:.95}
+#welcome .qline .quote{font:italic 500 20px/1.38 "New York",Georgia,serif;color:var(--fg);opacity:1;margin:0!important}
+#welcome .qline .by{font-size:14px;font-weight:600;color:var(--amber);margin-top:6px}
+.credit{font-size:14px;color:var(--faint);text-decoration:none;margin-left:10px}
+.sk-month{margin:8px 0 0;font:600 14px var(--body);opacity:.95}
 .witem{display:flex;flex-direction:column;gap:7px;padding-bottom:9px;border-bottom:1px solid rgba(255,255,255,.22)}
 .wtop{display:flex;align-items:flex-start;gap:6px}
 .wtop .waitrow,.wtop .waitpill{flex:1;min-width:0}
-.wx{flex:none;background:rgba(255,255,255,.2);border:0;color:#fff;width:24px;height:24px;border-radius:50%;font:600 11px/1 var(--body);cursor:pointer}
+.wx{flex:none;background:rgba(255,255,255,.2);border:0;color:#fff;width:24px;height:24px;border-radius:50%;font:600 14px/1 var(--body);cursor:pointer}
 .wacts{display:flex;gap:6px;flex-wrap:wrap;padding-left:35px}
-.fixbtn{font:600 12px var(--body);color:#b3170f;background:#fff;border:0;border-radius:999px;padding:6px 11px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.fixbtn{font:600 14px var(--body);color:#b3170f;background:#fff;border:0;border-radius:999px;padding:6px 11px;cursor:pointer;text-decoration:none;white-space:nowrap}
 .fixbtn:disabled{opacity:.6;cursor:default}
 .claimnote{margin:-6px 0 8px 34px!important;color:var(--muted)}
 .wacts.dark{padding:0 0 4px 0}
@@ -365,86 +341,86 @@ main.in-detail #left,main.in-detail #right{display:none}
 .job.withfix>a,.job.withfix>div:first-child{flex-basis:100%}
 .wnote{opacity:.95}
 .wfoot{display:flex;justify-content:space-between;gap:8px}
-.wfoot button{background:none;border:0;color:#fff;font:600 11.5px var(--body);text-decoration:underline;cursor:pointer;padding:0}
-.waitcard small{font-size:12px}
+.wfoot button{background:none;border:0;color:#fff;font:600 14px var(--body);text-decoration:underline;cursor:pointer;padding:0}
+.waitcard small{font-size:14px}
 #outreach{display:flex;flex-direction:column;gap:10px}
 #outreach p{margin:0}
 .people{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
-.person{background:var(--card);border-radius:16px;padding:13px;display:flex;flex-direction:column;gap:7px;min-width:0}
+.person{background:var(--card);border-radius:12px;padding:13px;display:flex;flex-direction:column;gap:7px;min-width:0}
 .ptop{display:flex;align-items:center;gap:10px}
-.avatar{width:40px;height:40px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font:700 15px var(--display);color:#fff;background:linear-gradient(135deg,#ff2d78,#ff9500)}
+.avatar{width:40px;height:40px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font:700 16px var(--display);color:#fff;background:linear-gradient(135deg,#ff2d78,#ff9500)}
 .pwho{flex:1;min-width:0;display:flex;flex-direction:column}
-.pwho b{font-size:15px}
-.pwho small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pwho b{font-size:16px}
+.pwho small{font-size:14px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wx.dim{background:var(--chip);color:var(--muted)}
-.prole{font-size:12.5px;color:var(--muted)}
-.pline{font-size:12.5px;line-height:1.4}
+.prole{font-size:14px;color:var(--muted)}
+.pline{font-size:14px;line-height:1.4}
 .pline em{font-style:normal;font-weight:600}
-.check{font:600 11px var(--body);color:#8a5a00;background:#ffcc00;border-radius:999px;padding:1px 7px}
+.check{font:600 14px var(--body);color:#8a5a00;background:#ffcc00;border-radius:999px;padding:1px 7px}
 .pacts{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
-.pbtn{font:600 12px var(--body);border:0;border-radius:999px;padding:7px 11px;background:var(--chip);color:var(--accent);cursor:pointer;text-decoration:none}
+.pbtn{font:600 14px var(--body);border:0;border-radius:999px;padding:7px 11px;background:var(--chip);color:var(--accent);cursor:pointer;text-decoration:none}
 .pbtn.main{background:#0a66c2;color:#fff}
 .avatar.photo{background:var(--chip) center/cover no-repeat}
-.phint{font-size:11.5px;color:var(--muted)}
+.phint{font-size:14px;color:var(--muted)}
 #detail .people{margin-top:4px}
 .pbtn:disabled{opacity:.6}
 .sechead{display:flex;align-items:baseline;gap:10px}
 .sechead .label{flex:1;margin:0}
-.foldbtn{font:600 12px var(--body);color:var(--accent);background:none;border:0;padding:2px 4px;cursor:pointer}
+.foldbtn{font:600 14px var(--body);color:var(--accent);background:none;border:0;padding:2px 4px;cursor:pointer}
 .sk-head .foldbtn,.wtitle .foldbtn{color:#fff;opacity:.9;margin-left:auto}
 .wtitle{display:flex;align-items:center;gap:8px}
 .wtitle p{margin:0}
 #feedhead{margin-bottom:-8px}
 main.fold-feed #feed,main.fold-up #up{display:none}
-main.fold-outreach #outreach>:not(.sechead),main.fold-apps #apps>:not(.sechead),main.fold-companies #left>:not(.sechead){display:none}
+main.fold-outreach #outreach>:not(.sechead),main.fold-companies #left>:not(.sechead){display:none}
 main.fold-waiting .waitcard>:not(.wtitle),main.fold-streak .streakcard>:not(.sk-head){display:none}
 main.fold-streak .sk-head,main.fold-waiting .wtitle{font-size:inherit}
 /* Setup screens: one step at a time, numbered pills on top, one main button at the bottom right. */
-.setup.wiz{border:0;border-radius:18px;padding:18px 18px 16px;gap:14px}
+.setup.wiz{border:0;border-radius:12px;padding:18px 18px 16px;gap:14px}
 .wdots{list-style:none;margin:0;padding:0;display:flex;gap:6px}
 .wdots li{flex:1;min-width:0}
-.wdots button{width:100%;height:26px;border:0;border-radius:999px;background:var(--chip);color:var(--faint);font:600 12px var(--body);padding:0;cursor:default}
+.wdots button{width:100%;height:26px;border:0;border-radius:999px;background:var(--chip);color:var(--faint);font:600 14px var(--body);padding:0;cursor:default}
 .wdots li.done button{background:var(--ok-bg);color:var(--ok);cursor:pointer}
-.wdots li.now button{background:var(--accent);color:#fff}
+.wdots li.now button{background:var(--accent);color:var(--onaccent)}
 .whead p{margin:0}
-.whead .wstep{font-size:13px;color:var(--muted)}
-.whead h2{font:600 22px/1.2 var(--display);margin:2px 0 0;text-wrap:balance}
+.whead .wstep{font-size:14px;color:var(--muted)}
+.whead h2{font:600 28px/1.2 var(--display);margin:2px 0 0;text-wrap:balance}
 .whead .sub{color:var(--muted);font-size:14px;margin-top:4px}
-.wbody{display:flex;flex-direction:column;gap:12px;font-size:15px}
+.wbody{display:flex;flex-direction:column;gap:12px;font-size:16px}
 .wbody p{margin:0}
 .wbody a{color:var(--accent)}
 .wzfoot{display:flex;align-items:center;gap:12px;padding-top:2px}
 .wzfoot .grow{flex:1}
-.wzfoot .btn.primary{padding:11px 22px;font-size:15px}
+.wzfoot .btn.primary{padding:11px 22px;font-size:16px}
 .wzfoot .btn.primary:disabled{opacity:.45;cursor:default}
 .wok{color:var(--ok);font-weight:600}
 .wrows{display:flex;flex-direction:column;gap:8px}
-.wrow{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:var(--bg)}
+.wrow{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--bg)}
 .wrow .sico{color:var(--faint)} .wrow.ok .sico{color:var(--ok)} .wrow.err .sico{color:var(--warn)} .wrow.busy .sico{color:var(--accent)}
 .wrow.busy .sico svg{animation:spin 1s linear infinite}
 .wrow .txt b{font-weight:600}
-.wrow .txt p{margin:2px 0 0;font-size:13.5px;color:var(--muted)}
+.wrow .txt p{margin:2px 0 0;font-size:14px;color:var(--muted)}
 .wrow.err .txt p{color:var(--fg)}
 .wrow .links{margin-top:8px}
 .wrow .runbtn{margin-left:auto;flex:none}
-.pick{display:flex;gap:12px;padding:13px 14px;border-radius:14px;background:var(--bg);cursor:pointer;align-items:flex-start}
+.pick{display:flex;gap:12px;padding:13px 14px;border-radius:12px;background:var(--bg);cursor:pointer;align-items:flex-start}
 .pick input,.chk input{appearance:none;-webkit-appearance:none;flex:none;width:22px;height:22px;margin:1px 0 0;border:1.5px solid var(--faint);border-radius:50%;display:grid;place-content:center;cursor:pointer;background:var(--card)}
 .pick input:checked,.chk input:checked{background:var(--accent);border-color:var(--accent)}
-.pick input:checked::after,.chk input:checked::after{content:"✓";color:#fff;font:700 13px/1 var(--body)}
+.pick input:checked::after,.chk input:checked::after{content:"✓";color:#fff;font:700 14px/1 var(--body)}
 .chk input[type=radio]:checked::after{content:"";width:8px;height:8px;border-radius:50%;background:#fff}
 .pick .txt b{font-weight:600}
-.pick .txt p{margin:2px 0 0;font-size:13.5px;color:var(--muted)}
+.pick .txt p{margin:2px 0 0;font-size:14px;color:var(--muted)}
 .pick.on{box-shadow:inset 0 0 0 1.5px var(--accent)}
 .pick.have{cursor:default} .pick.have .sico{color:var(--ok)} .pick.have .txt b{color:var(--muted)}
 .cmd{display:flex;gap:8px;align-items:center;background:var(--bg);border-radius:12px;padding:8px 8px 8px 12px}
-.cmd code{flex:1;min-width:0;font:13px/1.45 var(--mono);overflow-wrap:anywhere;color:var(--fg)}
-.fs{border:0;margin:0;padding:14px;border-radius:14px;background:var(--bg);display:flex;flex-direction:column;gap:10px;min-width:0}
+.cmd code{flex:1;min-width:0;font:14px/1.45 var(--mono);overflow-wrap:anywhere;color:var(--fg)}
+.fs{border:0;margin:0;padding:14px;border-radius:12px;background:var(--bg);display:flex;flex-direction:column;gap:10px;min-width:0}
 .fs legend{float:left;width:100%;font:600 16px var(--display);padding:0;margin:0 0 2px;color:var(--fg);display:flex;align-items:center;gap:8px}
 .fs legend .ico{width:26px;height:26px;border-radius:8px}
 .fs legend .ico svg{width:16px;height:16px}
-.fs .field{font-size:13.5px}
-.fs .field input{background:var(--card);border-radius:10px;padding:9px 11px}
-.fs .hint{font-size:12.5px;color:var(--faint);margin:0}
+.fs .field{font-size:14px}
+.fs .field input{background:var(--card);border-radius:8px;padding:9px 11px}
+.fs .hint{font-size:14px;color:var(--faint);margin:0}
 .chks{display:flex;gap:8px;flex-wrap:wrap}
 .chk{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--fg);background:var(--card);border-radius:999px;padding:6px 12px 6px 7px;cursor:pointer}
 .chk input{width:20px;height:20px;margin:0}
@@ -452,17 +428,17 @@ main.fold-streak .sk-head,main.fold-waiting .wtitle{font-size:inherit}
 .sched:first-of-type{border-top:0;padding-top:0}
 .sched .days label{background:var(--card)}
 .sched .days input{accent-color:var(--accent)}
-.sched .tline{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13.5px;color:var(--muted)}
-.sched .tline input{width:9.5em;font:15px var(--body);color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 10px}
-.werr{color:var(--bad);font-size:13.5px;margin:0}
+.sched .tline{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+.sched .tline input{width:9.5em;font:16px var(--body);color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+.werr{color:var(--bad);font-size:14px;margin:0}
 .autofill{display:flex;flex-direction:column;gap:8px;background:var(--card);border-radius:12px;padding:12px}
 .autofill .links{margin:0}
 .grp{background:var(--card);border-radius:12px}
-.grp summary{display:flex;align-items:center;gap:8px;padding:11px 12px;cursor:pointer;font-size:14.5px;color:var(--fg);list-style:none}
+.grp summary{display:flex;align-items:center;gap:8px;padding:11px 12px;cursor:pointer;font-size:14px;color:var(--fg);list-style:none}
 .grp summary::-webkit-details-marker{display:none}
-.grp summary::before{content:"›";color:var(--faint);font-size:18px;line-height:1;transition:transform .15s}
+.grp summary::before{content:"›";color:var(--faint);font-size:20px;line-height:1;transition:transform .15s}
 .grp[open] summary::before{transform:rotate(90deg)}
-.grp summary .cnt{margin-left:auto;font-size:12.5px;color:var(--faint)}
+.grp summary .cnt{margin-left:auto;font-size:14px;color:var(--faint)}
 .grpbody{display:flex;flex-direction:column;gap:10px;padding:0 12px 12px}
 .grpbody .field input{background:var(--bg)}
 .afterfill .grpbody .field input:placeholder-shown{border-color:var(--accent)}
@@ -472,10 +448,197 @@ main.fold-streak .sk-head,main.fold-waiting .wtitle{font-size:inherit}
 .filepick span{color:var(--fg);font-size:14px;overflow-wrap:anywhere;min-width:0}
 .wbody input:focus-visible,.wzfoot button:focus-visible,.wbody button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (max-width:420px){.wzfoot .btn.primary{flex:1}}
+/* --- the whole window: menu, list, details --- */
+html,body{margin:0}
+body{padding:0;font:16px/1.5 var(--body)}
+button,input,textarea,select{font-family:var(--body)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{max-width:none;margin:0;padding:0;gap:0;display:grid;grid-template-columns:208px minmax(0,1.05fr) minmax(0,1fr);align-items:start;min-height:100vh}
+.center-col{padding:calc(env(safe-area-inset-top,0px) + 24px) 24px 24px;min-height:100vh;border-right:1px solid var(--line)}
+#right{position:sticky;top:0;max-height:100vh;overflow-y:auto;overscroll-behavior:contain;padding:calc(env(safe-area-inset-top,0px) + 28px) 28px 28px;display:flex;flex-direction:column;gap:20px;min-width:0}
+#nav{position:sticky;top:0;height:100vh;background:var(--side);padding:calc(env(safe-area-inset-top,0px) + 22px) 12px 16px;display:flex;flex-direction:column;gap:2px;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:9px;padding:0 12px 18px;font:700 20px/1.2 var(--display);letter-spacing:-.02em}
+.brand svg{width:24px;height:24px;flex:none}
+.navbtn{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;padding:9px 12px;border:0;border-radius:8px;background:none;color:var(--fg);font:500 16px/1.3 var(--body);text-align:left;cursor:pointer}
+.navbtn:hover{background:var(--chip)}
+.navbtn[aria-current=page]{background:var(--bg);font-weight:600}
+.navbtn b{color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums}
+.navbtn.streakline{margin-top:auto;color:var(--muted);font-size:14px}
+/* which parts each page shows */
+main[data-page=setup]{grid-template-columns:minmax(0,1fr)}
+main[data-page=setup] #nav,main[data-page=setup] #right,main[data-page=setup] .hero,main[data-page=setup] .foot,main[data-page=setup] #feedhead,main[data-page=setup] #apps{display:none}
+main[data-page=setup] .center-col{border:0;padding:0}
+main:not([data-page=apps]):not([data-page=setup]) #apps,main[data-page=apps] :is(.hero,#status,#setup,#feedhead,#feed,#outreach,#upwrap,#manage){display:none}
+main:not([data-page=jobs]):not([data-page=check]) #jobpane,main:is([data-page=jobs],[data-page=check]) :is(#waiting,#streak,#left),main[data-page=apps] #streak,main[data-page=today] #left{display:none}
+/* one job in the list */
+h1,.title{font:700 28px/1.15 var(--display);letter-spacing:-.02em;margin:0}
+.pagehead{display:flex;align-items:flex-start;gap:12px}
+.pagehead .txt p{margin:4px 0 0;font-size:16px;color:var(--muted)}
+.pagehead .navr{padding-top:6px;gap:4px}
+.pagehead .textbtn{padding:4px 8px;font-size:14px}
+.joblist{background:none;border-radius:0;padding:0;margin:0 -12px}
+.joblist>*+*{border-top:0}
+.job{gap:0;padding:0 12px 0 0;border-radius:12px;min-height:60px}
+.job.on{background:var(--side)}
+.job .jobopen{flex:1;min-width:0;display:flex;align-items:center;gap:14px;background:none;border:0;padding:10px 0 10px 12px;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.job input,.job .tickdone{margin-left:12px}
+.job input,.pick input[type=checkbox],.chk input[type=checkbox]{width:20px;height:20px;border:1.5px solid var(--faint);border-radius:5px}
+.job input:checked::after,.pick input:checked::after,.chk input:checked::after{color:var(--onaccent)}
+.job .tickdone{width:20px;height:20px;border-radius:5px;color:var(--bg)}
+.job .pt,.job .pm{overflow:hidden;text-overflow:ellipsis}
+.pt{font-size:16px;line-height:1.3}.pm{font-size:14px;line-height:1.4}
+.job .side{flex:none;max-width:42%;padding-left:12px;font-size:14px;color:var(--muted);text-align:right}
+.job .side .asked,.job .side .newtag,.job .side .applied{margin:0;font-size:14px;background:none;padding:0}
+.logo{width:40px;height:40px;border-radius:8px;font-size:16px}
+.logo.big{width:56px;height:56px;border-radius:12px;padding:0}
+.logo.big.letter{font-size:28px}
+img.logo{border:1px solid var(--line)}
+.co .logo,.waitrow .logo{width:28px;height:28px;font-size:14px}
+.job.loading{padding:12px}
+.listbar{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px;color:var(--muted)}
+.foldline summary{cursor:pointer;font-size:14px;color:var(--muted)}
+.foldline[open] summary{margin-bottom:6px}
+/* the job you picked */
+.jobcard{display:flex;flex-direction:column;gap:20px;min-width:0}
+.jobcard h2{font:700 20px/1.25 var(--display);margin:14px 0 0}
+.jobcard h3{font:600 16px/1.4 var(--display);margin:0}
+.jobcard p{margin:0}
+.jobcard .where{color:var(--muted)}
+.facts{list-style:none;margin:0;padding:0}
+.facts li{display:grid;grid-template-columns:112px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.facts li span{color:var(--muted)}
+.acts{display:flex;flex-wrap:wrap;gap:10px}
+.acts>*,.jobcard .ask .btn,.jobcard .ask .cta,.pair .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:500 16px/1.2 var(--body);border-radius:8px;padding:9px 16px}
+.acts>*{white-space:nowrap}.acts svg{width:18px;height:18px;flex:none}
+.acts>*,.pair .btn,.jobcard .ask .btn,.runbtn{background:none;border:1px solid var(--line);color:var(--fg);cursor:pointer;text-decoration:none}
+.acts>:hover,.pair .btn:hover:not(:disabled){border-color:var(--faint)}
+.btn:disabled{opacity:.5;cursor:default}
+.jobcard .nope.on{background:var(--tint);border-color:transparent;color:var(--accent)}
+.ask{background:var(--tint);border-radius:12px;padding:16px 18px;gap:10px}
+.ask .q{font-size:16px}.ask .said{margin:0;font-size:16px}
+.ask textarea{background:var(--bg);font-size:16px}
+.ask .btn{align-self:flex-start}
+.jobcard .ask .btn[data-act=answer]{background:var(--btn);color:var(--onbtn);border-color:transparent;font-weight:600}
+.ask .textbtn{text-decoration:underline;text-underline-offset:3px;color:var(--fg)}
+.cta,.ask.signin .cta{background:var(--btn);color:var(--onbtn);border-radius:8px;font:600 16px/1.2 var(--body);min-height:44px;padding:10px 20px}
+.jobinline{padding:4px 12px 20px}
+.jobinline .jobhead{display:none}
+/* status line, notes, bottom bar */
+.status{border-radius:8px;font-size:16px;font-weight:500;padding:11px 14px}
+.status.you,.status.busy{background:var(--tint)}
+.status .sdot{width:8px;height:8px}
+.note{border-radius:12px}
+.note.also{background:none;padding:0;margin-top:8px}
+.also .pair{align-items:stretch}.also .btn{flex:none}
+.also .field input{border-radius:8px;font-size:16px;min-height:44px}
+.dock{margin:auto -24px -24px;padding:14px 24px;border-top:1px solid var(--line);gap:12px}
+.dock:empty{display:none}
+.dockrow{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.dockrow p{margin:0;font-size:14px;line-height:1.4;color:var(--muted)}
+.dockrow .cta{flex:none;white-space:nowrap}
+.whychips{justify-content:flex-start}.whychips .sm{text-align:left}
+.pickbar .cta{background:var(--btn)}
+#detail{gap:16px;min-height:calc(100vh - 48px - env(safe-area-inset-top,0px))}
+.btn,.links a{border-radius:8px}
+.btn:not(.primary):not(.danger),.links a{color:var(--fg)}
+.links a.primary{color:var(--onbtn)}
+.textbtn,.foldbtn,.foot button{font-weight:600}
+/* today and applications */
+.hero{align-items:flex-start;padding:0}
+#welcome{flex-basis:100%;padding:0}
+.hi{font:600 16px/1.4 var(--display);color:var(--muted)}
+.qline{border:0;padding:0;margin-top:4px}
+#welcome .qline .quote{font:400 16px/1.5 var(--body)}
+#welcome .qline .by{font-size:14px;font-weight:400;color:var(--muted);margin:2px 0 0}
+.label{padding:0;font:600 16px/1.4 var(--display);color:var(--fg)}
+.sechead .textbtn{padding-right:0}
+.group,.up,.overview,.roles,.menu,.setup,.panel{border-radius:12px}
+.joblist.group{border-radius:0}
+.caution,.signnote{padding:0}
+main[data-page=apps] #apps>.sechead .label{font:700 28px/1.15 var(--display);letter-spacing:-.02em}
+.streakcard,.waitcard,.dream,.most{background:var(--card);color:var(--fg);border-radius:12px;padding:16px}
+.waitcard{background:var(--tint)}
+.sk-head{font-size:16px}.cal em{color:var(--muted);opacity:1}
+.day{background:var(--chip);font-size:14px;border-radius:8px}
+.day.later{box-shadow:none;background:none;color:var(--faint)}
+.day.used{background:var(--accent);color:var(--onaccent)}
+.day.now{box-shadow:0 0 0 2px var(--fg)}
+.sk-foot button,.wx{color:var(--fg);background:var(--chip)}
+.sk-head .foldbtn,.wtitle .foldbtn{color:var(--accent);opacity:1}
+.waitcard .waitrow,.wfoot button{color:var(--fg)}
+.waitpill,.fixbtn{background:var(--bg);color:var(--fg);border-radius:8px}
+.wacts.dark .fixbtn{color:var(--fg);background:var(--chip)}
+.witem{border-color:var(--line)}
+.wtitle p{font:600 16px/1.4 var(--display)}
+.wacts{padding-left:37px}
+.costar.on{color:var(--accent)}
+#left{display:flex;flex-wrap:wrap;gap:12px}
+#left>.sechead,#left>.group{flex:1 0 100%;padding-inline:0}#left>.group{padding-inline:14px}
+#left>.dream,#left>.most{flex:1 1 140px}
+main:not([data-page=today]) #qcredit{display:none}
+.pbtn{color:var(--fg);border-radius:8px}.pbtn.main{background:var(--btn);color:var(--onbtn)}
+.avatar{background:var(--violet)}
+.check{background:var(--warn-bg);color:var(--warn)}
+.toast{border-radius:8px;top:auto;bottom:22px;font-size:16px}
+.toast .textbtn{font-size:16px}
+/* --- setup --- */
+main[data-page=setup] #setup{width:min(100%,680px);margin:0 auto;padding:32px 24px 48px;background:none}
+main[data-page=setup] :is(#notice,#access,#update){width:min(100%,680px);margin:0 auto}
+.wdots{gap:6px}
+.wdots button{height:6px;overflow:hidden;color:transparent;font-size:0;border-radius:3px;position:relative}
+.wdots li.done button,.wdots li.now button{background:var(--accent);color:transparent}
+.wdots li.now button{background:var(--fg)}
+.whead h2{font:700 28px/1.15 var(--display);letter-spacing:-.02em}
+.whead .sub,.wbody{font-size:16px}
+.fs,.wrow,.pick,.cmd{background:var(--card)}
+.fs .field input,.fs .wrow,.chk,.autofill,.grp,.sched .days label,.sched .tline input{background:var(--bg)}
+.wzfoot .btn.primary,.start .btn.primary{min-height:44px;font-size:16px;padding:10px 22px}
+.field input{border-radius:8px;font-size:16px}
+.chk{border-radius:8px;padding:9px 12px}
+.fs .chk input,.fs .pick input{padding:0;border-radius:5px}
+.chk input[type=radio],.fs .chk input[type=radio]{border-radius:50%;width:20px;height:20px;padding:0}
+.chk input[type=radio]:checked::after{background:var(--onaccent)}
+/* the first screen: what it does, on the left; what you get, on the right */
+main[data-page=setup] #setup.first{width:100%;max-width:none;margin:0;padding:0;border-radius:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.95fr);min-height:100vh;gap:0}
+.start{width:100%;max-width:620px;justify-self:end;align-self:center;padding:clamp(28px,5vw,64px);display:flex;flex-direction:column;gap:22px;min-width:0}
+.start .brand{padding:0}
+.start h1{font-size:clamp(32px,4.2vw,46px);line-height:1.05;text-wrap:balance}
+.start p{margin:0}.start .lead{color:var(--muted)}
+.start .field{gap:4px}
+.drop{border:1.5px dashed var(--faint);border-radius:12px;padding:20px 22px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.drop h2{font:600 16px/1.4 var(--display);margin:0}
+.startfoot{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.show{background:#c93a12;display:grid;place-items:center;padding:32px;min-width:0}
+.showcard{background:var(--bg);border-radius:12px;width:min(100%,400px);padding:18px 12px 12px;box-shadow:0 18px 50px rgba(60,10,0,.35)}
+.showcard h2{font:600 16px/1.4 var(--display);margin:0;padding:0 12px 8px}
+.showcard .job{padding:9px 12px;gap:14px}
+.showcard .job .txt{flex:1}
+/* smaller windows: the menu moves to the top, the details open under the job */
+@media (max-width:959px){
+  main{grid-template-columns:minmax(0,1fr)}
+  .center-col{border:0;min-height:0}
+  #nav{position:static;height:auto;flex-direction:row;align-items:center;overflow-x:auto;padding:8px 12px;gap:4px}
+  #nav>*{flex:none;width:auto}
+  .brand{padding:0 10px 0 4px}
+  .navbtn.streakline{margin:0 0 0 auto}
+  #right{position:static;max-height:none;padding:0 24px 28px}
+  #right #jobpane{display:none}
+  #detail{min-height:calc(100vh - 110px)}
+}
+@media (max-width:760px){
+  main[data-page=setup] #setup.first{grid-template-columns:minmax(0,1fr)}
+  .start{justify-self:center}
+  .show{display:none}
+}
+@media (max-width:480px){
+  .center-col{padding-inline:16px}.dock{margin-inline:-16px;padding-inline:16px}
+  .navbtn.streakline{display:none}
+  .dockrow{flex-direction:column;align-items:stretch}
+}
 </style>
 
-<main>
- <aside id="left" aria-label="Companies"></aside>
+<main data-page="setup">
+ <nav id="nav" aria-label="Worklaude"></nav>
  <div class="center-col">
   <section class="hero">
     <div class="today">
@@ -484,11 +647,6 @@ main.fold-streak .sk-head,main.fold-waiting .wtitle{font-size:inherit}
       <p id="summary">Loading today's results…</p>
     </div>
     <div id="welcome"></div>
-    <svg class="ring" width="56" height="56" viewBox="0 0 78 78" aria-hidden="true">
-      <circle cx="39" cy="39" r="31" fill="none" stroke="var(--chip)" stroke-width="9"/>
-      <circle id="arc" cx="39" cy="39" r="31" fill="none" stroke="var(--ok)" stroke-width="9" stroke-linecap="round" stroke-dasharray="0 195" transform="rotate(-90 39 39)" style="opacity:0"/>
-      <text id="ringtxt" x="39" y="45" text-anchor="middle">–</text>
-    </svg>
   </section>
 
   <div id="notice"></div>
@@ -511,7 +669,7 @@ main.fold-streak .sk-head,main.fold-waiting .wtitle{font-size:inherit}
 
   <div class="foot"><span><span id="fresh">Not loaded yet</span><a id="qcredit" class="credit" href="https://zenquotes.io/" target="_blank" rel="noopener" hidden>Quotes by ZenQuotes</a></span><span class="footbtns"><button type="button" data-act="refresh">Refresh</button><button type="button" id="installbtn" hidden>Install as app</button><button type="button" id="managebtn" hidden>Manage routines</button></span></div>
  </div>
- <aside id="right" aria-label="Updates, streak and what is waiting"><div id="updates"></div><div id="streak"></div><div id="waiting"></div></aside>
+ <aside id="right" aria-label="Details"><div id="jobpane"></div><div id="updates"></div><div id="waiting"></div><div id="streak"></div><div id="left"></div></aside>
 </main>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
@@ -1685,7 +1843,7 @@ function swapWait(id){ try { const w = JSON.parse(lsGet("swapwait:" + id) || "nu
 function planOf(v){
   const id = v.listId, done = doneFor(id, v.items), no = numsIn("nope", id), asked = askedFor(id, v.sid, v.r), noTold = numsIn("nopetold", id), off = numsIn("untick", id);
   return {
-    go: v.items.filter(it => tickable(it, done, no, asked) && !off.has(it.n)),
+    go: v.items.filter(it => tickable(it, done, no, asked) && !off.has(it.n) && !needsYou(v, it, done, no)), // a job with a question waits for its answer
     swap: v.items.filter(it => no.has(it.n) && !noTold.has(it.n) && !done.has(it.n) && !asked.has(it.n))
   };
 }
@@ -2281,12 +2439,12 @@ function statusOf(today, coming){ // {tone: "busy" | "you" | "warn" | "idle", te
   if (busy) return {tone: "busy", key: w.busyKey, text: (fillPhase === "fill" ? `Claude is filling ${plural(busy, "application")} in Chrome.` : `Claude is preparing ${plural(busy, "application")}. It fills ${busy === 1 ? "it" : "them"} in Chrome next.`)
     + (upNext.length ? ` ${plural(upNext.length, "more job")} next in line.` : "") + (you.length ? ` Waiting for you meanwhile: ${listed(you)}.` : "")};
   if (prechecking.size) return {tone: "busy", key: w.busyKey, text: "Checking that the jobs you picked are still open. Claude starts on them right after."};
-  if (you.length) return {tone: "you", key: w.key, text: `Waiting for you: ${listed(you)}.`};
+  if (you.length) return {tone: "you", key: w.key, page: "check", text: `Waiting for you: ${listed(you)}.`};
   const bad = today.find(x => (x.status === "failed" || x.status === "missed") && !x.older);
   if (bad) return {tone: "warn", key: bad.r.key, text: bad.status === "failed" ? `${bad.r.name} failed today. Open it to see what happened.` : `${bad.r.name} hasn't reported today.`};
   const run = today.find(x => x.status === "running");
   if (run) return {tone: "busy", key: run.r.key, text: `${run.r.name} is running now. Its result shows up here in 15 to 30 minutes.`};
-  if (w.ready) return {tone: "you", key: w.readyKey, text: `${plural(w.ready, "job")} ${w.ready === 1 ? "is" : "are"} ready for you to apply to.`};
+  if (w.ready) return {tone: "you", key: w.readyKey, ready: true, text: `${plural(w.ready, "job")} ${w.ready === 1 ? "is" : "are"} ready for you to apply to.`};
   const off = today.find(x => isShortlist(x.r) && pausedHere(x.r.key));
   if (off) return {tone: "warn", key: "", text: `${off.r.name} is switched off in Claude. ${access === "granted" ? "Worklaude is switching it back on." : "Turn on full access and Worklaude switches it back on."}`};
   const next = coming.length ? coming.reduce((a, b) => a.next <= b.next ? a : b) : null;
@@ -2295,6 +2453,7 @@ function statusOf(today, coming){ // {tone: "busy" | "you" | "warn" | "idle", te
 function statusHtml(st, here){ // here: the routine on screen. A line about another routine opens that one
   if (!st) return "";
   const mark = st.tone === "busy" ? `<span class="spin" aria-hidden="true"></span>` : `<i class="sdot" aria-hidden="true"></i>`;
+  if (st.page) return `<button type="button" class="status ${st.tone}" data-act="page" data-key="${esc(st.page)}">${mark}<span class="stxt">${esc(st.text)}</span><em class="chev" aria-hidden="true">›</em></button>`;
   return st.key && st.key !== here ? `<button type="button" class="status ${st.tone}" data-open="${esc(st.key)}">${mark}<span class="stxt">${esc(st.text)}</span><em class="chev" aria-hidden="true">›</em></button>`
     : `<p class="status ${st.tone}">${mark}<span class="stxt">${esc(st.text)}</span></p>`;
 }
@@ -2570,6 +2729,7 @@ const unread = sid => newestReply(sid) > Number(lsGet("read:" + sid) || 0);
 const WIDE = window.matchMedia ? window.matchMedia("(min-width:960px)") : null;
 if (WIDE && WIDE.addEventListener) WIDE.addEventListener("change", () => render());
 let sideChat = ""; // the open screen's Updates, when they go in the column
+const wide = () => !!(WIDE && WIDE.matches);
 function drawSide(html){
   const box = $("updates");
   document.querySelector("main").classList.toggle("side-updates", !!html);
@@ -2631,24 +2791,43 @@ function popNewBubbles(){
 }
 // iPhone-style push and pop between the Today list and a screen
 function navigate(direction, update){
-  if (!document.startViewTransition || calm()){ update(); return; }
+  if (!document.startViewTransition || calm() || wide()){ update(); return; } // beside the menu only the page changes; the menu stays still
   document.documentElement.dataset.nav = direction;
   const move = document.startViewTransition(update);
   move.ready.catch(() => {}); // rejects when a newer tap skips this animation; the screen still changes
   move.finished.finally(() => { delete document.documentElement.dataset.nav; });
 }
 // the screen is redrawn as data arrives, so keep the cursor in the message box and the chat's scroll position
-function drawDetail(html){
-  if (drawn.get($("detail")) === html) return;
-  const a = document.activeElement, sid = a && a.dataset ? a.dataset.draft : null;
+function drawDetail(html, box = $("detail")){ // the open screen, or the picked job beside it: what is being typed there stays as it was
+  if (drawn.get(box) === html) return;
+  const a = document.activeElement, sid = a && a.dataset && box.contains(a) ? a.dataset.draft : null;
   const from = sid ? a.selectionStart : 0, to = sid ? a.selectionEnd : 0;
-  const old = $("detail").querySelector(".msgs"), atEnd = !old || old.scrollHeight - old.scrollTop - old.clientHeight < 30, top = old ? old.scrollTop : 0;
-  setHtml($("detail"), html);
-  const m = $("detail").querySelector(".msgs"); if (m) m.scrollTop = atEnd ? m.scrollHeight : top;
+  const old = box.querySelector(".msgs"), atEnd = !old || old.scrollHeight - old.scrollTop - old.clientHeight < 30, top = old ? old.scrollTop : 0;
+  setHtml(box, html);
+  const m = box.querySelector(".msgs"); if (m) m.scrollTop = atEnd ? m.scrollHeight : top;
   popNewBubbles();
   if (!sid) return;
   const n = document.querySelector(`[data-draft="${sid}"]`);
   if (n){ n.focus({preventScroll:true}); try { n.setSelectionRange(from, to); } catch {} }
+}
+const MARK = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--accent)"/><path d="M5 8l3 8 4-7 4 7 3-8" fill="none" stroke="var(--onaccent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+function renderNav(lists, w){ // lists: the job shortlists on screen. w: what waits for you on them
+  const here = k => (current ? "jobs:" + current : statsView ? "apps" : page) === k;
+  const btn = (key, name, n) => `<button type="button" class="navbtn" data-act="page" data-key="${esc(key)}"${here(key) ? ` aria-current="page"` : ""}>${esc(name)}${n ? `<b>${n}</b>` : ""}</button>`;
+  const inv = waitingItems(), days = streakLength(openedDays());
+  setHtml($("nav"), `<div class="brand">${MARK}Worklaude</div>
+    ${lists.map(x => btn("jobs:" + x.r.key, lists.length > 1 ? x.r.name : "Jobs", openToPick(viewOf(x)))).join("")}
+    ${lists.length ? btn("check", "Check and submit", w.forms + w.asks + w.signins) : ""}
+    ${APPLICATIONS_CSV && canChat() && apps ? btn("apps", "Applications", inv ? inv.items.length : 0) : ""}
+    ${btn("today", "Today", 0)}
+    <button type="button" class="navbtn streakline" data-act="page" data-key="today">${days === 1 ? "1 day" : days + " days"} in a row</button>`);
+}
+function openPage(key){ // a press in the menu
+  landed = true; // a press before the feed is in: the app no longer opens on the jobs by itself
+  statsView = null; menuOpen = false; manageOpen = false; formState = null; seenBubbles = null; sel = null;
+  if (key.startsWith("jobs:")){ page = "today"; current = key.slice(5); loadHistory(current); }
+  else { current = null; page = key; }
+  render(); window.scrollTo(0, 0);
 }
 function showScreen(detail){
   $("detail").hidden = !detail;
@@ -2665,6 +2844,10 @@ const ROLE_NAMES = {swe:"SWE", systems:"Systems", embedded:"Embedded", quant_dev
 const LIST_SHOWN = 40;
 let apps = null;          // {rows} | {error} | null (not read yet)
 let appsReadAt = 0;
+let page = "today";       // what the menu shows when no routine is open: "today" | "check" | "apps"
+let landed = false;       // the app opens on the jobs, once: after that the person decides
+let sel = null;           // {id: list, n}: the job whose details are open
+let jobPaneHtml = "";     // those details, when they go in the column on the right
 let statsView = null;     // null, or {filter: bucket key | null, all: bool}
 function parseCsv(text){
   const rows = []; let row = [], cell = "", quoted = false;
@@ -3043,7 +3226,7 @@ document.addEventListener("click", ev => { // copy first, then the link opens th
   setTimeout(render, 0);
 }, true);
 // any section can be folded away; the choice is kept on this computer
-const FOLDS = ["feed","outreach","apps","up","companies","waiting","streak"];
+const FOLDS = ["feed","outreach","up","companies","waiting","streak"];
 const isFolded = name => lsGet("fold:" + name) === "1";
 const foldBtn = (name, what) => `<button type="button" class="foldbtn" data-act="fold" data-key="${name}" aria-expanded="${!isFolded(name)}" aria-label="${isFolded(name) ? "Show" : "Hide"} ${what}">${isFolded(name) ? "Show" : "Hide"}</button>`;
 function applyFolds(){
@@ -3071,7 +3254,7 @@ function renderApps(){
   const byCompany = {}; positive.forEach(x => byCompany[x.company] = (byCompany[x.company] || 0) + 1);
   const top = Math.max(0, ...Object.values(byCompany));
   const caution = positive.length < 15 ? `Too early to rank: only ${positive.length} positive repl${positive.length === 1 ? "y" : "ies"} so far${top > 1 && top * 2 >= positive.length ? `, ${top === positive.length ? "all" : top} of them from one company` : ""}.` : "";
-  setHtml(box, `<div class="sechead"><p class="label">Applications</p>${foldBtn("apps", "applications")}</div>
+  setHtml(box, `<div class="sechead"><p class="label">Applications</p></div>
     ${apps.copy ? `<p class="sm">From your other computer's log, as of ${esc(fmtTime(apps.copy))}${dayKey(Date.parse(apps.copy)) === dayKey(Date.now()) ? "" : " on " + esc(new Date(apps.copy).toLocaleDateString([], {month:"short", day:"numeric"}))}.</p>` : ""}
     <div class="overview">
       <p><b>${total}</b> sent</p>
@@ -3091,7 +3274,7 @@ function statsHtml(){ // the companies behind one line of the Applications list
   const bucket = only ? [null, only] : BUCKETS.find(b => b[0] === statsView.filter) || BUCKETS[0], f = bucket[0];
   const items = apps.rows.filter(x => only ? x.company === only : x.bucket === f).sort((a,b) => String(b.applied_date || b.date).localeCompare(String(a.applied_date || a.date)));
   const shown = statsView.all ? items : items.slice(0, LIST_SHOWN);
-  return `<div class="nav"><button type="button" class="textbtn back" data-act="back">‹ Today</button><button type="button" class="textbtn" data-act="refresh">${refreshing ? "Refreshing…" : "Refresh"}</button></div>
+  return `<div class="nav"><button type="button" class="textbtn back" data-act="back">‹ Back</button><button type="button" class="textbtn" data-act="refresh">${refreshing ? "Refreshing…" : "Refresh"}</button></div>
     <h2 class="title">${esc(bucket[1])}</h2>
     <p class="label">${items.length} application${items.length === 1 ? "" : "s"}</p>
     <div class="group">${shown.map(x => {
@@ -3141,7 +3324,7 @@ function renderStreak(){
     cells.push(`<span class="day ${cls}" title="${k}${used ? " · opened" : ""}${app ? " · applied" : ""}">${used ? "✓" : d.getDate()}${app ? "<i></i>" : ""}</span>`);
   }
   setHtml($("streak"), `<div class="streakcard">
-    <div class="sk-head"><span class="flame" aria-hidden="true">🔥</span><b>${n} day streak</b>${foldBtn("streak", "calendar")}</div>
+    <div class="sk-head"><b>${n} day streak</b>${foldBtn("streak", "calendar")}</div>
     <p class="sk-month">${monthLabel}</p>
     <div class="cal">${["M","T","W","T","F","S","S"].map(x => `<em>${x}</em>`).join("")}${cells.join("")}</div>
     <div class="sk-foot"><span>✓ opened · • applied</span><button type="button" data-act="month">${showMonth ? "This week" : "Show weeks"}</button></div>
@@ -3259,7 +3442,7 @@ function renderUpdate(){
     ${updCopied === "failed" ? `<p class="said">${esc(kitNew.message || UPDATE_MSG)}</p>` : ""}
     <div class="links"><a class="btn primary" href="${KIT_FILE_URL}" target="_blank" rel="noopener">Download it</a><button type="button" class="btn" data-act="copyupdate">${updCopied === "ok" ? "Copied" : "Copy the message"}</button>`}<button type="button" class="textbtn" data-act="laterupdate">Not now</button></div></div>` : ""));
 }
-const TILE = ["#007aff","#af52de","#ff9500","#34c759","#ff2d55","#30b0c7"];
+const TILE = ["#1f4f8f","#7a3e9d","#b0482f","#1c7060","#8a5a12","#a02c5a"];
 function logoHtml(company, big){
   const domain = domainOf(company), cls = big ? "logo big" : "logo";
   let data = domain ? lsGet("logo:" + domain) : null;
@@ -3341,10 +3524,8 @@ function render(){
   const mode = setupMode();
   renderSetup(mode);
   if (mode === "wizard"){
-    current = null; statsView = null; showScreen(false); drawSide("");
-    ring(0,0,false);
-    $("summary").textContent = "Let's set up your feed.";
-    $("summary").hidden = false;
+    current = null; statsView = null; page = "today"; landed = false; showScreen(false); drawSide(""); drawDetail("", $("jobpane"));
+    document.querySelector("main").dataset.page = "setup";
     setHtml($("feed"), ""); $("upwrap").hidden = true; $("status").hidden = true; appBadge(0); footer(); return;
   }
 
@@ -3378,10 +3559,8 @@ function render(){
     if (x.f !== o.f || ["missed", "failed", "idle"].includes(x.status)) Object.assign(x, {f: o.f, e: o.e, idle: false, older: !sameLocalDay(at, now), status: x.status === "running" ? "running" : "worked"});
   }
 
-  const scheduledToday = routines.filter(r => slots(r, now, 1).some(t => sameLocalDay(t, now)) || today.some(x => x.r === r && !x.older)).length;
   const done = today.filter(x => x.status !== "missed" && !x.older).length;
   const bad = today.filter(x => (x.status === "failed" || x.status === "missed") && !x.older).length;
-  ring(done, scheduledToday, bad > 0);
   appBadge(bad);
   if (!lastFetch && !problem) $("summary").textContent = "Loading today's results…";
   else if (problem && !lastFetch) $("summary").textContent = "Can't read your results right now.";
@@ -3390,18 +3569,29 @@ function render(){
     $("summary").textContent = `${done} done today` + (bad ? `, ${bad} need${bad===1?"s":""} a look` : ", nothing failed") + (left ? `. ${left} more later today.` : ".");
   }
 
-  $("summary").hidden = !!lastFetch && !bad; // the ring says enough when all is well
   lastStatus = lastFetch && today.length ? statusOf(today, nexts) : null;
-  $("status").hidden = !lastStatus; setHtml($("status"), statusHtml(lastStatus, ""));
+  $("status").hidden = !lastStatus || !!lastStatus.ready; setHtml($("status"), statusHtml(lastStatus, ""));
+  const lists = today.filter(x => isShortlist(x.r)), waits = waitingOn(lists);
+  for (const x of today){ const n = nexts.find(y => y.r === x.r); x.nextRun = n ? n.next : 0; }
+  if (!landed && lastFetch && today.length){ // the app opens on the jobs; people without a job shortlist start on Today
+    landed = true;
+    if (!current && !statsView && page === "today" && lists.length){ current = (lists.find(x => x.r.key === waits.readyKey) || lists[0]).r.key; setTimeout(() => { if (current) loadHistory(current); }, 0); }
+  }
+  if (page === "check" && !lists.length) page = "today";
+  if (page === "apps" && !(APPLICATIONS_CSV && canChat() && apps)) page = "today";
   const stats = !!(statsView && apps && apps.rows);
   if (!stats) statsView = null;
   const shown = !stats && current && today.find(x => x.r.key === current);
   if (!shown) current = null;
-  showScreen(stats || !!shown);
-  sideChat = "";
-  const page = stats ? statsHtml() : shown ? detailHtml(shown) : null; // sets sideChat
+  const check = !stats && !shown && page === "check";
+  showScreen(stats || !!shown || check);
+  document.querySelector("main").dataset.page = stats ? "apps" : check ? "check" : shown ? (isShortlist(shown.r) ? "jobs" : "routine") : page;
+  sideChat = ""; jobPaneHtml = "";
+  const screen = stats ? statsHtml() : shown ? detailHtml(shown) : check ? checkHtml(lists) : null; // sets sideChat and jobPaneHtml
   drawSide(sideChat); // first, so its old messages count as seen
-  if (page !== null) drawDetail(page);
+  if (screen !== null) drawDetail(screen);
+  drawDetail(jobPaneHtml, $("jobpane"));
+  renderNav(lists, waits);
   if (!today.length){
     setHtml($("feed"), lastFetch ? `<div class="note"><p>${files.length ? "Nothing has reported yet today." : "No results yet. Each routine appears here after its next run."} Upcoming runs are listed below.</p></div>` : "");
   } else {
@@ -3420,13 +3610,6 @@ function configCreated(key){
   const oldest = all[all.length-1];
   return oldest ? Date.parse(oldest.createdTime) : 0;
 }
-function ring(done, total, warn){
-  const C = 2*Math.PI*31, frac = total ? done/total : 0;
-  $("arc").setAttribute("stroke-dasharray", `${(C*frac).toFixed(1)} ${C.toFixed(1)}`);
-  $("arc").setAttribute("stroke", warn ? "var(--warn)" : "var(--ok)");
-  $("arc").style.opacity = frac > 0 ? 1 : 0;
-  $("ringtxt").textContent = total ? `${done}/${total}` : "–";
-}
 let stage = "starting";
 const withTimeout = (p, ms, fallback) => Promise.race([p, new Promise(r => setTimeout(() => r(fallback), ms))]);
 function footer(){ $("fresh").textContent = lastFetch ? "Updated " + fmtTime(lastFetch) : (problem ? "Not loaded" : folderState === "missing" ? "Not set up yet" : `Loading… (${stage})`); }
@@ -3435,7 +3618,7 @@ function footer(){ $("fresh").textContent = lastFetch ? "Updated " + fmtTime(las
 const S_ICON = {
   done:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/></svg>',
   current:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/></svg>',
-  todo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9.5"/></svg>'
+  todo:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg>'
 };
 const CONSENT_CODES = ["approval_required","not_in_manifest","consent_required"];
 function everReported(key){ // result files are trashed after 7 days, so remember on this computer that a routine has reported once
@@ -3455,7 +3638,7 @@ function setupSteps(){
 function setupMode(){
   const hasFeed = folderState === "ready" && !!lastFetch && configFiles.length > 0; // config files are listed before they're read
   if (wiz && !wiz.done){
-    if (!(hasFeed && !wiz.manual && !wiz.picks.length && !Object.keys(wiz.made).length)) return "wizard";
+    if (!(hasFeed && !wiz.manual && (!wiz.picks.length || wiz.auto) && !Object.keys(wiz.made).length)) return "wizard";
     wiz = null; saveWiz(); // started on its own before this person's routines showed up, and not touched: not needed
   }
   const fresh = lsGet("hadFolder") !== "1"; // never seen a feed folder on this computer: a Drive problem here is a new person's
@@ -3496,10 +3679,10 @@ function renderSetup(mode){
   const box = $("setup");
   $("notice").hidden = mode === "wizard"; // the Connect step shows any Drive message instead
   box.hidden = !mode;
-  box.classList.toggle("wiz", mode === "wizard");
+  box.classList.toggle("wiz", mode === "wizard"); if (mode !== "wizard") box.classList.remove("first");
   if (!mode){ box.innerHTML = ""; drawn.delete(box); return; }
   if (mode === "wizard"){
-    if (!wiz) newWiz(installState === "app" ? 1 : 0);
+    if (!wiz) newWiz(0);
     renderWizard();
     return;
   }
@@ -3546,7 +3729,7 @@ const STARTERS = [
   {id:"weekly-review", name:"Weekly review", icon:"chart", days:[0], times:"19:00",
    desc:"Every Sunday evening: what your routines found this week, and one idea for next week."}
 ];
-const STEP_NAMES = ["Install", "Claude Code", "Pick routines", "About you", "Connect", "Create", "Done"];
+const STEP_NAMES = ["Start", "Claude Code", "Pick routines", "About you", "Connect", "Create", "Done"];
 const CHECK_TOOL = {"Gmail":"list_labels", "Google Calendar":"list_calendars"}; // a harmless read that proves the connector works
 const ROUTINE_TOOLS = ["Bash","Read","Write","Edit","Glob","Grep","WebSearch","WebFetch"];
 const ROUTINE_MODEL = "claude-sonnet-5-5";
@@ -4133,24 +4316,47 @@ function pasteSteps(cmd, wait){ // for people who have never opened a terminal: 
     <div class="links"><button type="button" class="btn" data-wiz="term">Open ${termName()}</button></div>`;
 }
 
+// The first screen says what Worklaude does before it asks for anything. In the browser it offers the app; in the app it
+// asks for the CV and the three answers a search needs. Everything else can wait.
+const SHOW_JOBS = [["Example Robotics","Software engineer intern","Austin"],["Made-up Cloud","Infrastructure intern","Remote"],["Sample Motors","Mechanical intern","Detroit"],["Fake Finance","Analyst intern","New York"]];
+const tile = name => `<span class="logo letter" style="background:${TILE[[...name].reduce((a,c) => a + c.charCodeAt(0), 0) % TILE.length]}" aria-hidden="true">${name.split(" ").pop()[0]}</span>`;
+function startAsk(){ // the CV, then the three answers
+  const f = wiz.f, has = cvFile || wiz.cv, busy = autofill && autofill.busy;
+  if (!has) return `<div class="drop"><div><h2>Start with your CV</h2><p class="sm">PDF, Word or text. It's saved in your own Google Drive.</p></div><label class="btn primary">Choose file<input type="file" id="w-cvFile" accept=".pdf,.docx,.txt,.md,application/pdf" hidden></label></div>`;
+  const auth = `<label class="field">Where are you allowed to work?<input type="text" id="w-a-authc" data-app="authc" value="${esc((f.app || {}).authc || "")}" placeholder="EU (citizen)" autocomplete="off"></label>`;
+  return `<p class="wok">✓ ${esc(cvFile ? cvFile.name : wiz.cv.title)}</p>
+    <p>${busy ? "Reading your CV… about 20 seconds." : autofill && !autofill.wait && [f.roles, f.locations, (f.app || {}).authc].some(clean) ? "<b>Filled in from your CV.</b> Change anything that's wrong." : "<b>Three quick answers.</b> Leave one empty and Claude looks for it in your CV later."}</p>
+    ${field("roles", "What are you looking for?", "Software engineering internship")}
+    ${field("locations", "Where? Cities, countries, or remote", "Berlin or remote")}${auth}`;
+}
 const SCREENS = [
-  function install(){
-    const st = installState;
-    if (st === "app") return {title:"Install the app", body:`<p class="wok">✓ You're in the app.</p>`, main:["Next", "next"]};
-    if (st === "installed"){
-      if (desk && desk.install && desk.install.open) return {title:"Install the app", body:`<p>It's installed on this computer. Open it and keep going there.</p>`, main:["Open the app", "openapp"]};
-      return {title:"Install the app", body:`<p>It's installed on this computer. Open Worklaude from ${isWin() ? "the Start menu" : "the Dock or Launchpad"} and keep going there.</p>`, main:["Check again", "recheckinstall"]};
+  function start(){
+    const st = installState, app = st === "app", need = `<p class="sm">You need a paid Claude plan, and Chrome on a Mac or Windows laptop.</p>`;
+    let ask = "", main;
+    if (app){ ask = startAsk(); main = cvFile || wiz.cv ? ["Next", "next"] : null; }
+    else if (st === "installed"){
+      const can = desk && desk.install && desk.install.open;
+      ask = `<p>It's installed on this computer. ${can ? "Open it and keep going there." : `Open Worklaude from ${isWin() ? "the Start menu" : "the Dock or Launchpad"} and keep going there.`}</p>`;
+      main = can ? ["Open the app", "openapp"] : ["Check again", "recheckinstall"];
+    } else if (st === "available"){
+      ask = `<p>It installs in one click and gets its own window and icon.</p>`; main = ["Install Worklaude", "install"];
+    } else {
+      ask = `<p>Open this page in the Claude desktop app (Mac or Windows). The install button shows up there.</p><p class="sm">Don't have the app? Get it free at <a href="https://claude.com/download" target="_blank" rel="noopener">claude.com/download</a>, sign in, then open this page again.</p>`;
+      main = ["Check again", "recheckinstall"];
     }
-    if (st === "available") return {title:"Install the app", sub:"One click. It gets its own window and icon.",
-      body:`<p>The app can set up your routines for you and shows what they did each day. After installing, ${isWin() ? "right-click its icon in the taskbar and choose Pin to taskbar" : "right-click its icon in the Dock and choose Options → Keep in Dock"} so it's always there.</p>`, main:["Install as app", "install"]};
-    return {title:"Install the app", body:`<p>Open this page in the Claude desktop app (Mac or Windows). The install button shows up there.</p><p class="sm">Don\'t have the app? Get it free at <a href="https://claude.com/download" target="_blank" rel="noopener">claude.com/download</a>, sign in, then open this page again.</p>`, main:["Check again", "recheckinstall"]};
+    return {first: true, html: `<div class="start"><div class="brand">${MARK}Worklaude</div>
+      <h1>Internships that fit you, with the forms filled in</h1>
+      <p class="lead">Every day it finds open internships that match your CV. You pick, Claude fills in each form, and you press Submit.</p>
+      ${ask}
+      <div class="startfoot">${main ? `<button type="button" class="btn primary" data-wiz="${main[1]}">${main[0]}</button>` : ""}${app && !main ? `<button type="button" class="textbtn" data-wiz="next">Skip for now</button>` : ""}</div>${need}</div>
+      <div class="show" aria-hidden="true"><div class="showcard"><h2>A day looks like this</h2>${SHOW_JOBS.map(([c, role, at]) => `<div class="job">${tile(c)}<span class="txt"><span class="pt">${c}</span><span class="pm">${role}</span></span><span class="side">${at}</span></div>`).join("")}</div></div>`};
   },
   function claudeCode(){
     const title = "Claude Code", sub = "The app uses Claude Code on this computer to create your routines with your Claude account. It needs a paid Claude plan (Pro or higher).";
     if (!cc) return {title, sub, body:`<p>Press Check. If the app asks for full access, choose Allow: it lets the app run Claude Code and change files on this computer.</p>`, main:["Check", "cc"]};
     if (cc.busy) return {title, sub, body:wrow("busy", "Checking…", ""), main:["Checking…", "cc", true]};
     if (cc.ok) return {title, body:wrow("ok", "Claude Code is ready", "Installed and signed in to your Claude account."), main:["Next", "next"]};
-    if (cc.err === "app") return {title, sub, body:`<p>This check runs in the installed app. Go back to step 1.</p>`, main:["Check again", "cc"]};
+    if (cc.err === "app") return {title, sub, body:`<p>This check runs in the installed app. Go back to the first step.</p>`, main:["Check again", "cc"]};
     if (cc.err === "access") return {title, sub, body:wrow("err", "Full access is off", `Turn it on from ${WHERE_PERMS()}. Then press Check again.`,
       `<div class="links"><button type="button" class="btn" data-wiz="perms">Turn on full access</button></div>`), main:["Check again", "cc"]};
     if (cc.err === "missing" || cc.err === "signin") return {title, sub, body:ccSteps(cc.err, cc.bin, cc.api), main:["Check again", "cc"]};
@@ -4264,8 +4470,9 @@ function renderWizard(force){
     if (!wiz.af && (!autofill || (autofill.wait && canRead()))) setTimeout(() => selfFill(false), 0); // once for each setup
     else if (!cvFile && !cvTried && !(autofill && autofill.busy)){ cvTried = true; useCvHere().then(() => { if (cvFile) renderWizard(true); }).catch(() => {}); } // after a reload
   }
-  const [label, act, off] = scr.main;
-  const html = `<ol class="wdots" aria-label="Setup steps">${STEP_NAMES.map((n, j) => `<li class="${j < i ? "done" : j === i ? "now" : ""}"><button type="button" data-wiz="go" data-key="${j}" ${j < i && !creating ? "" : "disabled"} aria-label="Step ${j + 1}, ${n}${j < i ? ", done" : j === i ? ", current" : ""}">${j < i ? "✓" : j + 1}</button></li>`).join("")}</ol>
+  box.classList.toggle("first", !!scr.first);
+  const [label, act, off] = scr.main || [];
+  const html = scr.html || `<ol class="wdots" aria-label="Setup steps">${STEP_NAMES.map((n, j) => `<li class="${j < i ? "done" : j === i ? "now" : ""}"><button type="button" data-wiz="go" data-key="${j}" ${j < i && !creating ? "" : "disabled"} aria-label="Step ${j + 1}, ${n}${j < i ? ", done" : j === i ? ", current" : ""}">${j < i ? "✓" : j + 1}</button></li>`).join("")}</ol>
     <div class="whead"><p class="wstep">Step ${i + 1} of ${STEP_NAMES.length}</p><h2>${scr.title}</h2>${scr.sub ? `<p class="sub">${scr.sub}</p>` : ""}</div>
     <div class="wbody">${scr.body}</div>
     <div class="wzfoot">${i > 0 && scr.back !== false ? `<button type="button" class="textbtn" data-wiz="back">Back</button>` : ""}${wiz.manual && !creating && !Object.keys(wiz.made).length ? `<button type="button" class="textbtn" data-wiz="leave">Back to my feed</button>` : ""}<span class="grow"></span>
@@ -4274,6 +4481,8 @@ function renderWizard(force){
   if (setHtml(box, html) && focusId){ const el = document.getElementById(focusId); if (el){ el.focus(); if (el.setSelectionRange && el.type === "text") try { el.setSelectionRange(el.value.length, el.value.length); } catch {} } }
 }
 async function wizAct(act, b){
+  if (act === "next" && wiz.step === 0 && !wiz.manual && !wiz.picks.length){ wiz.picks = ["job-shortlist"]; wiz.auto = 1; } // what the first screen promised; the Pick step shows it ticked
+  if (act === "next" && SCREENS[wiz.step].name === "pick") delete wiz.auto;
   if (act === "next"){ // a new version turned full access off: ask now (it must come straight from this press), so the form can read by itself
     if (SCREENS[wiz.step].name === "pick" && wiz.picks.includes("job-shortlist") && canChat() && access === "prompt") pressAccess(() => {});
     return goStep(wiz.step + 1);
@@ -4356,7 +4565,7 @@ document.addEventListener("change", ev => {
   if (t.dataset.f === "roles" && t.type === "text"){ tailorQuestions(); return; } // finished typing the job: look up its questions
   if (t.dataset.pick){ const set = new Set(wiz.picks); t.checked ? set.add(t.dataset.pick) : set.delete(t.dataset.pick); wiz.picks = STARTERS.map(s => s.id).filter(id => set.has(id)); }
   else if (t.dataset.day){ const sc = wiz.sched[t.dataset.day], d = Number(t.value); sc.days = t.checked ? [...new Set(sc.days.concat(d))] : sc.days.filter(x => x !== d); }
-  else if (t.id === "w-cvFile"){ cvFile = t.files && t.files[0] || null; wiz.cv = null; if (cvFile) setTimeout(() => selfFill(true), 0); } // a CV was chosen: read it
+  else if (t.id === "w-cvFile"){ cvFile = t.files && t.files[0] || null; wiz.cv = null; if (cvFile){ wiz.f.cvMode = "file"; if (wiz.step || canRead()) setTimeout(() => selfFill(true), 0); } } // a CV was chosen: read it
   else if (t.dataset.f && t.type === "checkbox"){ wiz.f[t.dataset.f] = t.checked; }
   else if (t.dataset.f && t.type === "radio"){ wiz.f[t.dataset.f] = t.value; if (t.dataset.f === "cvMode") wiz.f.cvSet = 1; }
   else return;
@@ -4401,33 +4610,43 @@ function rowHtml(x){
     ${v.needsYou ? `<i class="dotnew" aria-label="Waiting for you"></i>` : ""}<em class="chev" aria-hidden="true">›</em>
   </button>`;
 }
+// Waiting for you: a filled form to check, a sign-in, or a question. These are listed under Check and submit, not under Jobs.
+const needsYou = (v, it, done, no) => !done.has(it.n) && !no.has(it.n) && (it.status === "review" || it.status === "signin" || (!!(it.question || it.questions) && !answerSent(v.r, v.listId, it.n)));
+const openToPick = v => { const done = doneFor(v.listId, v.items), no = numsIn("nope", v.listId), asked = askedFor(v.listId, v.sid, v.r); return v.items.filter(it => tickable(it, done, no, asked) && !needsYou(v, it, done, no)).length; };
+const selected = (v, it) => !!sel && sel.id === v.listId && sel.n === it.n;
+function pickJob(id, n){ // on a small window the details open under the job, and a second press closes them
+  sel = !wide() && sel && sel.id === id && sel.n === n ? null : {id, n};
+  render(); if (wide()) $("right").scrollTop = 0;
+}
 function jobRow(v, it, done, no, asked, w){
-  const id = v.listId;
+  const id = v.listId, on = selected(v, it);
   const now = (filling.get(id) || []).includes(it.n) ? PHASE_TAG[fillPhase] || "Applying" : "", other = !done.has(it.n) && it.status !== "review" ? otherClaim(it) : null;
   const tag = done.has(it.n) ? ` <span class="applied">${it.status === "filled" && !numsIn("applied", id).has(it.n) ? "Filled · press Submit" : "Applied"}</span>`
-    : now ? ` <span class="asked">${now}</span>` : linedUp(id, it.n) ? ` <span class="asked">Next in line</span>` : it.status === "review" ? ` <span class="asked">Filled · check in Chrome</span>`
+    : now ? ` <span class="asked">${now}</span>` : linedUp(id, it.n) ? ` <span class="asked">Next in line</span>` : it.status === "review" ? ` <span class="asked">Filled in</span>`
     : it.status === "signin" ? ` <span class="asked">Waiting for your sign-in</span>`
+    : needsYou(v, it, done, no) ? ` <span class="asked">Needs an answer</span>`
     : other ? ` <span class="asked" title="${esc(claimWhy(other))}">${esc(claimTag(other))}</span>`
     : asked.has(it.n) && !jobGone(it) ? ` <span class="asked">${!fillsHere(v.r) && v.r.action === "cover_letters" ? "Drafting letter" : "Applying"}</span>` : it.status === "skipped" ? ` <span class="asked" style="color:var(--faint)">Crossed off</span>`
     : isShortlist(v.r) && jobGone(it) ? ` <span class="asked" style="color:var(--faint)">Closed</span>`
     : uncheckedHere(v, it, done, asked) ? ` <span class="asked" style="color:var(--faint)" title="Worklaude couldn't read this job's page to see if it's still open">Not checked</span>`
-    : w && !w.known.includes(it.key) ? ` <span class="newtag">New</span>`
-    : fillsHere(v.r) && signinSite(it) ? ` <span class="asked" style="color:var(--faint)">${esc(signinSite(it))}</span>` : "";
-  const off = it.status === "skipped" && !done.has(it.n), why = off ? it.note || it.fit : it.fit || it.note; // crossed off: this job was left out (closed, a requirement not met, already applied, or you chose not to submit); its third line says why
-  const body = `<span class="txt"><span class="pt">${esc(it.company)}${tag}</span><span class="pm">${esc([it.role, it.location].filter(Boolean).join(" · "))}</span>${it.fit || it.note ? `<span class="pf" title="${esc([it.fit, it.note].filter(Boolean).join(" · "))}">${esc(why)}</span>` : ""}</span>`;
-  const mine = numsIn("applied", id).has(it.n);
+    : w && !w.known.includes(it.key) ? ` <span class="newtag">New</span>` : "";
+  const off = it.status === "skipped" && !done.has(it.n), mine = numsIn("applied", id).has(it.n);
   const mark = done.has(it.n) ? (mine ? `<button type="button" class="tickdone" data-act="unapply" data-key="${esc(id)}" data-n="${it.n}" data-sid="${v.sid || ""}" aria-label="Applied to ${esc(it.company)}. Tap to undo">✓</button>` : `<span class="tickdone" aria-hidden="true">✓</span>`) : "";
-  const pick = tickable(it, done, no, asked) ? `<input type="checkbox" data-act="tick" data-key="${esc(id)}" data-n="${it.n}" ${numsIn("untick", id).has(it.n) ? "" : "checked"} aria-label="${!fillsHere(v.r) && v.r.action === "cover_letters" ? "Draft a cover letter for" : "Apply to"} ${esc(it.company)}">` : done.has(it.n) ? "" : `<span class="tickpad" aria-hidden="true"></span>`;
-  const nope = done.has(it.n) || asked.has(it.n) || it.status === "review" ? "" : `<button type="button" class="nope${no.has(it.n) ? " on" : ""}" data-act="nope" data-key="${esc(id)}" data-n="${it.n}" aria-pressed="${no.has(it.n)}" aria-label="${no.has(it.n) ? "Undo thumbs down on" : "Thumbs down"} ${esc(it.company)}">${THUMB_DOWN}</button>`;
-  const bin = nope ? `<button type="button" class="bin" data-act="binjob" data-key="${esc(id)}" data-n="${it.n}" aria-label="Remove ${esc(it.company)} from the list">${BIN_ICON}</button>` : ""; // takes it off the list, nothing else (removeJob)
-  let ask = other && !no.has(it.n) ? `<p class="sm claimnote">${esc(claimWhy(other))}</p>` : "";
-  if (it.status === "review" && !done.has(it.n)){ // filled in Chrome, never submitted: you check the form and press Submit there
-    const s = fillState(id)[it.n] || {}, k = esc(id), n = it.n, wrote = s.written || [];
-    ask = `<div class="ask review"><p class="q">Filled in Chrome. Check it, then press Submit on the form yourself</p>
-      ${wrote.length ? `<p class="sm">What Claude wrote itself:</p>` + wrote.map(w => `<p class="sm"><b>${esc(w.q)}</b></p><p class="said">${esc(w.a)}</p>`).join("") : ""}
-      <p class="sm">${s.cover ? `<button type="button" class="textbtn" data-act="openfile" data-key="${k}" data-n="${n}" data-what="cover">Open the cover letter</button> · ` : ""}<button type="button" class="textbtn" data-act="openfile" data-key="${k}" data-n="${n}" data-what="resume">Open the resume it got</button></p>
-      <p class="sm">Its form is open in a Chrome tab on this computer. Change anything you like there first.</p>
-      <div class="pair"><button type="button" class="cta" data-act="selfsubmit" data-key="${k}" data-n="${n}">I submitted it</button><button type="button" class="btn" data-act="skipjob" data-key="${k}" data-n="${n}">Don't submit</button></div></div>`;
+  const pick = tickable(it, done, no, asked) && !needsYou(v, it, done, no) ? `<input type="checkbox" data-act="tick" data-key="${esc(id)}" data-n="${it.n}" ${numsIn("untick", id).has(it.n) ? "" : "checked"} aria-label="${!fillsHere(v.r) && v.r.action === "cover_letters" ? "Draft a cover letter for" : "Apply to"} ${esc(it.company)}">` : "";
+  return `<div class="job${no.has(it.n) && !done.has(it.n) ? " noped" : ""}${off ? " off" : ""}${on ? " on" : ""}">${mark}${pick}<button type="button" class="jobopen" data-act="pickjob" data-key="${esc(id)}" data-n="${it.n}" aria-expanded="${on}">${logoHtml(it.company)}<span class="txt"><span class="pt">${esc(it.company)}</span><span class="pm">${esc(it.role || "")}</span></span><span class="side">${tag || esc(it.location || "")}</span></button></div>${on && !wide() ? `<div class="jobinline">${jobPane(v, it, done, no, asked)}</div>` : ""}`;
+}
+// Everything about one job: why it fits, what Claude needs or wrote, and what you can do with it.
+function jobPane(v, it, done, no, asked){
+  const id = v.listId, k = esc(id), n = it.n, other = !done.has(n) && it.status !== "review" ? otherClaim(it) : null, off = it.status === "skipped" && !done.has(n);
+  const nope = done.has(it.n) || asked.has(it.n) || it.status === "review" ? "" : `<button type="button" class="nope${no.has(it.n) ? " on" : ""}" data-act="nope" data-key="${esc(id)}" data-n="${it.n}" aria-pressed="${no.has(it.n)}" aria-label="${no.has(it.n) ? "Undo thumbs down on" : "Thumbs down"} ${esc(it.company)}">${THUMB_DOWN}${no.has(it.n) ? "Undo not for me" : "Not for me"}</button>`;
+  const bin = nope ? `<button type="button" class="bin" data-act="binjob" data-key="${esc(id)}" data-n="${it.n}" aria-label="Remove ${esc(it.company)} from the list">${BIN_ICON}Remove</button>` : ""; // takes it off the list, nothing else (removeJob)
+  let ask = other && !no.has(n) ? `<p class="sm claimnote">${esc(claimWhy(other))}</p>` : "";
+  if (it.status === "review" && !done.has(n)){ // filled in Chrome, never submitted: you check the form and press Submit there
+    const s = fillState(id)[n] || {}, wrote = s.written || [];
+    ask = `<div class="ask review">${wrote.length ? `<h3>Claude wrote ${wrote.length === 1 ? "this answer" : `these ${wrote.length} answers`} itself. Read ${wrote.length === 1 ? "it" : "them"} first</h3>` + wrote.map(w => `<div><p class="sm"><b>${esc(w.q)}</b></p><p class="said">${esc(w.a)}</p></div>`).join("") : `<h3>Every answer came from what you saved</h3>`}
+      <p class="sm">The form is open in a Chrome tab on this computer. Check it there, change anything you like, then press Submit on it yourself.</p>
+      <p class="sm">${s.cover ? `<button type="button" class="textbtn" data-act="openfile" data-key="${k}" data-n="${n}" data-what="cover">Open the cover letter</button> · ` : ""}<button type="button" class="textbtn" data-act="openfile" data-key="${k}" data-n="${n}" data-what="resume">Open the resume it got</button></p></div>
+      <div class="acts"><button type="button" class="cta" data-act="selfsubmit" data-key="${k}" data-n="${n}">I submitted it</button><button type="button" class="btn" data-act="skipjob" data-key="${k}" data-n="${n}">Don't submit</button></div>`;
   } else if (it.status === "signin" && !done.has(it.n) && !no.has(it.n)){ // its form sits behind a sign-in: you sign in in its tab, then I signed in has Claude fill it
     const s = fillState(id)[it.n] || {}, busy = (filling.get(id) || []).includes(it.n), lined = linedUp(id, it.n), who = esc(it.company) + (s.site ? " on " + esc(s.site) : "");
     const line = busy ? "Claude is looking at its Chrome tab. Leave that tab alone until it's done"
@@ -4455,8 +4674,20 @@ function jobRow(v, it, done, no, asked, w){
       ? `<textarea data-draft="${esc(dk)}" maxlength="600" placeholder="Type it once; it's saved for next time" aria-label="${esc(it.question)} (for ${esc(it.company)})">${esc(drafts.get(dk) || "")}</textarea>${known ? `<p class="sm">Filled in from your saved answers.</p>` : ""}<button type="button" class="btn" data-act="answer" data-key="${esc(id)}" data-n="${it.n}" ${busy ? "disabled" : ""}>${busy ? (filling.size ? "Wait…" : "Sending…") : fillsHere(v.r) ? "Fill it in" : "Send"}</button>`
       : `<p class="sm">Open the installed Worklaude app to answer it.</p>`}</div>`;
   }
-  return `<div class="job${no.has(it.n) && !done.has(it.n) ? " noped" : ""}${off ? " off" : ""}">${mark}${pick}
-      ${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">${body}<em class="chev" aria-hidden="true">›</em></a>` : `<div>${body}</div>`}${nope}${bin}</div>${ask}`;
+  const site = fillsHere(v.r) && !done.has(n) ? signinSite(it) : "", x = it.url && linksMap()[it.url];
+  const facts = [["Posting", !it.url || off || done.has(n) ? "" : x && x.s === "dead" ? "Closed" : uncheckedHere(v, it, done, asked) ? "Not checked: open it before you apply" : x && x.s === "open" ? "Still open" : ""],
+    ["Form", site ? `On ${site}. You sign in, Claude fills it in` : ""], ["Note", !off && it.fit && it.note && !(site && /sign-in/i.test(it.note)) ? it.note : ""]].filter(f => f[1]);
+  return `<div class="jobcard"><div class="jobhead">${logoHtml(it.company, true)}<h2>${esc(it.role || it.company)}</h2><p class="where">${esc([it.role ? it.company : "", it.location].filter(Boolean).join(", "))}</p></div>
+    ${off ? `<div><h3>Why it was crossed off</h3><p>${esc(it.note || it.fit || "Claude left it out.")}</p></div>` : ""}${ask}
+    ${!off && (it.fit || it.note) ? `<div><h3>${it.fit ? "Why it fits you" : "Note"}</h3><p>${esc(it.fit || it.note)}</p></div>` : ""}
+    ${facts.length ? `<ul class="facts">${facts.map(([a, b]) => `<li><span>${a}</span>${esc(b)}</li>`).join("")}</ul>` : ""}
+    <div class="acts">${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">Read the posting</a>` : ""}${nope}${bin}</div></div>`;
+}
+function openJob(rows){ // rows: [[v, job], ...]. On a wide window one job is always open beside the list: the picked one, or else the first
+  if (!rows.length || !wide()) return;
+  const [v, it] = rows.find(([v, it]) => selected(v, it)) || rows[0], id = v.listId;
+  sel = {id, n: it.n};
+  jobPaneHtml = jobPane(v, it, doneFor(id, v.items), numsIn("nope", id), askedFor(id, v.sid, v.r));
 }
 function jobsHtml(v){
   const back = v.removed > 0 ? `<p class="sm center">${v.removed === 1 ? "1 job" : v.removed + " jobs"} removed · <button type="button" class="textbtn" data-act="putback" data-key="${esc(v.listId)}">Put back</button></p>` : "";
@@ -4464,7 +4695,7 @@ function jobsHtml(v){
   const id = v.listId, done = doneFor(id, v.items), no = numsIn("nope", id), asked = askedFor(id, v.sid, v.r), w = swapWait(id);
   if (isShortlist(v.r)) queueLinks(v.items);
   const gone = v.items.filter(it => goneHere(v, it, done, asked));
-  const open = v.items.filter(it => !done.has(it.n) && !gone.includes(it)), shut = v.items.filter(it => done.has(it.n));
+  const open = v.items.filter(it => !done.has(it.n) && !gone.includes(it) && !(isShortlist(v.r) && needsYou(v, it, done, no))), shut = v.items.filter(it => done.has(it.n));
   const checking = isShortlist(v.r) && v.items.some(it => it.url && linkBusy.has(it.url));
   const unchecked = open.filter(it => uncheckedHere(v, it, done, asked)).length;
   const linkNote = gone.length || checking || unchecked ? `<p class="sm">${checking ? "Checking that each job is still open… " : ""}${gone.length ? `${gone.length} closed job${gone.length === 1 ? "" : "s"} hidden: ${gone.length === 1 ? "its link no longer works" : "their links no longer work"}. ` : ""}${unchecked ? `${unchecked === 1 ? "1 job" : unchecked + " jobs"} marked Not checked: Worklaude couldn't read ${unchecked === 1 ? "its page" : "their pages"}, so open ${unchecked === 1 ? "it" : "them"} before you apply.` : ""}</p>` : "";
@@ -4475,42 +4706,60 @@ function jobsHtml(v){
     if (left && !old) wait = Array.from({length: left}, () => `<div class="job loading"><span class="spin" aria-hidden="true"></span><span class="txt"><span class="pt">Finding a new job…</span><span class="pm">It shows up here for you to check first</span></span></div>`).join("");
     else if (left) wait = `<div class="job loading"><span class="txt"><span class="pt">No new jobs yet</span><span class="pm">Press Find more jobs below for a fresh list.</span></span></div>`;
   }
-  const sign = fillsHere(v.r) ? open.filter(inSignin) : [], rest = open.filter(it => !sign.includes(it)); // jobs behind a sign-in get their own section
-  const main = rest.length || wait ? `<div class="group">${rest.map(it => jobRow(v, it, done, no, asked, w)).join("")}${wait}</div>` : "";
-  const signs = sign.length ? `<div class="sechead signhead"><p class="label">Need your sign-in (${sign.length})</p></div><p class="sm signnote">Apply opens these in Chrome and stops at the sign-in page. You sign in there (or make your account), press I signed in, and Claude fills the form.</p><div class="group">${sign.map(it => jobRow(v, it, done, no, asked, w)).join("")}</div>` : "";
-  const app = shut.length ? `<div class="sechead"><p class="label">Applied (${shut.length})</p>${foldBtn("appliedjobs", "applied jobs")}</div>${isFolded("appliedjobs") ? "" : `<div class="group">${shut.map(it => jobRow(v, it, done, no, asked, w)).join("")}</div>`}` : "";
-  return linkNote + main + signs + app + back;
+  const folded = isFolded("appliedjobs");
+  openJob((open.length ? open : folded ? [] : shut).map(it => [v, it]).concat(open.length && !folded ? shut.map(it => [v, it]) : []));
+  const ticks = open.filter(it => tickable(it, done, no, asked)), off = ticks.filter(it => numsIn("untick", id).has(it.n)).length;
+  const bar = ticks.length > 1 ? `<div class="listbar"><span>${off ? `${ticks.length - off} of ${ticks.length} ticked. The rest stay here for later` : "All ticked. Untick the ones to leave for later"}</span><button type="button" class="foldbtn" data-act="tickall" data-key="${esc(id)}" data-on="${off ? 1 : 0}">${off ? "Tick all" : "Untick all"}</button></div>` : "";
+  const main = open.length || wait ? `<div class="group joblist">${open.map(it => jobRow(v, it, done, no, asked, w)).join("")}${wait}</div>` : "";
+  const app = shut.length ? `<div class="sechead"><p class="label">Applied (${shut.length})</p>${foldBtn("appliedjobs", "applied jobs")}</div>${folded ? "" : `<div class="group joblist">${shut.map(it => jobRow(v, it, done, no, asked, w)).join("")}</div>`}` : "";
+  return bar + main + linkNote + app + back;
+}
+// The menu's Check and submit: every filled form, sign-in and question that waits for you, on all your shortlists.
+function checkHtml(lists){
+  const rows = [], count = {forms: 0, other: 0};
+  for (const x of lists){
+    const v = viewOf(x), done = doneFor(v.listId, v.items), no = numsIn("nope", v.listId);
+    for (const it of v.items) if (needsYou(v, it, done, no)){ rows.push([v, it]); it.status === "review" ? count.forms++ : count.other++; }
+  }
+  rows.sort((a, b) => (b[1].status === "review") - (a[1].status === "review"));
+  openJob(rows);
+  const open = rows.find(([v, it]) => selected(v, it));
+  if (open) lastView = open[0]; // the buttons beside the list are about this job's shortlist
+  const title = !rows.length ? "Nothing to check" : count.other ? `${plural(rows.length, "job")} ${rows.length === 1 ? "needs" : "need"} you` : `${plural(count.forms, "form")} to check`;
+  const busy = lastStatus && lastStatus.tone === "busy";
+  return `<div class="pagehead"><div class="txt"><h1 class="title">${title}</h1><p>${!rows.length ? "Forms Claude has filled in wait here until you submit them." : count.forms ? "Each form is open in its own Chrome tab. Claude never presses Submit, you do." : "Claude goes on as soon as you answer."}</p></div></div>
+    ${busy ? statusHtml({tone: "busy", key: "", text: lastStatus.text.replace(/ Waiting for you meanwhile:.*$/, "")}, "") : ""}
+    ${rows.length ? `<div class="group joblist">${rows.map(([v, it]) => jobRow(v, it, doneFor(v.listId, v.items), numsIn("nope", v.listId), askedFor(v.listId, v.sid, v.r), null)).join("")}</div>` : ""}`;
 }
 const WHY_NOT = ["Wrong place", "Not my field", "Wrong level", "The company", "Pay"];
 const whyOf = id => String(drafts.get("why:" + id) || "").split(", ").filter(w => WHY_NOT.includes(w));
-function picksHtml(v){
+function appliedAllHtml(v){ // in the ••• menu: for people who applied on their own
+  const id = v.listId, done = v.items.length ? doneFor(id, v.items) : null, left = done ? v.items.filter(it => !done.has(it.n) && !goneHere(v, it, done, askedFor(id, v.sid, v.r))).map(it => it.n) : [];
+  return left.length ? `<button type="button" class="btn" data-act="appliedall" data-key="${esc(id)}" data-sid="${v.sid || ""}" data-nums="${left.join(",")}">${confirmAll === id ? `Tap again: mark ${left.length} applied` : "I applied to all of these"}</button>` : "";
+}
+function picksHtml(v){ // the bar at the bottom: one button, and one line that says what it does
   if (!v.items.length) return "";
   const id = v.listId, done = doneFor(id, v.items), total = v.items.length;
   const left = v.items.filter(it => !done.has(it.n) && !goneHere(v, it, done, askedFor(id, v.sid, v.r))).map(it => it.n);
-  if (!left.length) return v.items.some(it => !done.has(it.n)) ? `<p class="sm center">${done.size ? "The rest have" : "These jobs have all"} closed. Press Find more jobs for a fresh list.</p>${logHtml(v)}` : `<p class="sm center">All ${total} marked applied ✓</p>${logHtml(v)}`;
+  if (!left.length) return v.items.some(it => !done.has(it.n)) ? `<p class="sm">${done.size ? "The rest have" : "These jobs have all"} closed. Press Find more jobs for a fresh list.</p>${logHtml(v)}` : `<p class="sm">All ${total} marked applied ✓</p>${logHtml(v)}`;
   const plan = planOf(v), busy = (!!v.sid && sending.has(v.sid)) || filling.has(id) || prechecking.has(id), g = plan.go.length, k = plan.swap.length, fill = fillsHere(v.r);
-  const no = numsIn("nope", id), asked = askedFor(id, v.sid, v.r), open = v.items.filter(it => tickable(it, done, no, asked)).length, unticked = open - g;
-  const tickBtn = open > 1 && !busy ? `<p class="sm center"><button type="button" class="foldbtn" data-act="tickall" data-key="${esc(id)}" data-on="${unticked ? 1 : 0}">${unticked ? "Tick all" : "Untick all"}</button>${unticked ? ` · ${unticked} unticked stay${unticked === 1 ? "s" : ""} here for later` : ""}</p>` : "";
   const letters = !fill && v.r.action === "cover_letters", doG = letters ? `Draft ${g} cover letter${g === 1 ? "" : "s"}` : `Apply to ${g}`;
-  const label = g && k ? `${doG} · find ${k} more` : g ? doG : `Find ${k} other job${k === 1 ? "" : "s"}`;
+  const label = g && k ? `${doG}, find ${k} more` : g ? doG : `Find ${k} other job${k === 1 ? "" : "s"}`;
   let send = "";
   if (g || k){
     const why = k ? `<div class="whychips" role="group" aria-label="Why not? (optional)"><p class="sm">Why not ${k === 1 ? "that one" : "those " + k}? (optional)</p>${WHY_NOT.map(w => { const on = whyOf(id).includes(w); return `<button type="button" class="chipbtn${on ? " on" : ""}" data-act="whychip" data-key="${esc(id)}" data-v="${esc(w)}" aria-pressed="${on}">${esc(w)}</button>`; }).join("")}</div>` : "";
-    const starts = letters ? `Claude drafts a cover letter for each in your Google Drive` : fill ? "Claude tailors your resume for each and fills the forms in Chrome on this computer" : `Claude starts these ${g}`;
-    const hint = g && k ? `${starts} and looks for ${k} new job${k === 1 ? "" : "s"}. New ones show up here and wait for your go-ahead.` : g ? (letters ? starts + "." : fill ? starts + ". It never submits: each one waits here, and you press Submit on the form yourself." : "Claude starts these applications.") : `New ones show up here and wait for your go-ahead. Nothing is ${letters ? "drafted" : "applied to"}.`;
+    const starts = letters ? "Claude drafts each letter in your Google Drive." : fill ? "Claude fills in each form in Chrome. You press Submit." : `Claude starts ${g === 1 ? "this application" : `these ${g}`}.`;
+    const hint = [g ? starts : "", k ? `New jobs show up here first. Nothing is ${letters ? "drafted" : "applied to"} until you say so.` : ""].filter(Boolean).join(" ");
     if ((v.sid || (fill && !k)) && canChat()){
-      const cvLine = fill && g && cvName() ? `<p class="sm center">Resume: ${resumeMode() === "asis" ? "your CV as it is" : "tailored from your CV"} (${esc(cvName())}) · <label class="textbtn">Change<input type="file" data-cvhere="1" accept=".pdf,application/pdf" hidden></label></p>` : "";
-      send = `${why}<button type="button" class="cta wide" data-act="sendplan" data-key="${esc(id)}" ${busy || (fill && g && filling.size) ? "disabled" : ""}>${filling.has(id) ? (PHASE_TAG[fillPhase] || "Applying") + "…" : prechecking.has(id) ? "Checking the jobs are still open…" : busy ? "Sending…" : label}</button>
-        ${busy ? "" : `<p class="sm center">${hint}</p>${cvLine}`}`;
+      const cvLine = fill && g && cvName() ? `<p title="${esc(cvName())}">Resume: ${resumeMode() === "asis" ? "your CV as it is" : "tailored from your CV"} · <label class="textbtn" style="padding:0">Change<input type="file" data-cvhere="1" accept=".pdf,application/pdf" hidden></label></p>` : "";
+      send = `${why}<div class="dockrow"><div>${busy ? "" : `<p>${hint}</p>${cvLine}`}</div><button type="button" class="cta" data-act="sendplan" data-key="${esc(id)}" ${busy || (fill && g && filling.size) ? "disabled" : ""}>${filling.has(id) ? (PHASE_TAG[fillPhase] || "Applying") + "…" : prechecking.has(id) ? "Checking the jobs are still open…" : busy ? "Sending…" : label}</button></div>`;
     } else {
       const msg = planMsg(v, plan, "", false), web = v.runUrl || (v.r.cta && v.r.cta.url);
       send = `<div class="pickbar"><input readonly id="picktext-${esc(id)}" value="${esc(msg)}">${web ? claudeLink(web, v.runUrl ? "Copy &amp; open run" : "Copy &amp; open routine", "cta", "", ` data-copy="${esc(msg)}" data-file="${esc(id)}"`) : ""}</div>
-        <p class="sm center">${v.runUrl ? "Paste it into the run to send it." : "Paste it into the routine's newest run to send it."}</p>`;
+        <p class="sm">${v.runUrl ? "Paste it into the run to send it." : "Paste it into the routine's newest run to send it."}</p>`;
     }
-  } else send = open ? `<p class="sm center">Tick the jobs you want, then press Apply.</p>` : `<p class="sm center">Sent ✓ Claude is on it.</p>`;
-  send = tickBtn + send;
-  return `${send}
-    <div class="pair"><button type="button" class="btn" data-act="appliedall" data-key="${esc(id)}" data-sid="${v.sid || ""}" data-nums="${left.join(",")}">${confirmAll === id ? `Tap again: mark ${left.length} applied` : "Applied to all"}</button></div>${logHtml(v)}`;
+  } else send = openToPick(v) ? `<p class="sm">Tick the jobs you want, then press Apply.</p>` : busy ? `<p class="sm">Claude is on it.</p>` : "";
+  return send + logHtml(v);
 }
 function logHtml(v){ // shown when a row is marked here but the run hasn't been told (send failed or was busy)
   const told = numsIn("told", v.listId), fresh = [...numsIn("applied", v.listId)].filter(n => !told.has(n));
@@ -4524,6 +4773,7 @@ function menuHtml(v){
     return `<span class="dot ${st}" title="${esc(new Date(g.createdTime).toLocaleString())}"></span>`;
   }).join("");
   return `<div class="menu links">
+    ${appliedAllHtml(v)}
     ${v.runUrl ? claudeLink(v.runUrl, "Open run", "btn") : ""}
     ${v.r.url ? claudeLink(v.r.url, "Open routine", "btn") : ""}
     ${links}
@@ -4622,22 +4872,30 @@ function detailHtml(x){
     ? "It was due earlier today. If it runs on your computer, the computer may have been asleep; it usually catches up when it wakes."
     : thinHere ? thinHere.rest : v.ok ? String(v.e.details || "") : "";
   const chat = v.sid || (fillsHere(r) && (fillMsgs(v.listId).length || filling.has(v.listId) || chatError.has(v.listId))) ? chatHtml(fillKey(v)) : null;
-  sideChat = chat && WIDE && WIDE.matches ? chat : "";
+  sideChat = chat && wide() ? chat : "";
   const dock = picksHtml(v) + (chat !== null ? (sideChat ? "" : chat) : `${r.cta && status === "worked" ? claudeLink(r.cta.url, esc(r.cta.label), "cta wide") : ""}`);
-  return `<div class="nav"><button type="button" class="textbtn back" data-act="back">‹ Today</button><span class="navr"><button type="button" class="textbtn" data-act="refresh">${refreshing ? "Refreshing…" : "Refresh"}</button><button type="button" class="textbtn more-btn" data-act="menu" aria-label="More" aria-expanded="${menuOpen}">•••</button></span></div>
+  const jobs = isShortlist(r), n = jobs ? openToPick(v) : 0, more = `<span class="navr"><button type="button" class="textbtn" data-act="refresh">${refreshing ? "Refreshing…" : "Refresh"}</button><button type="button" class="textbtn more-btn" data-act="menu" aria-label="More" aria-expanded="${menuOpen}">•••</button></span>`;
+  const list = jobsHtml(v); // before the line on top: it may open a job
+  const state = status === "failed" || status === "missed" || status === "running" ? `<span class="st ${status}">${STATUS_LABEL[status]}</span>` : "";
+  const title = !jobs ? esc(r.name) : n ? `${plural(n, "job")} for you` : busyOn(v.listId) ? `${plural(busyOn(v.listId), "job")} in progress` : v.items.length ? "No new jobs right now" : esc(v.headline);
+  const sub = jobs ? [v.when && x.older ? `Found ${esc(v.when.replace(/^(Today|Tomorrow)/, w => w.toLowerCase()))}` : "", state, x.nextRun ? `Next search ${esc(fmtWhen(x.nextRun).replace(/^(Today|Tomorrow)/, w => w.toLowerCase()))}` : ""] : [v.when ? esc(v.when) : "", state];
+  const fold = jobs && v.items.length > 0 && status !== "running"; // what the search looked through: at the end, for who wants it
+  const quiet = jobs && lastStatus && (lastStatus.tone === "idle" || (lastStatus.ready && lastStatus.key === r.key)); // the title says it already
+  return `${jobs ? "" : `<div class="nav"><button type="button" class="textbtn back" data-act="back">‹ Today</button></div>`}
+    <div class="pagehead"><div class="txt"><h1 class="title">${title}</h1><p>${sub.filter(Boolean).join(" · ")}</p></div>${more}</div>
     ${menuOpen ? menuHtml(v) : ""}
-    <div><h2 class="title">${esc(r.name)}</h2><p class="sm">${v.when ? esc(v.when) : ""}${status === "failed" || status === "missed" || status === "running" ? ` · <span class="st ${status}">${STATUS_LABEL[status]}</span>` : ""}</p></div>
-    <p class="head">${esc(v.headline)}</p>
-    ${statusHtml(lastStatus, r.key)}
+    ${jobs ? "" : `<p class="head">${esc(v.headline)}</p>`}
+    ${quiet ? "" : `${statusHtml(lastStatus, r.key)}`}
     ${openNoteHtml(x)}
     ${coverHtml(cover)}
-    ${details ? `<p class="details">${esc(details)}</p>` : ""}
+    ${details && !fold ? `<p class="details">${esc(details)}</p>` : ""}
     ${status === "missed" || status === "failed" ? runNowHtml(r) : ""}
-    ${jobsHtml(v)}
+    ${list}
     ${runBarHtml(v)}
     ${alsoHtml(v)}
+    ${details && fold ? `<details class="foldline"><summary>About this search</summary><p class="details">${esc(details)}</p></details>` : ""}
     ${isOutreachRoutine(r) ? outreachPeopleHtml() : ""}
-    <div class="dock">${dock}</div>`;
+    ${dock.trim() ? `<div class="dock">${dock}</div>` : ""}`;
 }
 
 // --- manage panel ------------------------------------------------------------
@@ -4756,6 +5014,8 @@ document.addEventListener("click", async ev => {
     if (act === "unapply") return unmarkApplied(key, b.dataset.sid, Number(b.dataset.n));
     if (act === "tell") return tellLog(key, b.dataset.sid);
     if (act === "back") return closeRoutine();
+    if (act === "page") return openPage(key);
+    if (act === "pickjob") return pickJob(key, Number(b.dataset.n));
     if (act === "runnow") return runNow(key);
     if (act === "savealso") return saveAlso();
     if (act === "undoalso") return undoAlso();
@@ -4883,7 +5143,7 @@ function openRoutine(key){
   });
 }
 function closeRoutine(){ navigate("pop", () => { current = null; statsView = null; menuOpen = false; render(); window.scrollTo(0, listScroll); }); }
-document.addEventListener("keydown", ev => { if (ev.key === "Escape" && (current || statsView)) closeRoutine(); });
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && (statsView || (current && !isShortlist(routines.find(r => r.key === current))))) closeRoutine(); });
 $("managebtn").addEventListener("click", () => { manageOpen = !manageOpen; formState = null; render(); if (manageOpen) tidyRoutines(true); if (manageOpen) $("manage").scrollIntoView({behavior:"smooth", block:"start"}); });
 
 async function createFolder(btn){

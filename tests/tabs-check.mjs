@@ -130,7 +130,7 @@ check("The old sentences that left unfilled tabs open are gone", () => {
 
 // --- the app: the Updates line and the job's row -----------------------------------------------------------------
 const rowSrc = [piece("const esc = "), piece("const DONE_STATUS = "), piece("const tickable = "), piece("function withFill("),
-  piece("function fillLine("), piece("function jobRow("), "return {withFill, fillLine, jobRow};"].join("\n");
+  piece("function fillLine("), piece("const needsYou = "), piece("function jobRow("), piece("function jobPane("), "return {withFill, fillLine, jobRow, jobPane};"].join("\n");
 // What Apply saved on this computer for each job of the list (the page keeps it under "fill:<list>")
 const saved = {
   1: {status: "skipped", note: "The posting is closed."}, 3: {status: "review", written: []},
@@ -138,7 +138,7 @@ const saved = {
 };
 // Stand-ins for the rest of the page: nothing is being filled, no other computer has a job, every link works
 const standIns = {
-  filling: new Map(), PHASE_TAG: {}, fillPhase: "", otherClaim: () => null, numsIn: () => new Set(), claimWhy: () => "", claimTag: () => "", jobGone: () => false,
+  filling: new Map(), PHASE_TAG: {}, fillPhase: "", otherClaim: () => null, selected: () => false, wide: () => true, linedUp: () => false, answerSent: () => false, logoHtml: () => "", linksMap: () => ({}), numsIn: () => new Set(), claimWhy: () => "", claimTag: () => "", jobGone: () => false,
   fillsHere: () => true, isShortlist: () => true, uncheckedHere: () => false, signinSite: () => "", THUMB_DOWN: "", fillState: () => saved, upNext: [],
   canChat: () => true, pendingDocs: new Map(), savedAnswer: () => null, drafts: new Map(), askNote: new Map(), sending: new Set(),
 };
@@ -157,7 +157,9 @@ const view = {listId: "list", sid: "", r: {action: "fill", key: "job_shortlist"}
 const item = (n, more = {}) => ({n, company: "Example Co " + n, role: "Intern", location: "Remote", url: "https://example.com/jobs/" + n, fit: "Matches your coursework", note: "", status: "new", ...more});
 const rows = (items, done = new Set()) => withPage(P => P.withFill("list", items).map(it => P.jobRow(view, it, done, new Set(), new Set(), null)));
 const cls = html => (/^<div class="([^"]*)"/.exec(html) || [])[1];
-const third = html => (/<span class="pf"[^>]*>([^<]*)<\/span>/.exec(html) || [])[1];
+const panes = (items, done = new Set()) => withPage(P => P.withFill("list", items).map(it => P.jobPane(view, it, done, new Set(), new Set())));
+const why = html => (/<h3>Why it was crossed off<\/h3><p>([^<]*)<\/p>/.exec(html) || [])[1];
+const fits = html => (/<h3>Why it fits you<\/h3><p>([^<]*)<\/p>/.exec(html) || [])[1];
 
 check("Updates say a skipped job is crossed off, with the reason", () => withPage(P => {
   const it = {n: 7, company: "Example Co"};
@@ -168,27 +170,28 @@ check("Updates say a skipped job is crossed off, with the reason", () => withPag
   must(P.fillLine(it, {status: "failed", note: "The page would not load."}) === "7. Example Co: not done. The page would not load. Press Apply to try again.", "the line for a failed job changed");
   return a;
 }));
-check("A skipped job's row is crossed off and says why", () => {
-  const [row] = rows([item(1)]);
+check("A skipped job is crossed off, and its details say why", () => {
+  const [row] = rows([item(1)]), [pane] = panes([item(1)]);
   must(cls(row) === "job off", `its class is "${cls(row)}"`);
   must(row.includes(">Crossed off</span>") && !row.includes(">Skipped<"), "its tag doesn't read Crossed off");
-  must(third(row) === "The posting is closed.", `its third line reads "${third(row)}"`);
-  must(row.includes('title="Matches your coursework · The posting is closed."'), "the tooltip changed");
+  must(why(pane) === "The posting is closed.", `its details say "${why(pane)}"`);
+  must(!fits(pane), "its details still say why it fits");
   must(!row.includes("<input") && !/[○◯⚪◌]/.test(row), "a crossed-off row shows something that looks like a button to select");
-  must(row.includes('data-act="nope"'), "the thumbs-down button is gone");
-  return third(row);
+  must(pane.includes('data-act="nope"'), "the thumbs-down button is gone");
+  return why(pane);
 });
-check("A crossed-off row with no reason from Claude shows its fit line", () => {
-  const [row] = rows([item(6, {status: "skipped"})]);
-  must(cls(row) === "job off" && third(row) === "Matches your coursework", `class "${cls(row)}", third line "${third(row)}"`);
+check("A crossed-off job with no reason from Claude shows its fit line", () => {
+  const it = item(6, {status: "skipped"}), [row] = rows([it]), [pane] = panes([it]);
+  must(cls(row) === "job off" && why(pane) === "Matches your coursework", `class "${cls(row)}", details "${why(pane)}"`);
 });
-check("Other rows are not crossed off: waiting, filled, with a question, failed, applied", () => {
-  const [open, review, question, failedRow] = rows([item(2), item(3), item(4), item(5)]);
-  for (const [name, row] of [["a waiting job", open], ["a filled form", review], ["a job with a question", question], ["a failed job", failedRow]])
-    must(cls(row) === "job" && !row.includes("Crossed off"), `${name} has the class "${cls(row)}"`);
-  must(open.includes('<input type="checkbox"') && third(open) === "Matches your coursework", "a waiting job lost its tick box or its fit line");
-  must(review.includes("Filled · check in Chrome") && question.includes("When do you graduate?"), "a filled form or a question lost its line");
-  must(third(failedRow) === "Matches your coursework", "a failed job's third line changed");
+check("Other jobs are not crossed off: waiting, filled, with a question, failed, applied", () => {
+  const items = () => [item(2), item(3), item(4), item(5)], [open, review, question, failedRow] = rows(items()), [openPane, reviewPane, questionPane, failedPane] = panes(items());
+  for (const [name, row, pane] of [["a waiting job", open, openPane], ["a filled form", review, reviewPane], ["a job with a question", question, questionPane], ["a failed job", failedRow, failedPane]])
+    must(cls(row) === "job" && !row.includes("Crossed off") && !why(pane), `${name} has the class "${cls(row)}"`);
+  must(open.includes('<input type="checkbox"') && fits(openPane) === "Matches your coursework", "a waiting job lost its tick box or its fit line");
+  must(review.includes(">Filled in<") && reviewPane.includes("then press Submit on it yourself"), "a filled form lost its line");
+  must(question.includes(">Needs an answer<") && !question.includes("<input") && questionPane.includes("When do you graduate?"), "a question lost its line, or can be ticked again");
+  must(failedRow.includes('<input type="checkbox"') && fits(failedPane) === "Matches your coursework", "a failed job can't be tried again, or lost its fit line");
   const [applied] = rows([item(1)], new Set([1]));
   must(cls(applied) === "job" && applied.includes(">Applied<"), `an applied job has the class "${cls(applied)}"`);
   return "only skipped jobs";
