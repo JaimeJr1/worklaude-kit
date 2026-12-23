@@ -446,6 +446,11 @@ main{max-width:none;margin:0;padding:0;gap:0;display:grid;grid-template-columns:
 .navbtn:hover{background:var(--chip)}
 .navbtn[aria-current=page]{background:var(--bg);font-weight:600}
 .navbtn b{color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums}
+.navbtn[data-tab]{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
+.navbtn[data-tab]::before{content:"";position:absolute;left:3px;top:50%;width:5px;height:14px;margin-top:-7px;opacity:0;background:radial-gradient(circle,var(--faint) 1px,transparent 1.4px) 0 0/5px 5px;transition:opacity .15s} /* a grip, while the pointer is on the tab */
+.navbtn[data-tab]:hover::before,.navbtn.moving::before{opacity:1}
+.navbtn.moving{background:var(--bg);box-shadow:0 4px 14px rgba(30,20,10,.16)}
+.movingtab,.movingtab *{cursor:grabbing!important}
 .navbtn.streakline{margin-top:auto;color:var(--muted);font-size:14px}
 /* which parts each page shows */
 main[data-page=setup]{grid-template-columns:minmax(0,1fr)}
@@ -682,6 +687,7 @@ main[data-page=setup] #setup.first{width:100%;max-width:none;margin:0;padding:0;
   main{grid-template-columns:minmax(0,1fr)}
   .center-col{border:0;min-height:0}
   #nav{position:static;height:auto;flex-direction:row;align-items:center;overflow-x:auto;padding:8px 12px;gap:4px}
+  .navbtn[data-tab]{touch-action:pan-x}
   #nav>*{flex:none;width:auto}
   .brand{padding:0 10px 0 4px}
   .navbtn.streakline{margin:0 0 0 auto}
@@ -3158,16 +3164,60 @@ function drawDetail(html, box = $("detail")){ // the open screen, or the picked 
 const MARK = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--accent)"/><path d="M5 8l3 8 4-7 4 7 3-8" fill="none" stroke="var(--onaccent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 function renderNav(lists, w){ // lists: the job shortlists on screen. w: what waits for you on them
   const here = k => (current ? "jobs:" + current : statsView ? "apps" : page) === k;
-  const btn = (key, name, n) => `<button type="button" class="navbtn" data-act="page" data-key="${esc(key)}"${here(key) ? ` aria-current="page"` : ""}>${esc(name)}${n ? `<b>${n}</b>` : ""}</button>`;
-  const inv = waitingItems(), days = streakLength(openedDays());
+  const inv = waitingItems(), days = streakLength(openedDays()), tabs = [...lists.map(x => ["jobs:" + x.r.key, lists.length > 1 ? x.r.name : "Jobs", openToPick(viewOf(x))]),
+    lists.length && ["check", "Check and submit", w.forms + w.asks + w.signins], APPLICATIONS_CSV && canChat() && apps && ["apps", "Applications", inv ? inv.items.length : 0],
+    canChat() && ["resume", "Resume", resumeDraft().steps.length ? 1 : 0], ["today", "Today", 0]].filter(Boolean);
+  if (navDrag && navDrag.on) return; // a tab is being moved: drawn again when it's let go
   setHtml($("nav"), `<div class="brand">${MARK}Worklaude</div>
-    ${lists.map(x => btn("jobs:" + x.r.key, lists.length > 1 ? x.r.name : "Jobs", openToPick(viewOf(x)))).join("")}
-    ${lists.length ? btn("check", "Check and submit", w.forms + w.asks + w.signins) : ""}
-    ${APPLICATIONS_CSV && canChat() && apps ? btn("apps", "Applications", inv ? inv.items.length : 0) : ""}
-    ${canChat() ? btn("resume", "Resume", resumeDraft().steps.length ? 1 : 0) : ""}
-    ${btn("today", "Today", 0)}
+    ${inOrder(tabs, tabOrder()).map(([key, name, n]) => `<button type="button" class="navbtn" data-act="page" data-key="${esc(key)}" data-tab="${esc(key)}" title="Drag to move it" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"${here(key) ? ` aria-current="page"` : ""}>${esc(name)}${n ? `<b>${n}</b>` : ""}</button>`).join("")}
     <button type="button" class="navbtn streakline" data-act="page" data-key="today">${days === 1 ? "1 day" : days + " days"} in a row</button>`);
 }
+// The menu's tabs go where you drag them (or Alt and an arrow key moves the one you're on). Kept on this computer.
+let navDrag = null; // {el, x, y, on}
+function tabOrder(){ try { const a = JSON.parse(lsGet("tabs") || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } }
+function inOrder(tabs, order){ // a tab the order doesn't know yet comes right after the one it normally follows
+  const out = order.map(k => tabs.find(t => t[0] === k)).filter((t, i, a) => t && a.indexOf(t) === i);
+  tabs.forEach((t, i) => { if (!out.includes(t)) out.splice(i ? out.indexOf(tabs[i - 1]) + 1 : 0, 0, t); });
+  return out;
+}
+const navTabs = () => [...$("nav").querySelectorAll("[data-tab]")];
+function keepTabs(){ // a tab that isn't on screen now (no job list today, say) keeps its place after the one before it
+  const now = navTabs().map(b => b.dataset.tab), was = tabOrder();
+  was.forEach((k, i) => { if (!now.includes(k)) now.splice(i ? now.indexOf(was[i - 1]) + 1 : 0, 0, k); });
+  lsSet("tabs", JSON.stringify(now)); render();
+}
+document.addEventListener("pointerdown", ev => { const el = ev.button === 0 && ev.target.closest && ev.target.closest("[data-tab]"); navDrag = el ? {el, x: ev.clientX, y: ev.clientY, on: false} : null; });
+document.addEventListener("pointermove", ev => {
+  const d = navDrag; if (!d) return;
+  if (!ev.buttons){ dropTab(true); return; } // let go outside the window
+  if (!d.on){
+    if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 6) return; // still a press
+    if (!d.el.isConnected){ navDrag = null; return; }
+    d.on = true; try { $("nav").setPointerCapture(ev.pointerId); } catch {} // still follows outside the window
+    d.el.classList.add("moving"); document.documentElement.classList.add("movingtab");
+  }
+  const side = getComputedStyle($("nav")).flexDirection === "row", at = side ? ev.clientX : ev.clientY, mid = b => { const r = b.getBoundingClientRect(); return side ? r.left + r.width/2 : r.top + r.height/2; };
+  const rest = navTabs().filter(b => b !== d.el), next = rest.find(b => at < mid(b)), was = navTabs().indexOf(d.el), old = rest.map(b => b.getBoundingClientRect());
+  if (next) next.before(d.el); else rest[rest.length - 1]?.after(d.el);
+  if (navTabs().indexOf(d.el) !== was) rest.forEach((b, i) => { const r = b.getBoundingClientRect(), x = old[i].left - r.left, y = old[i].top - r.top; if (x || y) anim(b, [{transform: `translate(${x}px,${y}px)`}, {transform: "none"}], 140); }); // the others slide out of the way
+});
+function dropTab(keep){
+  const d = navDrag; navDrag = null; if (!d || !d.on) return;
+  d.el.classList.remove("moving"); document.documentElement.classList.remove("movingtab");
+  document.addEventListener("click", stopPress, {capture: true, once: true}); setTimeout(() => document.removeEventListener("click", stopPress, true), 0); // letting go isn't a press
+  drawn.delete($("nav")); if (keep) keepTabs(); else render();
+}
+function stopPress(ev){ ev.stopPropagation(); ev.preventDefault(); }
+document.addEventListener("pointerup", () => dropTab(true));
+document.addEventListener("pointercancel", () => dropTab(false));
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape" && navDrag && navDrag.on){ dropTab(false); return; }
+  const el = ev.altKey && /^Arrow(Up|Down|Left|Right)$/.test(ev.key) && ev.target.closest && ev.target.closest("[data-tab]"); if (!el) return;
+  ev.preventDefault();
+  const all = navTabs(), i = all.indexOf(el), j = i + (/Up|Left/.test(ev.key) ? -1 : 1), key = el.dataset.tab; if (!all[j]) return;
+  if (j < i) all[j].before(el); else all[j].after(el);
+  drawn.delete($("nav")); keepTabs(); const again = navTabs().find(b => b.dataset.tab === key); if (again) again.focus();
+});
 function openPage(key){ // a press in the menu
   landed = true; // a press before the feed is in: the app no longer opens on the jobs by itself
   statsView = null; menuOpen = false; manageOpen = false; formState = null; seenBubbles = null; allUpdates = false; sel = null;
