@@ -3,6 +3,7 @@ const {app, BrowserWindow, ipcMain} = require("electron"), {spawn} = require("ch
 const DIR = process.env.PROOF_DIR || fs.readFileSync(path.join(os.tmpdir(), "wl-proof-dir"), "utf8").trim(), out = path.join(DIR, "run.json");
 const bin = [os.homedir() + "/.local/bin/claude.exe", os.homedir() + "/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"].find(p => fs.existsSync(p));
 const env = {...process.env}; for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]) delete env[k];
+for (const k of Object.keys(env)) if (/^psmodulepath$/i.test(k)) delete env[k]; // left by PowerShell 7, it hides Get-FileHash from Windows PowerShell, and the installer fails
 function fill(){
   const t = Date.now(), c = spawn(bin, ["-p", "--chrome", "--output-format", "json", "--permission-mode", "dontAsk", "--allowedTools", "mcp__claude-in-chrome,Read(./**)",
     "--disallowedTools", "Bash,NotebookEdit,WebFetch,WebSearch,RemoteTrigger,Skill,Task,Agent", "--", "Read brief.md in the current folder and do exactly what it says."], {cwd: DIR, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true});
