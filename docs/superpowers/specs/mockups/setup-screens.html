@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Worklaude setup screens</title>
+<meta name="claude:search" content="A clickable design of six setup screens for a desktop app that finds internships. Tap through welcome, sign in, connect Drive, add a CV, check answers and the first search. Each screen has text on one side and a moving picture on a coloured field. An onboarding prototype with sample data.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141312);--desk:light-dark(#e9e3dd,#2b2826);--bar:light-dark(#f6f4f1,#1c1a19);--card:light-dark(#f6f4f1,#1f1d1b);--ink:light-dark(#191614,#f4f1ee);--mute:light-dark(#67605a,#aaa29b);--line:light-dark(#d9d2cb,#3a3532);--acc:light-dark(#c93a12,#ff7a52);--btn:light-dark(#191614,#f4f1ee);--onbtn:light-dark(#fff,#191614);--ok:light-dark(#1d7a4c,#63c794);--out:cubic-bezier(.23,1,.32,1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--desk);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:grid;place-content:center;grid-template-columns:minmax(0,1040px);gap:14px;padding:16px}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.win{background:var(--bg);border-radius:14px;overflow:hidden;box-shadow:0 24px 60px #0005;display:grid;grid-template:36px minmax(610px,auto)/minmax(0,1fr) 43%}
+.top{grid-column:1/-1;background:var(--bar);display:flex;gap:8px;align-items:center;padding:0 14px}.top i{width:12px;height:12px;border-radius:50%}
+.left{padding:30px 44px 34px;display:flex;flex-direction:column;gap:20px}
+.brand{display:flex;gap:9px;align-items:center;font-weight:700;font-size:18px}.brand svg{width:24px;height:24px}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;list-style:none;margin:0;padding:0}
+.steps button{width:100%;min-height:44px;border:0;background:none;padding:0;text-align:left;font-size:13px;color:var(--mute)}
+.steps button::before{content:"";display:block;height:5px;border-radius:9px;margin-bottom:6px;background:linear-gradient(var(--acc),var(--acc)) 0/var(--w,0%) 100% no-repeat var(--line);transition:background-size .4s var(--out)}
+.steps .done button,.steps .now button{--w:100%}.steps .now button{color:var(--ink);font-weight:600}
+.body{flex:1;display:flex;flex-direction:column;gap:14px}
+.body>*{animation:rise .32s var(--out) backwards;animation-delay:calc(var(--n,0)*50ms)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+h1{margin:0;font-size:clamp(28px,3.4vw,34px);line-height:1.08;letter-spacing:-.02em;font-weight:600;text-wrap:balance}.first{justify-content:center}.big{font-size:clamp(32px,4.6vw,46px)}
+p{margin:0}.sub{color:var(--mute);font-size:17px}.body a{color:var(--acc);font-weight:600}
+.row,.note{background:var(--card);border-radius:12px;padding:13px 15px}.row{display:flex;gap:12px;align-items:flex-start}.row p{font-size:14px;color:var(--mute)}.row svg{flex:none;width:24px;height:24px;color:var(--acc)}.row.ok svg{color:var(--ok)}
+.wait svg{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.row.ok circle{animation:pop .3s var(--out)}.row.ok path{stroke-dasharray:1;animation:draw .35s .12s var(--out) backwards}@keyframes draw{from{stroke-dashoffset:1}}@keyframes pop{from{opacity:0;transform:scale(.9)}}
+.row.idle{opacity:.55}
+.drop{border:2px dashed var(--mute);border-radius:14px;background:none;padding:34px 16px;text-align:center;width:100%;display:grid;gap:6px;justify-items:center;transition:border-color .2s,background-color .2s}.drop:hover{border-color:var(--acc);background:var(--card)}.drop b{font-size:20px}.drop span{color:var(--mute);font-size:15px}
+.go,.drop em{font-style:normal;font-weight:600;background:var(--btn);color:var(--onbtn);border:0;border-radius:9px;min-height:46px;padding:11px 24px;transition:transform .14s var(--out)}.go:active{transform:scale(.97)}.go:disabled{opacity:.45}.drop em{margin-top:10px}
+label{display:grid;gap:5px;font-size:14px;color:var(--mute)}input{font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%}input:placeholder-shown{border-color:var(--acc)}input::placeholder{color:var(--mute);opacity:1}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:12px}.quiet{border:0;background:none;color:var(--mute);font-weight:600;min-height:44px;padding:0}
+.pic{position:relative;background:var(--f);transition:background-color .5s;overflow:hidden;display:grid;place-items:center}.pic svg{width:100%;height:100%;max-height:560px;animation:rise .4s var(--out)}
+.pic text{font-family:"Schibsted Grotesk",system-ui,sans-serif}.pic [class^=k]{transform-box:fill-box;transform-origin:50% 50%}.pic .kfill{transform-origin:0 50%}
+.bob{animation:bob 4s ease-in-out infinite;transform-box:fill-box}@keyframes bob{50%{transform:translateY(-8px)}}
+.scan{animation:scan 4.5s ease-in-out infinite}@keyframes scan{0%,100%{transform:translateY(0)}50%{transform:translateY(236px)}}
+.look{animation:look 10s cubic-bezier(.77,0,.175,1) infinite}@keyframes look{0%,12%{transform:translate(0,0)}22%,34%{transform:translate(176px,72px)}44%,56%{transform:translate(0,144px)}66%,78%{transform:translate(176px,216px)}90%,100%{transform:translate(0,0)}}
+.bit{position:absolute;left:50%;top:45%;width:10px;height:16px;border-radius:2px;opacity:0}
+.say{text-align:center;font-size:14px;color:var(--mute)}
+@media(max-width:719px){body{padding:10px;place-content:start}.win{grid-template:30px 290px auto/minmax(0,1fr)}.pic{grid-row:2}.left{padding:20px 18px 22px;gap:16px}.body{min-height:300px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<main class="win"><div class="top" aria-hidden="true"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
+<section class="left"><div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--acc)"/><path d="M5 8l3 8 4-7 4 7 3-8" fill="none" stroke="var(--bg)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Worklaude</div>
+<ol class="steps" id="steps" aria-label="Setup steps"></ol><div class="body" id="body" aria-live="polite"></div><div class="foot" id="foot"></div></section>
+<div class="pic" id="pic"></div></main>
+<p class="say">A design to tap through, with made-up people and companies. Nothing is signed in, sent or saved.</p>
+<script>
+{
+const $ = id => document.getElementById(id), calm = matchMedia("(prefers-reduced-motion: reduce)"), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+// ---- pictures: 400 by 400, white paper on a coloured field, light from the top left. k="kind start" makes a part appear at that % of a loop.
+const INK = "#191614", GREY = "#77706a", OR = "#ff7a52", GRN = "#1d7a4c";
+const t = (x, y, s, size = 15, c = INK, w = 600, more = "") => `<text x="${x}" y="${y}" font-size="${size}" fill="${c}" font-weight="${w}" ${more}>${s}</text>`;
+const card = (x, y, w, h, inner, k = "", rot = 0, c = "#fff") => `<g transform="translate(${x} ${y}) rotate(${rot})"><g ${k}><rect x="7" y="10" width="${w}" height="${h}" rx="14" fill="#0003"/><rect width="${w}" height="${h}" rx="14" fill="${c}"/>${inner}</g></g>`;
+const bar = (x, y, w, c = "#e6e1dc", k = "", h = 9) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="${c}" ${k}/>`;
+const tick = (x, y, k = "", r = 12) => `<g transform="translate(${x} ${y})"><g ${k}><circle r="${r}" fill="${GRN}"/><path d="M${-r * .42} ${r * .04}l${r * .3} ${r * .32} ${r * .56}-${r * .66}" fill="none" stroke="#fff" stroke-width="${r / 4.6}" stroke-linecap="round" stroke-linejoin="round"/></g></g>`;
+const tile = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s / 24})"><g class="bob"><rect x="1.6" y="2.4" width="24" height="24" rx="6" fill="#0003"/><rect width="24" height="24" rx="6" fill="${OR}"/><path d="M5 8l3 8 4-7 4 7 3-8" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>`;
+const hand = (x, y, k) => `<g transform="translate(${x} ${y})"><g ${k}><path d="M0 0l0 25 6.500-6 4.500 10 5-2.200-4.500-9.800 9 0z" fill="${INK}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></g></g>`;
+const job = (y, l, c, name, role, k) => `<rect x="16" y="${y}" width="34" height="34" rx="9" fill="${c}"/>${t(33, y + 23, l, 17, "#fff", 700, 'text-anchor="middle"')}${t(60, y + 14, name, 14)}${t(60, y + 31, role, 13, GREY, 500)}${k ? tick(212, y + 17, k) : ""}`;
+const cut = (s, n) => s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
+const PIC = {
+ welcome: () => card(24, 30, 240, 206, t(16, 32, "Today's internships", 17) + job(48, "R", "#7a3e9d", "Example Robotics", "Software intern", 'k="pop 12"') + job(98, "C", "#1f4f8f", "Made-up Cloud", "Data intern", "") + job(148, "M", "#1c7060", "Sample Motors", "Mechanical intern", 'k="pop 18"'), "", -3)
+  + card(146, 172, 228, 196, t(16, 32, "Application form", 17) + bar(16, 48, 54, "#cfc7c0", "", 7) + `<rect x="16" y="60" width="196" height="24" rx="6" fill="#f3efeb"/>` + bar(24, 68, 112, INK, 'k="fill 26"', 8) + bar(16, 94, 70, "#cfc7c0", "", 7) + `<rect x="16" y="106" width="196" height="24" rx="6" fill="#f3efeb"/>` + bar(24, 114, 158, INK, 'k="fill 34"', 8) + `<rect x="16" y="146" width="104" height="34" rx="8" fill="${OR}"/>` + t(68, 169, "Submit", 16, INK, 700, 'text-anchor="middle"') + tick(196, 163, 'k="pop 60"', 14), "", 2)
+  + hand(238, 344, 'k="come 48"') + tile(306, 60, 62),
+ signin: () => `<path d="M200 262V330" stroke="#fff" stroke-width="4" stroke-dasharray="1 11" stroke-linecap="round"/>` + [0, .9, 1.8].map(b => `<circle r="6" fill="#fff" cx="200"><animate attributeName="cy" from="258" to="318" dur="2.7s" begin="${b}s" repeatCount="indefinite"/></circle>`).join("")
+  + card(56, 40, 288, 214, `<path d="M0 38V14A14 14 0 0 1 14 0H274A14 14 0 0 1 288 14V38Z" fill="#eee9e4"/><g fill="#c9c0b8"><circle cx="18" cy="19" r="5"/><circle cx="34" cy="19" r="5"/><circle cx="50" cy="19" r="5"/></g><rect x="70" y="8" width="180" height="22" rx="11" fill="#fff"/>${t(160, 24, "claude.ai", 14, GREY, 500, 'text-anchor="middle"')}<circle cx="144" cy="84" r="26" fill="#e3d3ee"/><circle cx="144" cy="76" r="9" fill="#7a3e9d"/><path d="M126 101a18 18 0 0 1 36 0" fill="#7a3e9d"/>${t(144, 136, "Is this you?", 17, INK, 600, 'text-anchor="middle"')}<rect x="84" y="152" width="120" height="38" rx="9" fill="${INK}"/>${t(144, 177, "Approve", 16, "#fff", 600, 'text-anchor="middle"')}${tick(172, 62, 'k="pop 52"', 14)}`)
+  + hand(232, 226, 'k="come 26"') + tile(166, 318, 66),
+ drive: () => { const p = "M96 118C150 40 270 60 276 214", paper = b => `<g><g transform="translate(-19 -25)"><rect x="3" y="4" width="38" height="50" rx="5" fill="#0003"/><rect width="38" height="50" rx="5" fill="#fff"/>${bar(7, 10, 24, "#1f4f8f", "", 5)}${bar(7, 21, 24, "#d8d1ca", "", 4)}${bar(7, 30, 18, "#d8d1ca", "", 4)}</g><animateMotion dur="5.400s" begin="${b}s" repeatCount="indefinite" path="${p}" calcMode="spline" keyTimes="0;1" keySplines=".45 0 .3 1"/></g>`;
+  return `<path d="${p}" fill="none" stroke="#fff8" stroke-width="4" stroke-dasharray="1 12" stroke-linecap="round"/><path d="M186 190a14 14 0 0 1 14-14h48l18 20h84a14 14 0 0 1 14 14v126H186Z" fill="#e0a92e"/>` + [-.1, -1.9, -3.700].map(paper).join("") + `<path d="M186 236h178v100a14 14 0 0 1-14 14H200a14 14 0 0 1-14-14Z" fill="#ffcf5c"/>${t(275, 292, "Your Google", 18, INK, 700, 'text-anchor="middle"')}${t(275, 314, "Drive", 18, INK, 700, 'text-anchor="middle"')}` + tile(44, 76, 96) + `<g transform="translate(66 262)"><rect x="4" y="30" width="76" height="60" rx="12" fill="#0003"/><path d="M14 34V20a24 24 0 0 1 48 0v14" fill="none" stroke="#fff" stroke-width="9"/><rect y="28" width="76" height="58" rx="12" fill="#fff"/><circle cx="38" cy="52" r="7" fill="#1f4f8f"/><rect x="35" y="54" width="6" height="16" rx="3" fill="#1f4f8f"/></g>`; },
+ cv: () => card(92, 38, 216, 296, `<circle cx="44" cy="46" r="22" fill="#d3e8e2"/><circle cx="44" cy="40" r="8" fill="#1c7060"/><path d="M29 61a15 15 0 0 1 30 0" fill="#1c7060"/>${t(78, 44, "Sam Lee", 18, INK, 700)}${t(78, 62, "Student", 14, GREY, 500)}${[88, 104, 120].map((y, i) => bar(22, y, [172, 150, 164][i])).join("")}${bar(22, 146, 70, INK)}${[164, 180].map((y, i) => bar(22, y, [160, 172][i])).join("")}${bar(22, 206, 90, INK)}${[224, 240, 256].map((y, i) => bar(22, y, [172, 130, 152][i])).join("")}<g class="scan"><rect x="-10" y="26" width="236" height="5" rx="2.500" fill="${OR}"/><rect x="0" y="31" width="216" height="20" fill="${OR}" opacity=".16"/></g>`)
+  + [[16, 104, 106, "Python", 14, -4], [262, 158, 122, "Third year", 34, 4], [10, 222, 138, "Two projects", 54, 3], [236, 268, 146, "Speaks French", 72, -3]].map(([x, y, w, s, at, r]) => card(x, y, w, 40, t(16, 26, s, 16) , `k="pop ${at}"`, r, "#ffd9cc")).join("") + tile(306, 34, 58),
+ answers: () => { const v = i => S.vals[i].trim(), line = (y, q, i, w) => t(20, y, q, 14, GREY, 500) + (v(i) ? t(20, y + 22, esc(cut(v(i), w)), 18) + tick(250, y + 12) : t(20, y + 22, "Waiting for your answer", 16, "#a5470f", 500));
+  return card(60, 48, 280, 312, `<path d="M0 62V14A14 14 0 0 1 14 0H266A14 14 0 0 1 280 14V62Z" fill="#ffd9cc"/>${t(20, 39, "Your search", 22, INK, 700)}<g fill="#a02c5a"><circle cy="62" r="9"/><circle cx="280" cy="62" r="9"/></g>` + line(92, "Looking for", 0, 23) + line(150, "Where", 1, 23) + line(208, "Allowed to work in", 2, 23) + line(266, "Visa sponsor", 3, 23), "", -2) + tile(298, 30, 64); },
+ search: () => { const hot = {0: 5, 5: 27, 6: 49, 11: 71}, cs = ["#7a3e9d", "#1f4f8f", "#1c7060", "#a02c5a"]; let s = "";
+  for (let i = 0; i < 12; i++){ const x = i % 3 * 118 + 28, y = (i / 3 | 0) * 84 + 34, on = [0, 5, 6, 11].includes(i); s += card(x, y, 104, 68, `<rect x="12" y="14" width="24" height="24" rx="6" fill="${on ? cs[i % 4] : "#d8d1ca"}"/>${bar(44, 16, 46, on ? INK : "#d8d1ca", "", 7)}${bar(44, 29, 32, "#d8d1ca", "", 6)}${bar(12, 50, 78, "#e6e1dc", "", 6)}` + (on ? tick(98, 6, `k="pop ${hot[i] + 5}"`, 13) : ""), "", 0, on ? "#fff" : "#f0d9d0"); }
+  return s + `<g class="look"><g transform="translate(66 62)"><path d="M34 34L62 62" stroke="${INK}" stroke-width="14" stroke-linecap="round"/><circle r="44" fill="#fff3" stroke="${INK}" stroke-width="9"/><path d="M-26-16a30 30 0 0 1 18-14" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/></g></g>`; },
+ found: () => card(76, 46, 250, 306, t(16, 34, "8 internships for you", 19, INK, 700) + [["R", "#7a3e9d", "Example Robotics", "Software intern"], ["C", "#1f4f8f", "Made-up Cloud", "Data intern"], ["M", "#1c7060", "Sample Motors", "Firmware intern"], ["F", "#a02c5a", "Fake Finance", "Web intern"]].map((j, n) => job(56 + n * 50, ...j, "") + tick(224, 73 + n * 50)).join("") + t(16, 282, "and 4 more", 15, GREY, 500), "", -3) + tile(312, 6, 62),
+};
+const made = new Set(), sheet = document.head.appendChild(document.createElement("style"));
+const FROM = {pop: "opacity:0;transform:scale(.8)", up: "opacity:0;transform:translateY(26px)", come: "opacity:0;transform:translate(50px,34px)", fill: "transform:scaleX(0)"};
+const animate = svg => svg.replace(/k="(\w+) (\d+)"/g, (_, kind, at) => { at = +at; const n = `k${kind}-${at}`;
+  if (!made.has(n)){ made.add(n); const end = `${kind === "fill" ? "" : "opacity:1;"}transform:none`; sheet.textContent += `@keyframes ${n}{0%,${at}%{${FROM[kind]}}${at + 5}%,94%{${end}}100%{${FROM[kind]}}}.${n}{animation:${n} 10s var(--out) infinite}`; }
+  return `class="k${kind} ${n}"`; });
+// ---- screens
+const OK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.500"/><path pathLength="1" d="M8 12.300l2.700 2.700L16 9.600"/></svg>`, SPIN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 1-9 9"/></svg>`, DOT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9.500"/></svg>`;
+const row = (st, b, p = "") => `<div class="row ${st}">${st === "ok" ? OK : st === "wait" ? SPIN : DOT}<div><b>${b}</b>${p ? `<p>${p}</p>` : ""}</div></div>`;
+const Q = [["What are you looking for?", "Software internship", ""], ["Where? Cities, countries, or remote", "Berlin or remote", ""], ["Where are you allowed to work?", "", "EU (citizen)"], ["Do you need a visa sponsor? Where?", "", "No, or: yes, in the US"]];
+const S = {i: 0, busy: 0, done: 0, vals: Q.map(q => q[1])}; let timer = 0;
+const SCR = [
+ {id: "welcome", f: "#b84424", html: () => `<h1 class="big">Internships that fit you, with the forms filled in</h1><p class="sub">Every day it finds open internships that match your CV. You pick, Claude fills in each form, and you press Submit.</p><p><b>You need</b> a paid Claude plan and a Google account.</p>`, go: "Get started"},
+ {id: "signin", name: "Sign in", f: "#6d3790", html: () => `<h1>Sign in to Claude</h1><p class="sub">Your browser opens. Sign in there, then come back here.</p><p class="note">This also installs <b>Claude Code</b>, Anthropic's free helper program. Worklaude uses it to work with your account.</p>` + (S.done ? row("ok", "Signed in", "sam@example.com") : S.busy ? row("wait", "Waiting for you in the browser", "This screen moves on by itself.") : ""), go: "Sign in", act: 1},
+ {id: "drive", name: "Drive", f: "#1f4f8f", html: () => `<h1>Connect Google Drive</h1><p class="sub">Your CV and results are kept in your own Drive.</p><p class="note">Press <b>Connect</b>. In the Claude page that opens, press Connect next to <b>Google Drive</b> and allow it.</p>` + (S.done ? row("ok", "Google Drive connected") : S.busy ? row("wait", "Waiting for Google Drive", "This screen moves on by itself.") : ""), go: "Connect", act: 1},
+ {id: "cv", name: "CV", f: "#1c7060", html: () => `<h1>Add your CV</h1><p class="sub">Claude reads it, so you type less.</p>` + (S.done ? row("ok", "Sam-Lee-CV.pdf", "14 answers found") : S.busy ? row("wait", "Reading Sam-Lee-CV.pdf") : `<button class="drop" id="drop"><b>Drop your CV here</b><span>PDF, Word or text</span><em>Choose file</em></button>`), skip: "Skip for now"},
+ {id: "answers", name: "Answers", f: "#a02c5a", html: () => `<h1>Check your answers</h1><p class="sub">Your CV filled in the first two. Add the last two.</p>` + [0, 1].map(fld).join("") + `<div class="two">${fld(2)}${fld(3)}</div>`, go: "Looks right"},
+ {id: "search", name: "Search", f: "#b84424", html: () => S.done > 3 ? `<h1>Your first internships are here</h1><p class="sub">8 that fit you. The next search is tomorrow at 12:00.</p>` + row("ok", "Everything is set up") : `<h1>Finding internships that fit you</h1><p class="sub">The first search usually takes 15 to 30 minutes. You can close the app: it keeps going.</p>` + ["Folder made in your Google Drive", "CV saved", "Daily search set up", "Searching job sites"].map((b, n) => row(S.done > n ? "ok" : S.done === n ? "wait" : "idle", b, n === 2 ? "Every day at 12:00" : "")).join(""), go: "Open Worklaude"},
+];
+const fld = n => `<label for="a${n}">${Q[n][0]}<input id="a${n}" autocomplete="off" placeholder="${Q[n][2] || "Type here"}" value="${esc(S.vals[n])}"></label>`;
+const pic = () => { const art = S.i === SCR.length - 1 && S.done > 3 ? "found" : SCR[S.i].id; $("pic").style.setProperty("--f", SCR[S.i].f); $("pic").innerHTML = `<svg viewBox="0 0 400 400" aria-hidden="true">${animate(PIC[art]())}</svg>`; if (calm.matches) $("pic").firstChild.pauseAnimations(); };
+function text(still){
+  const s = SCR[S.i], last = S.i === SCR.length - 1; $("body").className = S.i ? "body" : "body first"; $("body").innerHTML = s.html(); [...$("body").children].forEach((e, n) => still ? e.style.animation = "none" : e.style.setProperty("--n", n));
+  $("steps").hidden = !S.i; $("steps").style.display = S.i ? "" : "none";
+  $("steps").innerHTML = SCR.slice(1).map((x, n) => `<li class="${n + 1 < S.i || last && S.done > 3 ? "done" : n + 1 === S.i ? "now" : ""}"><button data-to="${n + 1}" ${n + 1 === S.i ? 'aria-current="step"' : ""}>${x.name}</button></li>`).join("");
+  $("foot").innerHTML = (S.i ? `<button class="quiet" data-to="${s.skip && !S.busy && !S.done ? S.i + 1 : S.i - 1}">${s.skip && !S.busy && !S.done ? s.skip : "Back"}</button>` : "") + (s.go ? `<button class="go" id="go" ${S.busy || last && S.done < 4 ? "disabled" : ""}>${last && S.done > 3 ? "See them" : s.go}</button>` : "");
+}
+function party(){
+  if (calm.matches) return;
+  for (let n = 0; n < 34; n++){ const b = document.createElement("i"), a = Math.random() * 6.3, d = 90 + Math.random() * 190; b.className = "bit"; b.style.background = ["#fff", OR, "#ffcf5c", "#e3d3ee"][n % 4]; $("pic").append(b);
+    b.animate([{opacity: 1, transform: "none"}, {opacity: 1, transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d - 60}px) rotate(${a * 90}deg)`, offset: .45, easing: "ease-in"}, {opacity: 0, transform: `translate(${Math.cos(a) * d * 1.2}px,${Math.sin(a) * d + 200}px) rotate(${a * 260}deg)`}], {duration: 1500 + Math.random() * 700, easing: "cubic-bezier(.23,1,.32,1)"}).onfinish = () => b.remove(); }
+}
+const after = (ms, fn) => { clearTimeout(timer); timer = setTimeout(fn, ms); };
+function tickOn(){ after(S.done === 3 ? 6500 : 1100, () => { S.done++; text(true); if (S.done > 3){ pic(); party(); } else tickOn(); }); }
+function to(i){ clearTimeout(timer); S.i = Math.max(0, Math.min(SCR.length - 1, i)); S.busy = 0; S.done = 0; text(); pic(); if (S.i === SCR.length - 1) tickOn(); }
+function work(){ S.busy = 1; text(true); after(2200, () => { S.done = 1; text(true); after(1100, () => to(S.i + 1)); }); }
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.to) to(+b.dataset.to); else if (b.id === "drop") work(); else if (b.id === "go") SCR[S.i].act ? work() : to(S.i === SCR.length - 1 ? 0 : S.i + 1);
+});
+document.addEventListener("input", e => { const n = /^a(\d)$/.exec(e.target.id); if (n){ S.vals[n[1]] = e.target.value; pic(); $("pic").firstChild.style.animation = "none"; } });
+calm.addEventListener("change", pic);
+const hot = window.claude?.hot, start = d => { if (Array.isArray(d?.vals) && d.vals.length === 4) S.vals = d.vals.map(String); const h = SCR.findIndex(s => "#" + s.id === location.hash); to(h >= 0 ? h : d?.i | 0); };
+hot?.snapshot(() => ({i: S.i, vals: S.vals}));
+hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
+}
+</script></body></html>
