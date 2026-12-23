@@ -55,7 +55,7 @@ const LOGIC = [
   line("const SHORTLIST_STEPS_BEFORE = "), line("const stepsBefore = "), line("const UPGRADE_ID = "), "let upgrading = false;", line("const upgTried = "),
   piece("async function upgradeShortlists(){"),
   line("const TINTS = "), line("const ROUTINE_TOOLS = "), line("const ROUTINE_MODEL = "), line("const normName = "), line("const noAccess = "), line("const clean = "),
-  line("const picked = "), line("const EVERY_DAY = "), piece("function parseTimes(s){"), piece("function schedOf(id){"), piece("function cronOf(id){"),
+  line("const picked = "), line("const EVERY_DAY = "), piece("function parseTimes(s){"), piece("function schedOf(id){"), piece("function cronFrom("), piece("function cronOf(id){"),
   piece("function uniqueKey(base){"), piece("function envFrom(list){"), piece("function configFor(s, m){"),
   piece("async function findMade(bin, key, since){"), piece("async function makeRoutine(bin, s){"), piece("async function createAll(){"),
   "return {upgradeShortlists, makeRoutine, createAll, cronOf, schedOf, configFor, FRESH: STARTER_PROMPTS['job-shortlist'], OLD: [" + OLD_NAMES.join(", ") + "], STEPS_BEFORE: SHORTLIST_STEPS_BEFORE,",
