@@ -283,7 +283,7 @@ Each stage ends with something that works and has its own plan.
 
 - Stage 1: a Windows computer to test on. No second Claude plan: the first setup on a new account is done by a friend who already pays for Claude, in stage 5, once Anthropic has said yes.
 - Stage 1: which country they live in, for the Windows route.
-- Stage 4: the new name is Workamigo (picked December 24; the web address and trademarks still need a check). Paying is decided at launch, not before: Apple's $99 a year is recommended, because without it Macs block the app and updates don't work there. Windows starts with the warning. Microsoft's signing is optional.
+- Stage 4: the new name is Workamigo (picked December 24; workamigo.app looked free, workamigo.com is for sale, and the US trademark search showed no "workamigo". Europe and similar names still need a check before launch). Paying is decided at launch, not before: Apple's $99 a year is recommended, because without it Macs block the app and updates don't work there. Windows starts with the warning. Microsoft's signing is optional.
 - Stage 5: three to five people to try it.
 
 ## 11. Left to the builder
