@@ -1418,13 +1418,33 @@ CITIZEN = [re.compile(p) for p in (
     r"(must|need to|required to|shall)\s+be\s+(a |an )?(u\.?s\.?a?\.?|united states|american)\s+(citizen|national)",
     r"(require[sd]?|requiring|proof of|due to)\b[^.;]{0,40}?(u\.?s\.?a?\.?|united states)\s+citizenship",
     r"(u\.?s\.?|united states)\s+citizens?\s+only",
-    r"(security|secret|top secret|ts/sci|dod|government)\s+clearance",
+    r"(security|secret|top secret|ts/sci|dod|government)\s+clearance(?!\s+(automation|software)\b)",
 )]
 US_PERSON = [re.compile(p) for p in (
     r"(must|need to|required to|shall)\s+be\s+(a |an )?(u\.?s\.?a?\.?|united states|american)\s+person",
     r"\bu\.?s\.? persons?\b",
     r"\bitar\b",
 )]
+# Wording that says one of these is NOT asked for. Only these plain phrases count: a "not" somewhere near is no proof
+# ("we cannot hire without a security clearance"). A sentence that goes on to ask for something keeps its requirement.
+_US = r"(u\.?s\.?a?\.?|united states|american)"
+_ASKED = r"((%s|security|secret|top secret|ts/sci|dod|government)\s+)+(citizenship|clearance|person status)" % _US
+NOT_ASKED = re.compile("|".join((
+    r"\bno\s+((active|current|prior)\s+)?" + _ASKED + r"\s+((is|are|will be)\s+)?(required|needed|necessary)\b",
+    _ASKED + r"\s*(is|are|will)?\s*(not|n't)\s+(be\s+)?(required|needed|necessary|mandatory|a requirement)\b",
+    r"(not|n't)\s+(require|need)\s+((a|an|any|active|current)\s+)*" + _ASKED,
+    r"((not|n't)\s+(need|have|required)\s+to|need not)\s+be\s+(a |an )?" + _US + r"\s+(citizen|national|person)\b",
+)))
+STILL_ASKED = re.compile(r"\bmust\b|\bobtain|\bable to\b|\beligible\b|\bto (start|begin|apply)\b|\bday one\b|\binitially\b|\bat (the )?(time|start|first)\b|\bif you\b|\bunless\b")
+
+
+def without_not_asked(low):
+    """The sentence with "no clearance required" and the like blanked out, every other letter still in its place."""
+    if STILL_ASKED.search(low):
+        return low
+    return NOT_ASKED.sub(lambda m: " " * len(m.group()), low)
+
+
 POS = re.compile(r"(visa |immigration )?sponsorship (is |may be |can be |will be )?(available|provided|offered|possible|considered)|(will|can|able to|happy to|do|does) (provide |offer )?sponsor|\bwe sponsor|eligible for (visa |immigration )?sponsorship|international students? (are )?(welcome|encouraged|eligible)")
 POS_CS = re.compile(r"\bCPT\b|\bOPT\b(?!-)|\bF-1\b|\bF1[- ](visa|student|status)", re.I)
 POS_CS_STRICT = re.compile(r"\bCPT\b|\bOPT\b(?!-)|\bF-1\b|\bF1[- ]([Vv]isa|[Ss]tudent|[Ss]tatus)")
@@ -1470,8 +1490,9 @@ def judge(text, regs, fast):
     for s in sents:
         low = s.lower()
         mneg = next((m for m in (r.search(low) for r in NO_SPONSOR) if m), None)
-        mcit = next((m for m in (r.search(low) for r in CITIZEN) if m), None)
-        mper = None if mcit else next((m for m in (r.search(low) for r in US_PERSON) if m), None)
+        asked = without_not_asked(low)
+        mcit = next((m for m in (r.search(asked) for r in CITIZEN) if m), None)
+        mper = None if mcit else next((m for m in (r.search(asked) for r in US_PERSON) if m), None)
         if mcit or mper:
             cit.append(snip(s, mcit or mper))
             citizens_only = citizens_only or bool(mcit)
