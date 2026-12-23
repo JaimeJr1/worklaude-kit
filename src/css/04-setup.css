@@ -1,0 +1,68 @@
+/* --- setup --- */
+main[data-page=setup] #setup{width:min(100%,680px);margin:0 auto;padding:32px 24px 48px;background:none}
+main[data-page=setup] :is(#notice,#access,#update){width:min(100%,680px);margin:0 auto}
+.wdots{gap:6px}
+.wdots button{height:6px;overflow:hidden;color:transparent;font-size:0;border-radius:3px;position:relative}
+.wdots li.done button,.wdots li.now button{background:var(--accent);color:transparent}
+.wdots li.now button{background:var(--fg)}
+.whead h2{font:700 28px/1.15 var(--display);letter-spacing:-.02em}
+.whead .sub,.wbody{font-size:16px}
+.fs,.wrow,.pick,.cmd{background:var(--card)}
+.fs .field input,.fs .wrow,.chk,.autofill,.grp,.sched .days label,.sched .tline input{background:var(--bg)}
+.wzfoot .btn.primary,.start .btn.primary{min-height:44px;font-size:16px;padding:10px 22px}
+.field input{border-radius:8px;font-size:16px}
+.chk{border-radius:8px;padding:9px 12px}
+.fs .chk input,.fs .pick input{padding:0;border-radius:5px}
+.chk input[type=radio],.fs .chk input[type=radio]{border-radius:50%;width:20px;height:20px;padding:0}
+.chk input[type=radio]:checked::after{background:var(--onaccent)}
+/* the first screen: what it does, on the left; what you get, on the right */
+main[data-page=setup] #setup.first{width:100%;max-width:none;margin:0;padding:0;border-radius:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.95fr);min-height:100vh;gap:0}
+.start{width:100%;max-width:620px;justify-self:end;align-self:center;padding:clamp(28px,5vw,64px);display:flex;flex-direction:column;gap:22px;min-width:0}
+.start .brand{padding:0}
+.start h1{font-size:clamp(32px,4.2vw,46px);line-height:1.05;text-wrap:balance}
+.start p{margin:0}.start .lead{color:var(--muted)}
+.start .field{gap:4px}
+.drop{border:1.5px dashed var(--faint);border-radius:12px;padding:20px 22px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.drop h2{font:600 16px/1.4 var(--display);margin:0}
+.startfoot{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.show{background:#c93a12;display:grid;place-items:center;padding:32px;min-width:0}
+.showcard{background:var(--bg);border-radius:12px;width:min(100%,400px);padding:18px 12px 12px;box-shadow:0 18px 50px rgba(60,10,0,.35)}
+.showcard h2{font:600 16px/1.4 var(--display);margin:0;padding:0 12px 8px}
+.showcard .job{padding:9px 12px;gap:14px}
+.showcard .job .txt{flex:1}
+/* smaller windows: the menu moves to the top, the details open under the job */
+@media (max-width:959px){
+  main{grid-template-columns:minmax(0,1fr)}
+  .center-col{border:0;min-height:0}
+  #nav{position:static;height:auto;flex-direction:row;align-items:center;overflow-x:auto;padding:8px 12px;gap:4px}
+  .navbtn[data-tab]{touch-action:pan-x}
+  #nav>*,.navsec>*{flex:none;width:auto}
+  .navsec{flex-direction:row;gap:4px}
+  .navsec+.navsec{margin:0;padding:0 0 0 8px;border-top:0;border-left:1px solid var(--line)}
+  .brand{padding:0 10px 0 4px}
+  .navfoot{position:static;margin:0 0 0 auto;padding:0}.navfoot .gear{display:none}
+  #right>.themebtn{display:none}
+  .navtools{display:flex;position:sticky;right:-12px;background:var(--side)}
+  #nav .themebtn{position:static}
+  #right,#right:has(>#jobpane:empty),main[data-page=apps] #right,main:is([data-page=manage],[data-page=routine]) #right:has(>#jobpane:empty){position:static;max-height:none;padding:0 24px 28px}
+  #right #jobpane{display:none}
+  main[data-page=resume]{grid-template-columns:minmax(0,1fr)}
+  main[data-page=resume] #right{order:1;height:auto;padding-top:20px}
+  main[data-page=resume] #right #jobpane{display:flex}
+  main[data-page=resume] .center-col{order:2}
+  main[data-page=resume] .says{max-height:40vh}
+  .dock:not(.still) .ulist{max-height:28vh;overflow-y:auto} /* the bar at the bottom stays small */
+  .dock .chat{padding-top:0;border-top:0}
+  #detail{min-height:calc(100vh - 110px)}
+  main[data-page=routine] #detail{min-height:0} /* the welcome and the streak come right under it */
+}
+@media (max-width:899px){.navfoot{display:none}.navtools{margin-left:auto}} /* no room for both; the streak has its own card */
+@media (max-width:760px){
+  main[data-page=setup] #setup:not(.first){margin-top:36px} /* the steps' bar goes under the sun and moon */
+  main[data-page=setup] #setup.first{grid-template-columns:minmax(0,1fr)}
+  .start{justify-self:center}
+  .show{display:none}
+}
+@media (max-width:480px){
+  .center-col{padding-inline:16px}.dock{margin-inline:-16px;padding-inline:16px}
+}

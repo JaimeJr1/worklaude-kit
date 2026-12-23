@@ -1,0 +1,200 @@
+async function fillHere(v, jobs, extra){
+  const id = v.listId, key = fillKey(v);
+  if (!jobs.length || filling.size || !canChat()) return false;
+  filling.set(id, jobs.map(it => it.n)); fillingKey = key; fillPhase = "prep"; chatError.delete(key); render(); syncPause();
+  const st = fillState(id), lines = [];
+  const final = new Map(), reached = new Set(); // job number -> how it ended; jobs that got to the fill step
+  // Each result is added to what is saved now, not to what was saved when Apply started: a button pressed meanwhile
+  // (I submitted it, Don't submit, an answer) is kept. A job with a result is no longer being worked on, so its own
+  // buttons (an answer, I signed in) work while Apply goes on with the others.
+  const put = (it, s) => {
+    final.set(it.n, s.status);
+    if (filling.has(id)) filling.set(id, filling.get(id).filter(n => n !== it.n));
+    const cur = fillState(id); cur[it.n] = st[it.n] = {...s, at: Date.now()}; lsSet("fill:" + id, JSON.stringify(cur));
+    if (s.status === "question"){ const a = numsIn("answered", id); a.delete(it.n); saveNums("answered", id, a); }
+    lines.push(fillLine(it, s));
+  };
+  let ok = false, cl = null, told = false;
+  const tell = () => { if (lines.length){ addFillMsg(key, lines.join("\n\n")); lines.length = 0; told = true; render(); } }; // to Updates, as soon as it is known
+  try {
+    if (!(await hasChrome())){ chromeHere = {err:"nochrome"}; throw new Error("Chrome isn't set up on this computer yet. The steps are at the top of this page"); }
+    const cv = await cvHere(), mode = resumeMode();
+    if (!cv || !mode){ chromeHere = null; checkChromeHere(); throw new Error(`${cv ? "Check the copy of your CV" : "Pick your CV"} first. The step is at the top of this page`); }
+    const {dir, sep} = await workDir(), profile = await loadProfile(), docs = await docsHere();
+    const fresh = jobs.filter(it => !inLog(it));
+    for (const it of jobs.filter(it => inLog(it))) put(it, {status:"skipped", note:"It's already in your application log."});
+    cl = await claimJobs(fresh);
+    const todo = cl ? fresh.filter(it => cl.mine.has(it.n) || !cl.taken.some(t => t.it === it)) : fresh;
+    if (cl) for (const t of cl.taken) lines.push(`${t.it.n}. ${t.it.company}: left out. ${claimWhere(t.c).replace(/^./, ch => ch.toUpperCase())} ${t.c.state === "applying" ? "is applying to it now" : t.c.state === "waiting" ? "has a question about it for you" : "already filled it in"}.`);
+    filling.set(id, todo.map(it => it.n)); render();
+    const slugs = new Map(todo.map(it => [it.n, packetSlug(it)]));
+    // The jobs behind a sign-in and the rest go in two runs, each in its own session (see laneSess). The sign-in ones go
+    // first, so you can sign in while the others are being filled. Apply again for one job carries on that job's session.
+    const own = extra && todo.length === 1 ? ownSess(st[todo[0].n]) : "";
+    const lanes = [["signin", todo.filter(inSignin)], ["plain", todo.filter(it => !inSignin(it))]].filter(l => l[1].length);
+    for (let li = 0; li < lanes.length; li++){
+      const [lane, part] = lanes[li];
+      filling.set(id, lanes.slice(li).flatMap(l => l[1]).map(it => it.n)); fillPhase = "prep"; render();
+      const p1 = await claudeRun("prepare.md", prepBrief(part, slugs, extra, cv, profile, mode, docs), {chrome:true, edit:"./packets/**", sess: own || laneSess(lane)});
+      laneSave(lane, p1.sid, own ? 0 : part.length);
+      fillPhase = "pdf"; render();
+      const go = [];
+      for (const x of p1.res.jobs){
+        const it = part.find(j => j.n === Number(x && x.n)); if (!it) continue;
+        const wait = x.status === "signin"; // its form sits behind a sign-in: its files are made, then it waits for you
+        if (x.status !== "ready" && !wait){ const q = x.status === "question" && questionsOf(x).length > 0, qs = q ? questionsOf(x) : [], s = {status: q ? "question" : "skipped", questions: qs, question: qs.map(y => y.q).join("; "), note: clip(x.note, 200), sess: p1.sid}; put(it, s); if (!q) logApp(it, s); continue; }
+        const rel = "packets/" + slugs.get(it.n), pdir = dir + sep + "packets" + sep + slugs.get(it.n);
+        let resume = cv.path, note = "";
+        if (mode === "tailor"){
+          try {
+            if (!(await desk.fs.exists(pdir + sep + "resume.html"))) throw new Error("no resume");
+            resume = pdir + sep + cv.name; await toPdf(pdir + sep + "resume.html", resume);
+            if ((await pdfPages(resume)) > 1) throw new Error("too long");
+          } catch { resume = cv.path; note = "Its tailored resume came out longer than a page, so it got your CV as it is."; }
+        }
+        let cover = "";
+        if (await desk.fs.exists(pdir + sep + "cover.html")){ cover = pdir + sep + "Cover_Letter.pdf"; await toPdf(pdir + sep + "cover.html", cover).catch(() => { cover = ""; }); }
+        if (wait){ put(it, {status:"signin", site: clip(x.site, 30), form: safeUrl(x.form_url) || "", note, rel, resume, cover, answers: pdir + sep + "answers.md", sess: p1.sid}); continue; }
+        go.push({it, x, rel, pdir, resume, cover, note});
+      }
+      tell(); // what the first step found: answer or sign in while the forms are being filled
+      if (go.length){
+        fillPhase = "fill"; go.forEach(g => reached.add(g.it.n)); render();
+        const p2 = await claudeRun("fill.md", fillBrief(go, docs, dir, sep), {chrome:true, edit:"./packets/**", sess:p1.sid});
+        laneSave(lane, p2.sid, 0);
+        for (const g of go){
+          const x = p2.res.jobs.find(y => Number(y && y.n) === g.it.n);
+          if (!x){ lines.push(`${g.it.n}. ${g.it.company}: Claude didn't say. Check its tab in Chrome.`); continue; }
+          const status = x.status === "question" && !questionsOf(x).length ? "failed" : ["submitted", "review", "question", "skipped", "failed", "signin"].includes(x.status) ? x.status : "failed", qs = status === "question" ? questionsOf(x) : [];
+          const written = status === "review" ? (Array.isArray(x.written) ? x.written : []).filter(w => w && w.q && w.a).slice(0, 8).map(w => ({q: clip(w.q, 200), a: String(w.a).trim().slice(0, 3000)})) : [];
+          const s = {status, questions: qs, question: qs.map(y => y.q).join("; "), note: [g.note, clip(x.note, 200)].filter(Boolean).join(" "), written,
+            sess: p2.sid || p1.sid, resume: g.resume, cover: g.cover, answers: g.pdir + sep + "answers.md", form: safeUrl(x.form_url) || safeUrl(g.x.form_url) || "",
+            ...(status === "signin" ? {site: clip(x.site, 30), rel: g.rel} : {})};
+          put(g.it, s);
+          if (["submitted", "review", "skipped"].includes(status)) logApp(g.it, s);
+          if (status === "submitted") packetToDrive(g.it, s);
+        }
+      }
+    }
+    if ([...final.values()].includes("submitted") && folderId) lines.push("What each one sent is in Applications, in your Worklaude folder in Google Drive.");
+    if (lines.length || !told) addFillMsg(key, lines.length ? lines.join("\n\n") : "Nothing was done. Check the tabs in Chrome.");
+    if (chromeHere && chromeHere.err === "nolink") chromeHere = null;
+    ok = true;
+  } catch (e){
+    fillError(e, key);
+    if (lines.length) addFillMsg(key, lines.join("\n\n"));
+  } finally { filling.delete(id); fillingKey = null; fillPhase = ""; if (cl) settleClaims(cl.mine, final, reached); render(); checkAccess(); nextUp(); syncPause(); }
+  return ok;
+}
+// Presses that need Chrome: I signed in, and an answer to what Claude asked. Apply drives this computer's Chrome one job
+// at a time, but a press never has to wait for it: it is taken in at once (the answer is saved, its job says Next in
+// line, Updates shows it) and it starts when the job before it ends. The line is kept only while the app is open: after
+// a restart the question box is back, filled in with the saved answer.
+const upNext = []; // {v, id, n, kind: "signin" | "answer", extra, t}
+const linedUp = (id, n) => upNext.some(q => q.id === id && q.n === n);
+const heard = (id, n) => linedUp(id, n) || (filling.get(id) || []).includes(n); // Claude has it: in line, or being used now
+const hearing = new Set(); // "<list>:<job>" while an answer's file is being saved
+// The answer box is replaced by "Got it" or "Using it now" only while that is true (a list that applies in the cloud: once sent)
+const answerSent = (r, id, n) => numsIn("answered", id).has(n) && (!fillsHere(r) || heard(id, n));
+function pressContinue(id, n){
+  const v = lastView && lastView.listId === id ? lastView : null;
+  if (!v) return;
+  if (!filling.size) return continueSignin(v, n);
+  if (!linedUp(id, n)) upNext.push({v, id, n, kind:"signin"});
+  render();
+}
+function nextUp(){ const q = upNext.shift(); if (q) setTimeout(() => q.kind === "answer" ? useAnswer(q.v, q.n, q.extra, q.t) : continueSignin(q.v, q.n), 0); }
+function heardAnswer(v, it, extra, show){ // an answer just given: marked on its job and shown in Updates before Claude gets to it
+  const id = v.listId, n = it.n, t = Date.now();
+  if (heard(id, n)) return false;
+  const a = numsIn("answered", id); a.add(n); saveNums("answered", id, a);
+  saveChat(fillKey(v), loadChat(fillKey(v)).concat({t, text:show}));
+  if (filling.size){ upNext.push({v, id, n, kind:"answer", extra, t}); render(); return true; }
+  render();
+  return useAnswer(v, n, extra, t);
+}
+async function useAnswer(v, n, extra, t){ // Apply again for that job, with the answer
+  const id = v.listId, it = v.items.find(x => x.n === n), base = `ans:${id}:${n}`;
+  if (it && await applyAgain(v, it, extra)){
+    for (const k of [...drafts.keys()]) if (k === base || String(k).startsWith(base + ":")) drafts.delete(k);
+    for (const k of [...pendingDocs.keys()]) if (String(k).startsWith(`${id}:${n}:`)) pendingDocs.delete(k);
+    render(); return true;
+  }
+  const b = numsIn("answered", id); b.delete(n); saveNums("answered", id, b); // not used: its box comes back, still filled in
+  saveChat(fillKey(v), loadChat(fillKey(v)).filter(m => m.t !== t)); render();
+  return false;
+}
+async function continueSignin(v, n, extra){
+  const id = v.listId, key = fillKey(v), it = v.items.find(x => x.n === n), s0 = fillState(id)[n];
+  if (!it || !s0 || !s0.rel || filling.size || !canChat()) return false;
+  filling.set(id, [n]); fillingKey = key; fillPhase = "fill"; chatError.delete(key); render();
+  let ok = false;
+  try {
+    if (!(await hasChrome())){ chromeHere = {err:"nochrome"}; throw new Error("Chrome isn't set up on this computer yet. The steps are at the top of this page"); }
+    const {dir, sep} = await workDir(), profile = await loadProfile(), docs = await docsHere(), cv = await cvHere();
+    const resume = s0.resume && (await desk.fs.exists(s0.resume)) ? s0.resume : cv && cv.path;
+    if (!resume) throw new Error("Pick your CV first. The step is at the top of this page");
+    const cover = s0.cover && (await desk.fs.exists(s0.cover)) ? s0.cover : "";
+    const p = await claudeRun("fill.md", signinBrief({it, rel: s0.rel, resume, cover, site: s0.site, form: s0.form}, docs, dir, sep, extra, profile), {chrome:true, edit:"./packets/**", sess: ownSess(s0) || laneSess("signin")});
+    laneSave("signin", p.sid, 0);
+    const x = p.res.jobs.find(y => Number(y && y.n) === n) || {}, qs = x.status === "question" ? questionsOf(x) : [];
+    const status = qs.length ? "question" : x.status === "review" || x.status === "skipped" ? x.status : "signin"; // anything else: it keeps waiting, and says why
+    const wait = status !== "signin" ? "" : x.status === "signin" ? "signin" : x.status === "blocked" ? "check" : "failed";
+    const written = status === "review" ? (Array.isArray(x.written) ? x.written : []).filter(w => w && w.q && w.a).slice(0, 8).map(w => ({q: clip(w.q, 200), a: String(w.a).trim().slice(0, 3000)})) : [];
+    const s = {...s0, status, wait, questions: qs, question: qs.map(y => y.q).join("; "), note: clip(x.note, 200), written, sess: p.sid, resume, cover, form: safeUrl(x.form_url) || s0.form || "", at: Date.now()};
+    const st = fillState(id); st[n] = s; lsSet("fill:" + id, JSON.stringify(st));
+    if (status === "question"){ const a = numsIn("answered", id); a.delete(n); saveNums("answered", id, a); }
+    if (status === "review" || status === "skipped") logApp(it, s);
+    reclaim(it, status);
+    addFillMsg(key, fillLine(it, s));
+    if (chromeHere && chromeHere.err === "nolink") chromeHere = null;
+    ok = true;
+  } catch (e){ fillError(e, key); }
+  finally { filling.delete(id); fillingKey = null; fillPhase = ""; render(); checkAccess(); nextUp(); syncPause(); }
+  return ok;
+}
+// Apply again for one job, with what you just answered. A job that came through a sign-in carries on in its form.
+const applyAgain = (v, it, extra) => (fillState(v.listId)[it.n] || {}).rel ? continueSignin(v, it.n, extra) : fillHere(v, [it], extra);
+function settleJob(id, n, how){ // "Don't submit", or "I submitted it"
+  const v = lastView && lastView.listId === id ? lastView : null, it = v && v.items.find(x => x.n === n), st = fillState(id), s = st[n];
+  if (!it || !s) return;
+  st[n] = {...s, status: how, note: how === "skipped" ? "You chose not to submit it." : "", at: Date.now()}; lsSet("fill:" + id, JSON.stringify(st));
+  logQueue = logQueue.then(waitLog).then(() => fixForm(it.company, it.url || s.form, how)).catch(() => {});
+  if (how === "submitted") packetToDrive(it, s); else releaseClaim(it);
+  addFillMsg(fillKey(v), fillLine(it, st[n])); render(); syncPause();
+}
+function openFillFile(id, n, what, b){
+  const s = fillState(id)[n], path = s && (what === "cover" ? s.cover : s.resume);
+  if (path) openPath(path).catch(() => { b.textContent = "It didn't open"; });
+}
+// "I applied" is the user's own word. Rows are marked at once; the run is then asked to update the application log.
+let confirmAll = null; // result-file id whose "Applied to all" button is waiting for a second tap
+function numsIn(kind, id){ try { const a = JSON.parse(lsGet(kind + ":" + id) || "[]"); return new Set(Array.isArray(a) ? a.filter(Number.isInteger) : []); } catch { return new Set(); } }
+const saveNums = (kind, id, set) => lsSet(kind + ":" + id, JSON.stringify([...set].sort((a,b) => a-b)));
+async function tellLog(fileId, sid){
+  const told = numsIn("told", fileId), fresh = [...numsIn("applied", fileId)].filter(n => !told.has(n));
+  if (!sid || !fresh.length || !canChat()) return;
+  const ok = await sendToRun(sid, `I submitted the applications for these numbers on your list myself: ${fresh.join(", ")}. Note that I applied to them, in my application log if you keep one. Do not fill or submit anything.`, {show:`I applied to ${fresh.join(", ")}.`});
+  if (ok){ const now = numsIn("told", fileId); fresh.forEach(n => now.add(n)); saveNums("told", fileId, now); render(); }
+}
+function markApplied(fileId, sid, nums){
+  const done = numsIn("applied", fileId); nums.forEach(n => done.add(n)); saveNums("applied", fileId, done);
+  confirmAll = null; render();
+  tellLog(fileId, sid); // redraws once more, so animate after it
+  for (const n of nums){ const t = document.querySelector(`.tickdone[data-n="${n}"]`); if (t){ pop(t); pop(t.parentElement.querySelector(".applied")); } }
+}
+function unmarkApplied(fileId, sid, n){
+  const done = numsIn("applied", fileId); done.delete(n); saveNums("applied", fileId, done);
+  const told = numsIn("told", fileId), wasTold = told.delete(n); saveNums("told", fileId, told);
+  const picks = picksFor(fileId); picks.delete(n); savePicks(fileId, picks);
+  render();
+  if (wasTold && sid) sendToRun(sid, `Correction: I have not submitted number ${n} on your list. Correct your note, and my application log if you keep one. Do not fill or submit anything.`, {show:`I haven't submitted ${n}.`});
+}
+let pollTimer = null;
+const WATCH_FOR = 30*6e4;
+function pollSoon(){ // a run can reply several times: check every 10 s for two minutes after a message, then every 30 s, for WATCH_FOR
+  clearTimeout(pollTimer);
+  const ages = Object.keys(localStorage).filter(k => k.startsWith("chat:")).map(k => { const mine = loadChat(k.slice(5)); return mine.length ? mine[mine.length-1].t : 0; }).filter(Boolean).map(t => Date.now() - t).filter(a => a < WATCH_FOR);
+  if (!ages.length) return;
+  pollTimer = setTimeout(async () => { await refresh(); pollSoon(); }, Math.min(...ages) < 12e4 ? 1e4 : 3e4);
+}

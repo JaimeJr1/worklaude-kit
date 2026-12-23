@@ -19,6 +19,41 @@ Keep messages short and plain. They may not be technical.
    Gmail and Google Calendar are only checked by the setup screens when a routine needs them; a missing connector there doesn't stop the page.
 4. **Finish** with the link and one line: "Open it, click Install as app, then follow the numbered steps in the app."
 
+## Changing the page (for changes to this kit)
+
+`worklaude.html` is built. Edit the files in `src/`, never `worklaude.html` directly, then:
+
+1. Run `node build.mjs` (it writes `worklaude.html`; `node build.mjs --check` only compares and exits 1 if they differ).
+2. Run the checks: `node tests/<name>-check.mjs` for each file in `tests/` (`tests/os-check.mjs` runs the real Claude Code, so leave it to CI), and `python3 tests/test_scanner.py`.
+3. Commit `src/` and `worklaude.html` together. People download `worklaude.html` alone, so it stays in the repository root, whole and self-contained.
+
+`src/index.html` is the page with one `<!-- include ... -->` line for each piece; `build.mjs` swaps each line for that file in `src/`. A new file in `src/js/` must be added there too (the build refuses an unused one). The script files share one scope (no import or export) and are joined in the order of their numbers, so each one may use what the earlier ones declare. Cut only between top-level statements: every file has to parse on its own. The checks in `tests/` cut their code out of the built page with `tests/piece.mjs`.
+
+CSS, in `src/css/`: `01-base` (layout, lists, routine screens, motion), `02-screens` (setup screens, the window, the Resume tab), `03-jobs` (job rows and the picked job, updates, Apply, Applications), `04-setup` (the first screen, small windows).
+
+JavaScript, in `src/js/`:
+
+- `01-prompts.js`: the setup choices and the routines' prompt templates (copies of `starter-routines.md` and `feed-block.txt`).
+- `02-basics.js`: icons, small helpers, time and schedule helpers, parsing of results, and the page's state.
+- `03-access-chat.js`: talking to a run, desktop access to this computer, the chat with a run, the Claude check.
+- `04-job-links.js`: checking that job links are still open, and the note about blocked job sites.
+- `05-shortlist-steps.js`: the job shortlist's older steps (`SHORTLIST_OLD_STEPS` to `SHORTLIST_V9_STEPS`); upgrades of older routines need them.
+- `06-upgrade-chrome.js`: upgrading older shortlists, then Chrome, the CV and making the resume PDF.
+- `07-resume.js`: the Resume tab and file pickers.
+- `08-runs.js`: finding and starting Claude, running a routine, sending to a run, matching runs to results.
+- `09-job-picks.js`: a shortlist's jobs, ticking, removing, the plan sent to Claude.
+- `10-answers-briefs.js`: saved answers, and the briefs Claude gets for preparing, filling and signing in.
+- `11-claims-status.js`: one job on one computer, fill state, the open list, the status line, tidying old routines.
+- `12-fill-apply.js`: Apply: filling forms, continuing after answers, marking applied.
+- `13-ui-shell.js`: updates and chat drawing, redraw helpers, theme, dragging the menu's tabs, screens.
+- `14-app-log.js`: the application log, outreach, and the copy of the log on other computers.
+- `15-welcome-render.js`: welcome, streak, waiting list, logos, the main `render()`, the setup checklist.
+- `16-wizard-logic.js`: the setup screens' logic: checks, folder, CV, creating the routines, the form fills itself.
+- `17-wizard-screens.js`: drawing the setup screens and their buttons.
+- `18-job-view.js`: job rows and the job pane, posting facts and translation, the list's menu, the box under the shortlist.
+- `19-results-actions.js`: a routine's result, the manage panel, button actions, saving and removing routines.
+- `20-load-boot.js`: connector errors, loading from Drive, start-up, the desktop app's icon and window.
+
 ## The job scanner (for changes to this kit)
 
 `scanner/find_jobs.py` is what the job shortlist routine runs first: step 3 of its instructions downloads the file from this repository's `main` branch on every run, so a push here changes what everyone's routine runs. When you change it:
