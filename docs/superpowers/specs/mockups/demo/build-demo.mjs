@@ -61,7 +61,8 @@ page = page.replace(/<script type="application\/json" id="claude-artifacts-manif
 page = page.replace(/<title>[^<]*<\/title>/, "<title>Demo app</title>");
 const head = page.search(/<script>try \{ const t = window\.demoStore/); if (head < 0) throw Error("no theme line"); page = page.slice(0, head) + before + "\n" + page.slice(head);
 const end = page.lastIndexOf("</script>") + 9; page = page.slice(0, end) + "\n" + after + page.slice(end);
-fs.writeFileSync("demo/app.html", page);
+const named = t => t.replaceAll("Worklaude", "Workamigo"); // the app's new name; the real page keeps its old one for now
+fs.writeFileSync("demo/app.html", named(page));
 // the setup screens, with the app behind the last button
 let s = fs.readFileSync("../setup-screens.html", "utf8"); const r = (a, b) => { if (s.split(a).length !== 2) throw Error("index: " + a.slice(0, 60)); s = s.replace(a, () => b); };
 r(".say{text-align", "#app{position:fixed;inset:0;background:var(--bg);display:grid;grid-template-rows:auto minmax(0,1fr);z-index:9}#app[hidden]{display:none}#app>div{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:4px 14px;background:var(--acc);color:var(--bg);font-size:14px;font-weight:600}#app button{border:0;background:none;min-height:44px;font-weight:700;text-decoration:underline;text-underline-offset:3px;flex:none}#app iframe{border:0;width:100%;height:100%}\n.say button{border:0;background:none;color:var(--acc);font-weight:600;min-height:44px;padding:0 4px;text-decoration:underline;text-underline-offset:3px}\n.say{text-align");
@@ -74,4 +75,4 @@ r("document.addEventListener(\"click\", e => {", `function app(on){ // the real 
 document.addEventListener("click", e => {`);
 r("to(h >= 0 ? h : d?.i | 0); };", "if (location.hash === \"#app\" || h < 0 && d?.i === 9) app(true); else to(h >= 0 ? h : d?.i | 0); };");
 s = s.replace(/<title>[^<]*<\/title>/, "<title>Worklaude demo</title>").replace(/(<meta name="claude:search" content=")[^"]*/, "$1A demo of a desktop app that finds internships and fills in the forms. Tap through six animated setup screens with a progress percentage, then use the app itself with made-up jobs: pick jobs, press Apply, answer a question and mark forms as submitted. A clickable product demo with sample data.");
-fs.writeFileSync("demo/index.html", s); console.log("built", page.length, s.length);
+fs.writeFileSync("demo/index.html", named(s)); console.log("built", page.length, s.length);

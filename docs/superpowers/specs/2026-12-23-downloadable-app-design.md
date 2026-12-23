@@ -223,7 +223,7 @@ The README lets people ask Claude to change three values in the page. A packaged
 The page writes "Worklaude" in 89 lines. From stage 2 the visible name comes from one setting, so stage 4 changes one line. **[call]** When the name changes:
 
 - It changes in today's version too, since both come from the same source.
-- New people's Drive folder gets the new name. The page looks for the new name, then "Worklaude", then "Routine feed". Routines find the folder by its id, so a different name doesn't affect them.
+- New people's Drive folder gets the new name, "Workamigo". The page looks for "Workamigo", then "Worklaude", then "Routine feed". Routines find the folder by its id, so a different name doesn't affect them.
 - Text used to recognize and upgrade older routines stays exactly as it is.
 - The repository keeps its name: every routine already running downloads the job scanner from that address.
 
@@ -277,14 +277,14 @@ Each stage ends with something that works and has its own plan.
 1. **Prove the rest** (throwaway): save to Drive and read back identical, then bin the test file; large files; finish a sign-in in a separate folder, with the owner's own account; install, sign in and read on Windows; fill in one form from the app; direct download on Windows (4.5). Send the letter to Anthropic. *If saving can't be made exact, stop and rethink.*
 2. **The app with today's screens:** window, bridge, safety, stored results. The owner can use it daily.
 3. **The six screens**, and the Apply checklist.
-4. **Installers**, once Anthropic has said yes: signing, updates, download page, new name.
+4. **Installers**, once Anthropic has said yes: signing, updates, download page, the new name, Workamigo.
 5. **Try it with a few people**, fix what stops them, then launch. The first one has a Claude account that never had a routine: today's code has to find the account's cloud environment, and that has never been seen on an empty account. **This stays the biggest unproven step until then.**
 
 ## 10. What the owner has to provide
 
 - Stage 1: a Windows computer to test on. No second Claude plan: the first setup on a new account is done by a friend who already pays for Claude, in stage 5, once Anthropic has said yes.
 - Stage 1: which country they live in, for the Windows route.
-- Stage 4: the new name. Paying is decided at launch, not before: Apple's $99 a year is recommended, because without it Macs block the app and updates don't work there. Windows starts with the warning. Microsoft's signing is optional.
+- Stage 4: the new name is Workamigo (picked December 24; the web address and trademarks still need a check). Paying is decided at launch, not before: Apple's $99 a year is recommended, because without it Macs block the app and updates don't work there. Windows starts with the warning. Microsoft's signing is optional.
 - Stage 5: three to five people to try it.
 
 ## 11. Left to the builder
