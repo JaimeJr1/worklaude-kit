@@ -204,10 +204,9 @@ The app shows text from job sites, e-mails and AI runs, and it can also start pr
 
 **Mac [call]:** signed from the first copy given to anyone else.
 
-**Windows [call]:** stage 1 decides between two routes, before any installer work starts.
+**Windows: people download it from the web page, like on a Mac [owner, 2026-12-23].** `nsis` with electron-updater. Signed if the owner lives in the US or Canada and wants to pay for it; if not, it goes out unsigned at no cost. Either way Windows first shows a blue "Windows protected your PC" window, so the download page has a picture of it with "More info, then Run anyway". Signing makes the warning fade as more people install it; unsigned, it may stay.
 
-1. **Microsoft Store**, if a Store app can install and start Claude Code. No warning, and updates come through the Store (**[to prove]** too), so electron-updater isn't used on Windows. This is the better route for people who know nothing about technology.
-2. **Direct download** otherwise: `nsis` with electron-updater, signed if the owner lives in the US or Canada. If they don't, it goes out unsigned, with a picture on the download page showing "More info, then Run anyway". The warning then never fully goes away, so in that case Mac launches first and Windows is called a test version.
+**The Microsoft Store can be added later [call].** Store apps never get that warning, and a Store-shaped copy could start Claude Code and reach the sign-in page **[tested on GitHub's Windows computer]**. Cost, countries and rules still have to be read on Microsoft's pages.
 
 ### 4.6 Download page
 
