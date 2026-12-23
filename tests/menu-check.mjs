@@ -1,12 +1,9 @@
 // Checks the menu: everything with a page of its own is in it once, in three sections (jobs, outreach, routines), and a tab never leaves its section.
 //   node tests/menu-check.mjs        (exit code 1 if a check fails)
 import fs from "node:fs";
-const page = fs.readFileSync(new URL("../worklaude.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-function piece(start){
-  const i = page.indexOf("\n" + start); if (i < 0) throw new Error("not in the page: " + start);
-  const line = page.slice(i + 1, page.indexOf("\n", i + 1));
-  return line.split("{").length === line.split("}").length ? line : page.slice(i + 1, page.indexOf("\n}\n", i + 1) + 2);
-}
+import { readPage, piece as pieceOf } from "./piece.mjs";
+const page = readPage();
+const piece = start => pieceOf(page, start);
 const W = {people: [], order: null, chat: true}, nav = {}, solo = {outerHTML: ""};
 const P = new Function("nav", "solo", "W", `const esc = s => String(s), MARK = "", APPLICATIONS_CSV = "x", apps = {}, canChat = () => W.chat, statsView = null, navDrag = null, drawn = new Map(), document = {querySelector: () => solo},
 STATUS_LABEL = {failed: "Failed", missed: "Didn't run", running: "Running"}, viewOf = x => ({r: x.r, status: x.status, headline: x.head || "", when: "", needsYou: !!x.needs}), openToPick = () => 6, waitingItems = () => null, streakLength = () => 3, openedDays = () => [], resumeDraft = () => ({steps: []}),

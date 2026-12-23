@@ -5,7 +5,11 @@ name: Windows check
 on:
   push:
     branches: [main]
-    paths: ["worklaude.html", "version.json", "tests/**", "scanner/**", "starter-routines.md", ".github/workflows/windows-check.yml"]
+    paths: ["worklaude.html", "src/**", "build.mjs", "version.json", "tests/**", "scanner/**", "starter-routines.md", ".github/workflows/windows-check.yml"]
+  # Before a merge too: people download the page and the scanner straight from main, so a problem has to show up here
+  # first. No "paths" on this one: a required check that never starts would block the pull request for good.
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,22 +30,16 @@ jobs:
           Invoke-Expression $cmd
       - name: Run the page's Claude Code code on Windows
         run: node tests/os-check.mjs
-      - name: Run Apply's checks (answers taken while it is busy, which tabs stay open, the bin)
+      - name: Run the page's other checks (every tests/*-check.mjs, so a new one is picked up by itself)
         shell: bash
         run: |
-          node tests/answers-check.mjs
-          node tests/tabs-check.mjs
-          node tests/remove-check.mjs
-          node tests/status-check.mjs
-          node tests/also-check.mjs
-          node tests/updates-check.mjs
-          node tests/facts-check.mjs
-          node tests/lang-check.mjs
-          node tests/resume-check.mjs
-          node tests/order-check.mjs
-          node tests/theme-check.mjs
-          node tests/menu-check.mjs
-          node tests/review-check.mjs
+          failed=""
+          for t in tests/*-check.mjs; do
+            [ "$t" = tests/os-check.mjs ] && continue   # ran in the step before
+            echo "== $t"
+            node "$t" || failed="$failed $t"
+          done
+          [ -z "$failed" ] || { echo "Failed:$failed"; exit 1; }
   scanner:
     name: Job scanner (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}

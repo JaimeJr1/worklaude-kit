@@ -1,0 +1,230 @@
+const UPGRADE_ID = "also-look-for";
+let upgrading = false;
+const upgTried = new Set(); // tried since the app opened: Drive refreshes every few minutes and must not retry each time
+async function upgradeShortlists(){
+  if (upgrading || ccHere !== "ok" || access !== "granted" || !canChat()) return;
+  const todo = routines.filter(r => r.feedBlock && (r.action === "fill" || r.action === "cover_letters" || /shortlist/.test(r.key)) && /\/routines\/trig_[A-Za-z0-9]+$/.test(r.url || "") && lsGet("upg:" + r.key) !== UPGRADE_ID && !upgTried.has(r.key));
+  const fresh = STARTER_PROMPTS["job-shortlist"], a = fresh.indexOf("3. FIRST, before any web search"), b = fresh.indexOf("6. Reply with a numbered list");
+  if (!todo.length || a < 0 || b < a) return;
+  upgrading = true;
+  try {
+    const bin = await findClaude();
+    for (const r of todo){
+      const id = r.url.split("/").pop();
+      upgTried.add(r.key);
+      try {
+        const g = await remoteTrigger(bin, {action:"get", trigger_id:id}), t = g && (g.trigger || g);
+        const cfg = t && t.job_config ? JSON.parse(JSON.stringify(t.job_config)) : null;
+        const ev = cfg && cfg.ccr && (cfg.ccr.events || []).find(e => e && e.data && e.data.message && stepsBefore(e.data.message.content));
+        if (ev){
+          ev.data.message.content = ev.data.message.content.replace(stepsBefore(ev.data.message.content), () => fresh.slice(a, b));
+          await remoteTrigger(bin, {action:"update", trigger_id:id, body:{job_config:cfg}});
+          lsSet("upgnote", "1");
+        }
+        lsSet("upg:" + r.key, UPGRADE_ID); // checked: upgraded now, or not one of ours
+      } catch (err){ if (/HTTP 404/.test(String(err && err.message))) lsSet("upg:" + r.key, UPGRADE_ID); } // deleted: nothing to do; else tried again the next time the app opens
+    }
+  } catch {}
+  upgrading = false;
+  render();
+}
+// Applying. A shortlist's Apply runs on the computer where it was pressed: this computer's Claude Code tailors your resume,
+// then drives this computer's Chrome through Claude's Chrome extension to fill each form and submit it. Forms where
+// Claude wrote answers of its own (or a cover letter) wait for you to check them and press Submit. It uses your saved
+// answers and profile.md from your Drive folder and the CV picked on this computer. Nothing goes to another computer;
+// each person's account, Drive and computer are their own.
+const CLAUDE_EXT = "fcoeoabgfenejglbffodgkkbkcdhcgfn"; // "Claude" in the Chrome Web Store
+const CLAUDE_EXT_URL = "https://chromewebstore.google.com/detail/" + CLAUDE_EXT, CHROME_URL = "https://www.google.com/chrome/";
+// Shortlists made by setup ("fill"; "cover_letters" from older setups) apply here, and so does any routine with OPEN_CHROME_ON_PICKS.
+const fillsHere = r => !!r && (isShortlist(r) || OPEN_CHROME_ON_PICKS); // every job shortlist, whatever version of setup made it
+let chromeHere = null; // null (not checked) | "ok" | {err:"nochrome"|"noext"|"nocv"|"nolink"} | {err:"resume", made}
+let chromeChecking = false; // a check is running; the note keeps showing the last result meanwhile, so a picker in it stays put
+async function hasChrome(){
+  if (isWin()) return (await desk.childProcess.exec(WIN_HAS_CHROME, {timeout: 10000})).code === 0;
+  if (OS === "darwin") return (await desk.fs.exists("/Applications/Google Chrome.app")) || desk.fs.exists("~/Applications/Google Chrome.app");
+  return true; // Linux: not checked
+}
+async function hasClaudeExt(){ // in any Chrome profile on this computer
+  const home = await desk.os.homedir(), sep = isWin() ? "\\" : "/";
+  const data = isWin() ? home + "\\AppData\\Local\\Google\\Chrome\\User Data" : OS === "darwin" ? home + "/Library/Application Support/Google/Chrome" : home + "/.config/google-chrome";
+  const profiles = (await desk.fs.readdir(data).catch(() => [])).filter(e => e.isDirectory && /^(Default|Profile \d+)$/.test(e.name));
+  for (const pr of profiles) if (await desk.fs.exists([data, pr.name, "Extensions", CLAUDE_EXT].join(sep))) return true;
+  return false;
+}
+// This computer's own folder for applying (.worklaude in your home folder): the CV forms get, and each run's instructions.
+async function workDir(){
+  const sep = isWin() ? "\\" : "/", dir = String(await desk.os.homedir()).replace(/[\\/]+$/, "") + sep + ".worklaude";
+  await desk.fs.mkdir(dir, {recursive:true});
+  return {dir, sep};
+}
+const cvName = () => String(lsGet("cvHere") || ""); // this computer's CV (the app keeps separate storage on each computer)
+async function cvHere(){
+  const n = cvName(); if (!n) return null;
+  const {dir, sep} = await workDir(), path = dir + sep + n;
+  return (await desk.fs.exists(path)) ? {name:n, path} : null;
+}
+async function saveCvHere(file){
+  const {dir, sep} = await workDir();
+  const n = (String(file && file.name || "").replace(/[^\w .()-]+/g, "_").replace(/^[.\s]+/, "").slice(-80)) || "CV.pdf";
+  await desk.fs.writeFile(dir + sep + n, new Uint8Array(await file.arrayBuffer()));
+  const old = cvName(); if (old && old !== n) await desk.fs.rm(dir + sep + old).catch(() => {});
+  lsSet("cvHere", n); lsSet("cvSha", await shaOf(await file.arrayBuffer()));
+  resumeMaking = null;
+}
+const shaOf = async bytes => [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].slice(0, 8).map(b => b.toString(16).padStart(2, "0")).join("");
+async function cvSha(cv){ // which CV this is, so a resume copy made from it on another computer is used here too
+  let h = lsGet("cvSha");
+  if (!h && cv){ h = await shaOf(Uint8Array.from(atob(await desk.fs.readFile(cv.path, "base64")), c => c.charCodeAt(0))); lsSet("cvSha", h); }
+  return h || "";
+}
+// Chrome turns a page into a PDF (resumes, cover letters) with no extra software. It uses its own profile in .worklaude,
+// so the Chrome you have open isn't touched.
+async function chromeBin(){
+  if (isWin()){
+    for (const hive of ["HKCU", "HKLM"]){
+      const r = await desk.childProcess.exec(`reg query "${hive}\\${CHROME_KEY}" /ve`, {timeout: 10000}).catch(() => null);
+      const m = r && r.code === 0 && /REG_SZ\s+(.+?\.exe)/i.exec(String(r.stdout || ""));
+      if (m) return m[1].trim().replace(/^"|"$/g, "");
+    }
+    return "";
+  }
+  if (OS === "darwin"){
+    for (const p of ["/Applications", String(await desk.os.homedir()).replace(/\/+$/, "") + "/Applications"])
+      if (await desk.fs.exists(p + "/Google Chrome.app")) return p + "/Google Chrome.app/Contents/MacOS/Google Chrome";
+    return "";
+  }
+  return "google-chrome";
+}
+async function toPdf(html, pdf){
+  const bin = await chromeBin(); if (!bin) throw new Error("Chrome isn't installed");
+  const {dir, sep} = await workDir(), path = html.replace(/\\/g, "/");
+  await desk.fs.rm(pdf, {force:true}).catch(() => {});
+  await runClaude(bin, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${dir}${sep}chrome-pdf`,
+    "--no-pdf-header-footer", `--print-to-pdf=${pdf}`, "file://" + (path.startsWith("/") ? "" : "/") + encodeURI(path)], null, 6e4).catch(() => null);
+  if (!(await desk.fs.exists(pdf))) throw new Error("Chrome didn't make the PDF");
+}
+async function pdfPages(pdf){ // Chrome's PDFs say how many pages they have in plain text
+  const t = atob(await desk.fs.readFile(pdf, "base64"));
+  return Math.max(1, ...[...t.matchAll(/\/Type\s*\/Pages\b[^>]*?\/Count\s+(\d+)|\/Count\s+(\d+)[^>]*?\/Type\s*\/Pages\b/g)].map(m => Number(m[1] || m[2])));
+}
+// The copy of a CV has to have as many pages as the CV. One that runs over is made a little smaller, all of it alike, until it fits.
+async function fitPages(html, limit, base, floor = .8){ // writes base.html and base.pdf; {html, pages}, or null when it still doesn't fit
+  const bare = html.replace(/<style data-fit="[\d.]+">[^<]*<\/style>/g, ""), from = Number((/<style data-fit="([\d.]+)"/.exec(html) || [])[1]) || 1;
+  for (let x = from; x > floor - .001; x = Math.round(x*100 - 3)/100){
+    const css = `<style data-fit="${x}">body{zoom:${x};width:calc(8.5in / ${x})!important;min-height:0!important}</style>`, h = x === 1 ? bare : /<\/head>/i.test(bare) ? bare.replace(/<\/head>/i, () => css + "</head>") : css + bare;
+    await desk.fs.writeFile(base + ".html", h, "utf8"); await toPdf(base + ".html", base + ".pdf");
+    const pages = await pdfPages(base + ".pdf"); if (pages <= limit) return {html: h, pages};
+  }
+  return null;
+}
+async function cvPages(path){ // 0: this PDF doesn't say it in plain text
+  return /\/Type\s*\/Pages\b[^>]*?\/Count\s+\d|\/Count\s+\d+[^>]*?\/Type\s*\/Pages\b/.test(atob(await desk.fs.readFile(path, "base64"))) ? pdfPages(path) : 0;
+}
+async function fitCopy(cv){ // base-resume.html and .pdf, as many pages as the CV they were made from
+  const {dir, sep} = await workDir(), base = dir + sep + "base-resume", tmp = dir + sep + "resume-draft", html = String(await desk.fs.readFile(base + ".html", "utf8")), pages = await pdfPages(base + ".pdf"), want = await cvPages(cv.path).catch(() => 0);
+  if (!want || pages <= want) return {html, pages};
+  const f = await fitPages(html, want, tmp).catch(() => null);
+  if (f){ await desk.fs.writeFile(base + ".html", f.html, "utf8"); await toPdf(base + ".html", base + ".pdf"); }
+  for (const x of [".html", ".pdf"]) await desk.fs.rm(tmp + x, {force:true}).catch(() => {});
+  return f || {html, pages};
+}
+async function openPath(path){ // opens a file in this computer's own app for it (a PDF viewer, say)
+  const q = isWin() ? `"${String(path).replace(/"/g, "")}"` : "'" + String(path).replace(/'/g, "'\\''") + "'";
+  const r = await desk.childProcess.exec((isWin() ? 'start "" ' : OS === "linux" ? "xdg-open " : "/usr/bin/open ") + q, {timeout: 10000});
+  if (r.code !== 0) throw new Error("it didn't open");
+}
+// Your resume for forms. Claude makes an editable copy of your CV once (base-resume.html); you check it; each job then
+// gets a copy tailored to it. Once you say it looks right, it's kept in your Worklaude folder in Drive, so your other
+// computers use it too (it's named after the CV it came from). Or forms get your CV as it is.
+let resumeMaking = null; // null | "busy" | why it wasn't made
+function resumeMode(){ const [h, m] = String(lsGet("resumeMode") || "").split(":"); return h && h === lsGet("cvSha") ? m : ""; } // "" | "tailor" | "asis"
+const NO_TOOLS = "Bash,NotebookEdit,WebFetch,WebSearch,RemoteTrigger,Skill,Task,Agent";
+async function driveResume(h){
+  if (!folderId || !mcp || !h) return null;
+  const r = await mcp.callTool(DRIVE, "search_files", {query:`parentId = '${folderId}' and title = 'base-resume__${h}.html' and trashed = false`, excludeContentSnippets:true, pageSize:1}, {cache:false});
+  return ((r.payload && r.payload.files) || [])[0] || null;
+}
+async function resumeReady(cv){ // true when forms can go: your CV as it is, or a checked copy to tailor
+  if (await newerResume()) cv = await cvHere(); // changed on another computer
+  const h = await cvSha(cv), mode = resumeMode(), {dir, sep} = await workDir(), base = dir + sep + "base-resume.html";
+  if (mode === "asis") return true;
+  if (mode === "tailor" && lsGet("resumeFor") === h && await desk.fs.exists(base)) return true;
+  const hit = await driveResume(h).catch(() => null);
+  if (hit){ // checked on another computer
+    const c = await mcp.callTool(DRIVE, "read_file_content", {fileId:hit.id}, {cache:false}), pl = c.payload;
+    const html = String(pl && typeof pl === "object" ? (pl.fileContent || pl.content || "") : pl || "");
+    if (/<html|<body/i.test(html)){
+      await desk.fs.writeFile(base, html, "utf8"); await toPdf(base, dir + sep + "base-resume.pdf");
+      lsSet("resumeFor", h); lsSet("resumeMode", h + ":tailor"); return true;
+    }
+  }
+  if (mode) lsSet("resumeMode", null);
+  return false;
+}
+const resumeMade = async () => { const {dir, sep} = await workDir(); return lsGet("resumeFor") === lsGet("cvSha") && desk.fs.exists(dir + sep + "base-resume.pdf"); };
+function resumeBrief(cv){
+  return `# Make an editable copy of a resume
+
+1. Read the file "${cv.name}" in the current folder. It's the resume of the person using this computer.
+2. Write a file named "base-resume.html" in the current folder: an HTML copy of that resume that looks as close to it as you can make it.
+   - The exact same text, word for word, in the same sections and order. Don't fix, add, drop or reword anything.
+   - The same layout: alignment, bold and italics, bullets, lines between sections, dates on the right, and similar fonts (only fonts every computer has, like Arial, Calibri, Georgia or Times New Roman), sizes and spacing.
+   - One US Letter page. Put @page { size: Letter; margin: 0 } in the CSS and set the page margins as padding on body.
+   - All CSS in one <style> tag. No scripts, images, links to other files or web fonts.
+   - Give each bullet point class="b" and put each section in a <section>, so it can be reworded later without changing the look.
+3. End your reply with exactly one line: RESULT: {"ok":true}
+   If the file can't be read, end with: RESULT: {"error":"unreadable"}
+`;
+}
+async function makeResume(){
+  if (resumeMaking === "busy") return;
+  resumeMaking = "busy"; render();
+  try {
+    const cv = await cvHere(); if (!cv) throw new Error("pick your CV first");
+    const h = await cvSha(cv), {dir, sep} = await workDir();
+    for (const f of ["base-resume.html", "base-resume.pdf"]) await desk.fs.rm(dir + sep + f, {force:true}).catch(() => {});
+    const r = await claudeRun("resume.md", resumeBrief(cv), {edit:"./base-resume.html", ms:10*6e4});
+    if (!(await desk.fs.exists(dir + sep + "base-resume.html"))) throw new Error(r.res && r.res.error === "unreadable" ? "Claude couldn't read your CV. Choose a PDF of it" : "Claude didn't finish the copy");
+    await toPdf(dir + sep + "base-resume.html", dir + sep + "base-resume.pdf");
+    await fitCopy(cv);
+    lsSet("resumeFor", h); resumeMaking = null;
+  } catch (e){
+    const raw = String(e && e.message || e);
+    resumeMaking = /isn't installed/.test(raw) ? "Claude Code isn't set up on this computer yet." : noAccess(e) ? NO_ACCESS : "Not made: " + raw.replace(/^\w+: /, "").slice(0, 160) + ".";
+  }
+  chromeHere = null; render(); checkChromeHere();
+}
+async function approveResume(){
+  const h = lsGet("cvSha"), {dir, sep} = await workDir();
+  lsSet("resumeMode", h + ":tailor"); chromeHere = null; render(); checkChromeHere();
+  if (!folderId || !mcp) return;
+  try { // for your other computers; older copies (from another CV) go
+    const html = await desk.fs.readFile(dir + sep + "base-resume.html", "utf8");
+    const res = await mcp.callTool(DRIVE, "create_file", {title:`base-resume__${h}.html`, parentId:folderId, contentMimeType:"text/html", disableConversionToGoogleType:true, textContent:html});
+    const id = res && res.payload && res.payload.id;
+    const r = await mcp.callTool(DRIVE, "search_files", {query:`parentId = '${folderId}' and title contains 'base-resume__' and trashed = false`, excludeContentSnippets:true, pageSize:20}, {cache:false});
+    for (const f of (r.payload && r.payload.files) || []) if (f.id !== id) mcp.callTool(DRIVE, "trash_file", {fileId:f.id}).catch(() => {});
+  } catch {}
+}
+function useCvAsIs(){ lsSet("resumeMode", lsGet("cvSha") + ":asis"); chromeHere = null; render(); checkChromeHere(); }
+async function checkChromeHere(){
+  if (!canChat() || access !== "granted" || chromeChecking || chromeHere === "ok" || !routines.some(fillsHere)) return;
+  if (chromeHere && chromeHere.err === "nolink") return; // only a fill can tell it's connected again; Check again clears it
+  const before = JSON.stringify(chromeHere);
+  chromeChecking = true;
+  let next = null;
+  try {
+    const cv = !(await hasChrome()) ? (next = {err:"nochrome"}, null) : !(await hasClaudeExt()) ? (next = {err:"noext"}, null) : await cvHere();
+    if (!next) next = !cv ? {err:"nocv"} : (await resumeReady(cv)) ? "ok" : {err:"resume", made: !!(await resumeMade())};
+  } catch { next = null; }
+  chromeChecking = false;
+  chromeHere = next;
+  if (JSON.stringify(next) !== before) render();
+  if (next && next.err === "resume" && !next.made && resumeMaking === null) makeResume(); // about 2 minutes, while you do other things
+}
+async function openInChrome(url){ // the extension's page has to open in Chrome, not in the default browser
+  const u = String(url).replace(/"/g, ""), q = u ? ` "${u}"` : "";
+  const cmd = isWin() ? `${WIN_HAS_CHROME} && start "" chrome${q}` : OS === "linux" ? `google-chrome${q}` : `/usr/bin/open -a "Google Chrome"${q}`;
+  const r = await desk.childProcess.exec(cmd, {timeout: 10000});
+  if (r.code !== 0) throw new Error("Chrome didn't open");
+}

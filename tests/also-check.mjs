@@ -6,19 +6,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readPage, piece as pieceOf } from "./piece.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-// a Windows checkout may turn line endings into \r\n; the cutting below works on \n
-const page = fs.readFileSync(path.join(here, "..", "worklaude.html"), "utf8").replace(/\r\n/g, "\n");
+const page = readPage();
+const piece = start => pieceOf(page, start);
 
-// A const, a let or a one-line function is its line; a longer function ends at the first line that is just "}".
-function piece(start){
-  const i = page.indexOf("\n" + start);
-  if (i < 0) throw new Error("not in the page: " + start);
-  const line = page.slice(i + 1, page.indexOf("\n", i + 1));
-  if (/^(const|let) /.test(line) || line.split("{").length === line.split("}").length) return line;
-  return page.slice(i + 1, page.indexOf("\n}\n", i + 1) + 2);
-}
 
 const results = [];
 async function check(name, fn){

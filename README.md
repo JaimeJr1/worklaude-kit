@@ -178,6 +178,7 @@ MIT: see `LICENSE`.
 ## Files
 
 - `worklaude.html`: the page, with the setup screens.
+- `src/` and `build.mjs`: the page's source files, and the small script that puts them together into `worklaude.html`. Change `src/`, run `node build.mjs`, commit both. `tests/build-check.mjs` fails if the page and `src/` differ; `tests/piece.mjs` is what the other checks use to cut code out of the page.
 - `version.json`: the version number Worklaude checks to say an update is out. Raise it together with `KIT_VERSION` in the page.
 - `starter-routines.md` and `feed-block.txt`: the starter routines' instructions and the feed step every routine ends with. The page keeps an exact copy of both; change them together.
 - `scanner/find_jobs.py` and `scanner/scanner-settings.example.json`: the job scanner the shortlist runs first, and an example of its settings.

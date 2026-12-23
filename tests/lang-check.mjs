@@ -2,16 +2,9 @@
 // The pieces are cut out of worklaude.html, so this checks the code people actually get.
 //   node tests/lang-check.mjs        (exit code 1 if a check fails)
 import fs from "node:fs";
-const page = fs.readFileSync(new URL("../worklaude.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-function piece(start){
-  const i = page.indexOf("\n" + start); if (i < 0) throw new Error("not in the page: " + start);
-  const line = page.slice(i + 1, page.indexOf("\n", i + 1));
-  if (/^(const|let) /.test(line) && /;(\s*\/\/.*)?$/.test(line) && !line.startsWith("const TRANSLATE")) return line;
-  if (/^function /.test(line) && line.split("{").length === line.split("}").length) return line;
-  if (line.startsWith("const TRANSLATE")) return page.slice(i + 1, page.indexOf("`;\n", i) + 2);
-  if (line.startsWith("const LANG_WORDS")) return page.slice(i + 1, page.indexOf("};\n", i) + 2);
-  return page.slice(i + 1, page.indexOf("\n}\n", i + 1) + 2);
-}
+import { readPage, piece as pieceOf } from "./piece.mjs";
+const page = readPage();
+const piece = start => pieceOf(page, start);
 const a = page.indexOf("function postingFacts("), END = "\n} catch { return null; } }", facts = page.slice(a, page.indexOf(END, a) + END.length);
 const make = new Function("runClaude", "store", `const findClaude = async () => "claude", workDir = async () => ({dir:"/tmp"}), render = () => {}, lsGet = k => store[k], lsSet = (k, v) => { store[k] = v; };
 let jobFacts = null;\n` + [facts, ...["const clip = ", "function factsMap(){", "function keepFacts(u, text){", "function saveFacts(u, n){", "const LANG_WORDS = ", "function foreignLang(t){", "const jobTitles = ", "const toEnglish = ", "let translating = ", "const TRANSLATE = ", "async function translatePostings(){", "function inEnglish(f, x, t){"].map(piece)].join("\n")

@@ -3863,7 +3863,7 @@ async function fetchLogo(domain){
 // Updates: the kit on GitHub has version.json. When its number is higher than this page's, the app shows how to update
 // the Worklaude you already have (same link, same app; routines, answers and Drive stay). Raise KIT_VERSION here and
 // "version" in version.json together, in the same push.
-const KIT_VERSION = 21, KIT_REPO = "JaimeJr1/worklaude-kit", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/worklaude.html`;
+const KIT_VERSION = 22, KIT_REPO = "JaimeJr1/worklaude-kit", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/worklaude.html`;
 const UPDATE_MSG = `Publish the attached file as a new version of my existing Worklaude artifact, exactly as it is: use the file itself, don't retype or change it. Find it with list_artifacts (its title is Worklaude) and republish that one; don't make a new artifact. Declare the mcp capability for "Google Drive" with the tools search_files, read_file_content, create_file and trash_file, for "Gmail" with list_labels, and for "Google Calendar" with list_calendars, plus the desktop capability. Keep it pinned.`;
 let kitNew = null, updCopied = "", updGot = ""; // updGot: "" | "busy" | "ok" | "failed" (Get the update saved the new page in Downloads) // kitNew: {version, what, message} from GitHub, only when it's newer than this page
 async function checkKitVersion(){ // at most twice a day
@@ -4239,7 +4239,7 @@ function needsOf(id){ // connectors a routine can't work without (every routine 
 const extraNeeds = () => [...new Set(picked().flatMap(s => needsOf(s.id)).filter(n => n !== "Google Drive"))];
 const cvTitle = () => wiz.f.cvMode === "drive" ? String(wiz.f.cvName || "").trim() : wiz.f.cvMode === "file" ? `CV - ${String(wiz.f.name || "").trim() || "me"}` : "";
 const clean = v => String(v ?? "").replace(/[\u0000-\u001f]+/g, " ").replace(/<</g, "«").replace(/>>/g, "»").trim();
-function briefParts(){ const f = wiz.f; return [f.bCal && "Calendar", f.bNews && "News", f.bWeather && "Weather"].filter(Boolean); }
+function briefPicks(){ const f = wiz.f; return [f.bCal && "Calendar", f.bNews && "News", f.bWeather && "Weather"].filter(Boolean); }
 function reviewParts(){ const f = wiz.f; return [f.rRoutines && "what my routines found this week", f.rCal && "my calendar", f.rGoal && "my goal"].filter(Boolean); }
 function fillPrompt(id){ // plain text replacement of the template's <<...>> parts; nothing else in it changes
   const f = wiz.f, or = (v, d) => clean(v) || d, cv = cvTitle();
@@ -4247,7 +4247,7 @@ function fillPrompt(id){ // plain text replacement of the template's <<...>> par
     "job-shortlist": {"<<roles>>": clean(f.roles), "<<locations>>": clean(f.locations), '<<avoid, or "nothing in particular">>': or(f.avoid, "nothing in particular"),
       [`<<"the Google Drive file named '<name>'" or "not provided">>`]: cv ? `the Google Drive file named '${clean(cv).replace(/'/g, "’")}'` : "not provided"},
     "inbox-watch": {"<<what matters>>": clean(f.matters), '<<what to ignore, or "newsletters and promotions">>': or(f.ignore, "newsletters and promotions")},
-    "morning-brief": {"<<the parts they chose>>": briefParts().join(", "), '<<topics, or "none">>': f.bNews ? or(f.topics, "none") : "none", '<<city, or "none">>': f.bWeather ? or(f.city, "none") : "none"},
+    "morning-brief": {"<<the parts they chose>>": briefPicks().join(", "), '<<topics, or "none">>': f.bNews ? or(f.topics, "none") : "none", '<<city, or "none">>': f.bWeather ? or(f.city, "none") : "none"},
     "weekly-review": {"<<what they chose>>": reviewParts().join(", "), '<<goal, or "none">>': f.rGoal ? or(f.goal, "none") : "none"}
   }[id];
   let p = STARTER_PROMPTS[id];
@@ -4267,9 +4267,15 @@ Don't fill in, draft or submit any application, even if I reply with numbers: my
 }
 const EVERY_DAY = ["job-shortlist"]; // these always run at least once a day
 function schedOf(id){ const s = wiz.sched[id] || {}; return {days: EVERY_DAY.includes(id) ? [0,1,2,3,4,5,6] : (s.days || []).slice().sort((a,b) => a-b), times: parseTimes(s.times || "") || []}; }
+// One cron line for these days and times in that time zone, or null when one line can't say it (the minutes differ).
+function cronFrom(days, times, tz){
+  const mins = [...new Set(times.map(t => t[1]))], hours = [...new Set(times.map(t => t[0]))].sort((a,b) => a-b);
+  if (mins.length !== 1) return null;
+  return `CRON_TZ=${tz} ${mins[0]} ${hours.join(",")} * * ${days.length === 7 ? "*" : days.join(",")}`;
+}
 function cronOf(id){
-  const {days, times} = schedOf(id), hours = [...new Set(times.map(t => t[0]))].sort((a,b) => a-b);
-  return `CRON_TZ=${wiz.tz} ${times[0][1]} ${hours.join(",")} * * ${days.length === 7 ? "*" : days.join(",")}`;
+  const {days, times} = schedOf(id);
+  return cronFrom(days, times, wiz.tz) || cronFrom(days, times.map(t => [t[0], times[0][1]]), wiz.tz); // setup keeps the first minute
 }
 function uniqueKey(base){ // a key no other routine's key ends with (their clean-up searches match "<key>__")
   const taken = routines.map(r => r.key).concat(Object.values(wiz.made).map(m => m.key)).filter(Boolean);
@@ -4729,7 +4735,7 @@ function formProblem(){
   }
   if (has("inbox-watch") && !clean(f.matters)) return ["matters", "Which emails matter most to you?"];
   if (has("morning-brief")){
-    if (!briefParts().length) return ["bCal", "Pick at least one thing for the morning brief."];
+    if (!briefPicks().length) return ["bCal", "Pick at least one thing for the morning brief."];
     if (f.bNews && !clean(f.topics)) return ["topics", "Which news topics?"];
     if (f.bWeather && !clean(f.city)) return ["city", "Which city's weather?"];
   }
@@ -5856,7 +5862,7 @@ document.addEventListener("click", async ev => {
       return;
     }
     if (act === "add"){ formState = null; newWiz(2); wiz.manual = true; saveWiz(); wizRows.clear(); cc = null; render(); window.scrollTo(0, 0); return; } // the ready-made routines (the Pick step)
-    if (act === "edit"){ formState = {editing:key}; render(); return; }
+    if (act === "edit"){ formState = {editing:key}; schedAck = ""; render(); return; }
     if (act === "block"){ const r = routines.find(x => x.key === key); formState = {block:feedBlock(key), name:r.name, url:r.url}; render(); return; }
     if (act === "closeform"){ formState = null; render(); return; }
     if (act === "forget") return forgetAnswer(Number(key));
@@ -5906,6 +5912,10 @@ function parseTimes(s){
   return out.length ? out : null;
 }
 
+// The schedule (key + days + times + zone) the form last explained it could not change on claude.ai. Pressing Save
+// again with the same schedule then saves it for this page only.
+let schedAck = "";
+const schedSig = (days, times, tz) => `${tz}|${[...new Set(days)].sort((a,b) => a-b).join(",")}|${[...new Set(times.map(t => t[0] * 60 + t[1]))].sort((a,b) => a-b).join(",")}`;
 async function saveRoutine(ev){
   ev.preventDefault();
   const fail = msg => { const e = $("formerr"); e.textContent = msg; e.hidden = false; };
@@ -5927,9 +5937,33 @@ async function saveRoutine(ev){
   if (!editing){ let k = key, n = 2; while (routines.some(r => r.key === k)) k = `${key}-${n++}`; key = k; }
   const cfg = {key, name, icon:$("f-icon").value, tint: editing ? routines.find(r=>r.key===editing).tint : TINTS[routines.length % TINTS.length],
     tz, days:days.sort(), times, routine_url:url || null, cta: ctal ? {label:ctal, url:ctau, hint:""} : null};
-  if (editing){ const old = routines.find(r => r.key === editing); if (old && old.cta && ctal === old.cta.label && ctau === old.cta.url) cfg.cta.hint = old.cta.hint; }
+  const old = editing ? routines.find(r => r.key === editing) : null;
+  if (old && old.cta && ctal === old.cta.label && ctau === old.cta.url) cfg.cta.hint = old.cta.hint;
+  if (old){ if (old.feedBlock) cfg.feed_block = true; if (old.action && old.action !== "apply") cfg.action = old.action; } // an edit must not turn a shortlist into a plain routine
   const btn = $("savebtn"); btn.disabled = true; btn.textContent = "Saving…";
   try {
+    const sig = schedSig(cfg.days, times, tz), trig = /\/routines\/(trig_[A-Za-z0-9]+)$/.exec(url);
+    if (old && trig && sig !== schedSig(old.days, old.times, old.tz) && schedAck !== key + "|" + sig){
+      const cron = cronFrom(cfg.days, times, tz), noReach = why => { schedAck = key + "|" + sig;
+        return `The schedule on claude.ai was not changed, because ${why}. Nothing was saved. Change it on the routine's page on claude.ai${canChat() ? `, or turn on full access (${WHERE_PERMS()}) and press Save again` : ", or use the Worklaude app with full access"}. If you already changed it there, press Save again to save this schedule here only.`; };
+      let msg = "";
+      if (!cron) msg = "One routine can't run at times with different minutes, like 08:00 and 19:30. Use the same minutes, like 08:00 and 19:00. The schedule was not changed and nothing was saved.";
+      else if (!canChat()) msg = noReach("this page can't reach Claude Code here");
+      else if (access !== "granted") msg = noReach("full access is off");
+      else {
+        try {
+          const bin = await findClaude();
+          await remoteTrigger(bin, {action:"update", trigger_id:trig[1], body:{cron_expression:cron}}); // only the schedule: never the prompt, name or on/off
+        } catch (e){
+          const raw = String(e && e.message || e);
+          if (noAccess(e) || /^ENOTSUP\b/.test(raw) || /isn't installed/.test(raw)) msg = noReach(noAccess(e) || /^ENOTSUP\b/.test(raw) ? "full access is off" : "Claude Code isn't installed on this computer");
+          else if (/may or may not/.test(raw)) msg = "Claude didn't answer in time, so the schedule on claude.ai may not have changed. Nothing was saved. Check the routine's page, then try again.";
+          else msg = `The schedule on claude.ai was not changed (${raw.slice(0, 150)}). Nothing was saved. Try again in a moment.`;
+        }
+      }
+      if (msg){ btn.disabled = false; btn.textContent = "Save changes"; return fail(msg); }
+    }
+    schedAck = "";
     const stamp = new Date().toISOString().replace(/[:.]/g,"-");
     const res = await mcp.callTool(DRIVE, "create_file", {title:`config__${key}__${stamp}.json`, parentId:folderId, contentMimeType:"application/json", disableConversionToGoogleType:true, textContent:JSON.stringify(cfg)});
     const p = res.payload || {};

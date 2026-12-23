@@ -1,4 +1,4 @@
 {
-  "version": 21,
-  "what": "One menu with three parts: your jobs, Outreach and your routines, with the settings behind a gear at the bottom. Morning brief, Inbox watch and Weekly review show clear sections, links and earlier results. A sun and moon switch between light and dark."
+  "version": 22,
+  "what": "Setting up the Morning brief works again. Changing a routine's days or times now changes the routine itself too. The job search no longer drops jobs that say no clearance or citizenship is required."
 }
