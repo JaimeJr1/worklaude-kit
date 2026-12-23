@@ -24,7 +24,7 @@ Keep messages short and plain. They may not be technical.
 `worklaude.html` is built. Edit the files in `src/`, never `worklaude.html` directly, then:
 
 1. Run `node build.mjs` (it writes `worklaude.html`; `node build.mjs --check` only compares and exits 1 if they differ).
-2. Run the checks: `node tests/<name>-check.mjs` for each file in `tests/` (`tests/os-check.mjs` runs the real Claude Code, so leave it to CI), and `python3 tests/test_scanner.py`.
+2. Run the full test suite: `node tests/all.mjs`. It needs Google Chrome (`tests/browser-check.mjs` uses the whole page in it, with stand-ins for Claude and the connectors), Python 3 and Claude Code. Never push or merge unless all of it passes, and merge only when the pull request's checks are green too. A change to how the page talks to Claude also gets one try on a real, switched-off routine.
 3. Commit `src/` and `worklaude.html` together. People download `worklaude.html` alone, so it stays in the repository root, whole and self-contained.
 
 `src/index.html` is the page with one `<!-- include ... -->` line for each piece; `build.mjs` swaps each line for that file in `src/`. A new file in `src/js/` must be added there too (the build refuses an unused one). The script files share one scope (no import or export) and are joined in the order of their numbers, so each one may use what the earlier ones declare. Cut only between top-level statements: every file has to parse on its own. The checks in `tests/` cut their code out of the built page with `tests/piece.mjs`.
@@ -67,4 +67,4 @@ JavaScript, in `src/js/`:
 - Any field. What a person is looking for comes from their settings: the roles they typed, `role_include`, `role_exclude`, `role_focus` and `companies`. Never put one person's field in the file. The ready-made kinds of work (`FAM`) only add title words for common fields; a field with no entry there still works through the typed words.
 - Lists are per kind of work (`sources_for`). Add a list only after fetching it and reading its rows: it must exist, parse, and link straight to employers' job pages (not to a site that copies job ads). From a small or new list, use only links to known job-board sites (`SMALL_LISTS`), and say how many other links were left out.
 - When little fits, say so with the numbers (`coverage_lines`, the "THIN COVERAGE" line). Never print a short or empty batch without the reason, and never fill it with other kinds of jobs.
-- Run `python3 tests/test_scanner.py` before every push. The routine's steps live in `starter-routines.md` and in `STARTER_PROMPTS` in the page; the test fails if the two differ.
+- Run `node tests/all.mjs` before every push (`python3 tests/test_scanner.py` is the scanner's part of it). The routine's steps live in `starter-routines.md` and in `STARTER_PROMPTS` in the page; the test fails if the two differ.
