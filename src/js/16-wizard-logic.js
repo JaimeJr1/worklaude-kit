@@ -55,7 +55,7 @@ function needsOf(id){ // connectors a routine can't work without (every routine 
 const extraNeeds = () => [...new Set(picked().flatMap(s => needsOf(s.id)).filter(n => n !== "Google Drive"))];
 const cvTitle = () => wiz.f.cvMode === "drive" ? String(wiz.f.cvName || "").trim() : wiz.f.cvMode === "file" ? `CV - ${String(wiz.f.name || "").trim() || "me"}` : "";
 const clean = v => String(v ?? "").replace(/[\u0000-\u001f]+/g, " ").replace(/<</g, "«").replace(/>>/g, "»").trim();
-function briefParts(){ const f = wiz.f; return [f.bCal && "Calendar", f.bNews && "News", f.bWeather && "Weather"].filter(Boolean); }
+function briefPicks(){ const f = wiz.f; return [f.bCal && "Calendar", f.bNews && "News", f.bWeather && "Weather"].filter(Boolean); }
 function reviewParts(){ const f = wiz.f; return [f.rRoutines && "what my routines found this week", f.rCal && "my calendar", f.rGoal && "my goal"].filter(Boolean); }
 function fillPrompt(id){ // plain text replacement of the template's <<...>> parts; nothing else in it changes
   const f = wiz.f, or = (v, d) => clean(v) || d, cv = cvTitle();
@@ -63,7 +63,7 @@ function fillPrompt(id){ // plain text replacement of the template's <<...>> par
     "job-shortlist": {"<<roles>>": clean(f.roles), "<<locations>>": clean(f.locations), '<<avoid, or "nothing in particular">>': or(f.avoid, "nothing in particular"),
       [`<<"the Google Drive file named '<name>'" or "not provided">>`]: cv ? `the Google Drive file named '${clean(cv).replace(/'/g, "’")}'` : "not provided"},
     "inbox-watch": {"<<what matters>>": clean(f.matters), '<<what to ignore, or "newsletters and promotions">>': or(f.ignore, "newsletters and promotions")},
-    "morning-brief": {"<<the parts they chose>>": briefParts().join(", "), '<<topics, or "none">>': f.bNews ? or(f.topics, "none") : "none", '<<city, or "none">>': f.bWeather ? or(f.city, "none") : "none"},
+    "morning-brief": {"<<the parts they chose>>": briefPicks().join(", "), '<<topics, or "none">>': f.bNews ? or(f.topics, "none") : "none", '<<city, or "none">>': f.bWeather ? or(f.city, "none") : "none"},
     "weekly-review": {"<<what they chose>>": reviewParts().join(", "), '<<goal, or "none">>': f.rGoal ? or(f.goal, "none") : "none"}
   }[id];
   let p = STARTER_PROMPTS[id];
@@ -551,7 +551,7 @@ function formProblem(){
   }
   if (has("inbox-watch") && !clean(f.matters)) return ["matters", "Which emails matter most to you?"];
   if (has("morning-brief")){
-    if (!briefParts().length) return ["bCal", "Pick at least one thing for the morning brief."];
+    if (!briefPicks().length) return ["bCal", "Pick at least one thing for the morning brief."];
     if (f.bNews && !clean(f.topics)) return ["topics", "Which news topics?"];
     if (f.bWeather && !clean(f.city)) return ["city", "Which city's weather?"];
   }

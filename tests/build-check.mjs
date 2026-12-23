@@ -26,6 +26,13 @@ check("the page's main script parses as JavaScript", () => {
   new vm.Script(page.slice(start, end), {filename: "worklaude.html (main script)"});
 });
 
+// All of src/js shares one scope: a second function with the same name silently replaces the first everywhere.
+check("no top-level function name is used twice", () => {
+  const names = [...page.matchAll(/^(?:async )?function ([\w$]+)/gm)].map(m => m[1]), twice = names.filter((n, i) => names.indexOf(n) !== i);
+  if (names.length < 300) throw new Error("only " + names.length + " functions found");
+  if (twice.length) throw new Error("used twice: " + twice.join(", "));
+});
+
 check("piece() cuts a function and throws on a missing piece", () => {
   if (!piece(page, "function render(){").endsWith("\n}")) throw new Error("render() was not cut whole");
   let threw = false;

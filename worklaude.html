@@ -3863,7 +3863,7 @@ async function fetchLogo(domain){
 // Updates: the kit on GitHub has version.json. When its number is higher than this page's, the app shows how to update
 // the Worklaude you already have (same link, same app; routines, answers and Drive stay). Raise KIT_VERSION here and
 // "version" in version.json together, in the same push.
-const KIT_VERSION = 21, KIT_REPO = "JaimeJr1/worklaude-kit", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/worklaude.html`;
+const KIT_VERSION = 22, KIT_REPO = "JaimeJr1/worklaude-kit", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/worklaude.html`;
 const UPDATE_MSG = `Publish the attached file as a new version of my existing Worklaude artifact, exactly as it is: use the file itself, don't retype or change it. Find it with list_artifacts (its title is Worklaude) and republish that one; don't make a new artifact. Declare the mcp capability for "Google Drive" with the tools search_files, read_file_content, create_file and trash_file, for "Gmail" with list_labels, and for "Google Calendar" with list_calendars, plus the desktop capability. Keep it pinned.`;
 let kitNew = null, updCopied = "", updGot = ""; // updGot: "" | "busy" | "ok" | "failed" (Get the update saved the new page in Downloads) // kitNew: {version, what, message} from GitHub, only when it's newer than this page
 async function checkKitVersion(){ // at most twice a day
@@ -4239,7 +4239,7 @@ function needsOf(id){ // connectors a routine can't work without (every routine 
 const extraNeeds = () => [...new Set(picked().flatMap(s => needsOf(s.id)).filter(n => n !== "Google Drive"))];
 const cvTitle = () => wiz.f.cvMode === "drive" ? String(wiz.f.cvName || "").trim() : wiz.f.cvMode === "file" ? `CV - ${String(wiz.f.name || "").trim() || "me"}` : "";
 const clean = v => String(v ?? "").replace(/[\u0000-\u001f]+/g, " ").replace(/<</g, "«").replace(/>>/g, "»").trim();
-function briefParts(){ const f = wiz.f; return [f.bCal && "Calendar", f.bNews && "News", f.bWeather && "Weather"].filter(Boolean); }
+function briefPicks(){ const f = wiz.f; return [f.bCal && "Calendar", f.bNews && "News", f.bWeather && "Weather"].filter(Boolean); }
 function reviewParts(){ const f = wiz.f; return [f.rRoutines && "what my routines found this week", f.rCal && "my calendar", f.rGoal && "my goal"].filter(Boolean); }
 function fillPrompt(id){ // plain text replacement of the template's <<...>> parts; nothing else in it changes
   const f = wiz.f, or = (v, d) => clean(v) || d, cv = cvTitle();
@@ -4247,7 +4247,7 @@ function fillPrompt(id){ // plain text replacement of the template's <<...>> par
     "job-shortlist": {"<<roles>>": clean(f.roles), "<<locations>>": clean(f.locations), '<<avoid, or "nothing in particular">>': or(f.avoid, "nothing in particular"),
       [`<<"the Google Drive file named '<name>'" or "not provided">>`]: cv ? `the Google Drive file named '${clean(cv).replace(/'/g, "’")}'` : "not provided"},
     "inbox-watch": {"<<what matters>>": clean(f.matters), '<<what to ignore, or "newsletters and promotions">>': or(f.ignore, "newsletters and promotions")},
-    "morning-brief": {"<<the parts they chose>>": briefParts().join(", "), '<<topics, or "none">>': f.bNews ? or(f.topics, "none") : "none", '<<city, or "none">>': f.bWeather ? or(f.city, "none") : "none"},
+    "morning-brief": {"<<the parts they chose>>": briefPicks().join(", "), '<<topics, or "none">>': f.bNews ? or(f.topics, "none") : "none", '<<city, or "none">>': f.bWeather ? or(f.city, "none") : "none"},
     "weekly-review": {"<<what they chose>>": reviewParts().join(", "), '<<goal, or "none">>': f.rGoal ? or(f.goal, "none") : "none"}
   }[id];
   let p = STARTER_PROMPTS[id];
@@ -4735,7 +4735,7 @@ function formProblem(){
   }
   if (has("inbox-watch") && !clean(f.matters)) return ["matters", "Which emails matter most to you?"];
   if (has("morning-brief")){
-    if (!briefParts().length) return ["bCal", "Pick at least one thing for the morning brief."];
+    if (!briefPicks().length) return ["bCal", "Pick at least one thing for the morning brief."];
     if (f.bNews && !clean(f.topics)) return ["topics", "Which news topics?"];
     if (f.bWeather && !clean(f.city)) return ["city", "Which city's weather?"];
   }
