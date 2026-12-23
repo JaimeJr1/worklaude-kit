@@ -189,7 +189,7 @@ The app shows text from job sites, e-mails and AI runs, and it can also start pr
 
 ### 4.4 Updates
 
-- Built with electron-builder, published on this repository's GitHub Releases, installed by electron-updater: `dmg` and `zip` for Mac, `nsis` for Windows unless the Store route wins (4.5). **[call]**
+- Built with electron-builder, published on this repository's GitHub Releases, installed by electron-updater: `dmg` and `zip` for Mac, `nsis` for Windows (4.5). **[call]**
 - It downloads quietly and shows "Restart to update". It never restarts while Claude is filling in a form.
 - The page's own update note and `version.json` stay for today's version and are hidden in the app.
 - The job scanner still comes from `main` on every run, so a scanner fix reaches everyone at once, as now.
@@ -200,13 +200,12 @@ The app shows text from job sites, e-mails and AI runs, and it can also start pr
 |---|---|---|---|
 | Mac | Yes. Without it a Mac blocks the app, and updates don't work at all | $99 a year (Apple Developer Program) | The owner enrolls: legal name, two-factor login, legal age |
 | Windows, direct download | To show who made it | From $9.99 a month (Microsoft Artifact Signing) | Individuals only in the US or Canada. Even signed, Windows warns until enough people have installed it, which Microsoft says can take weeks |
-| Windows, Microsoft Store | Alternative | Not checked | Microsoft says Store apps never get that warning. Whether a Store app may install and start Claude Code is **[to prove]** |
 
 **Mac [call]:** signed from the first copy given to anyone else.
 
 **Windows: people download it from the web page, like on a Mac [owner, 2026-12-23].** `nsis` with electron-updater. Signed if the owner lives in the US or Canada and wants to pay for it; if not, it goes out unsigned at no cost. Either way Windows first shows a blue "Windows protected your PC" window, so the download page has a picture of it with "More info, then Run anyway". Signing makes the warning fade as more people install it; unsigned, it may stay.
 
-**The Microsoft Store can be added later [call].** Store apps never get that warning, and a Store-shaped copy could start Claude Code and reach the sign-in page **[tested on GitHub's Windows computer]**. Cost, countries and rules still have to be read on Microsoft's pages.
+**No Microsoft Store [owner, 2026-12-23].**
 
 ### 4.6 Download page
 
@@ -275,7 +274,7 @@ Each line gets a check in the app before launch.
 
 Each stage ends with something that works and has its own plan.
 
-1. **Prove the rest** (throwaway): save to Drive and read back identical, then bin the test file; large files; finish a sign-in in a separate folder, with the owner's own account; install, sign in and read on Windows; fill in one form from the app; which Windows route (4.5). Send the letter to Anthropic. *If saving can't be made exact, stop and rethink.*
+1. **Prove the rest** (throwaway): save to Drive and read back identical, then bin the test file; large files; finish a sign-in in a separate folder, with the owner's own account; install, sign in and read on Windows; fill in one form from the app; direct download on Windows (4.5). Send the letter to Anthropic. *If saving can't be made exact, stop and rethink.*
 2. **The app with today's screens:** window, bridge, safety, stored results. The owner can use it daily.
 3. **The six screens**, and the Apply checklist.
 4. **Installers**, once Anthropic has said yes: signing, updates, download page, new name.
@@ -285,7 +284,7 @@ Each stage ends with something that works and has its own plan.
 
 - Stage 1: a Windows computer to test on. No second Claude plan: the first setup on a new account is done by a friend who already pays for Claude, in stage 5, once Anthropic has said yes.
 - Stage 1: which country they live in, for the Windows route.
-- Stage 4: the new name. Paying is decided at launch, not before: Apple's $99 a year is recommended, because without it Macs block the app and updates don't work there. Windows starts with the Store if it fits, or with the warning. Microsoft's signing is optional.
+- Stage 4: the new name. Paying is decided at launch, not before: Apple's $99 a year is recommended, because without it Macs block the app and updates don't work there. Windows starts with the warning. Microsoft's signing is optional.
 - Stage 5: three to five people to try it.
 
 ## 11. Left to the builder
