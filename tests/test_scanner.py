@@ -58,6 +58,8 @@ NOT_A_CITIZEN_REQUIREMENT = [
     "No security clearance required.",
     "Security clearance is not required for this role.",
     "This role does not require U.S. citizenship.",
+    "You do not need to be a US citizen.",
+    "US citizenship isn't required.",
     "You will work on government clearance automation software.",
 ]
 STILL_CITIZENS_ONLY = [
@@ -65,6 +67,13 @@ STILL_CITIZENS_ONLY = [
     "Must be a US citizen. Visa sponsorship is not available.",
     "Must be able to obtain a security clearance.",
     "An active security clearance is not required, but you must be a US citizen.",
+    "Security clearance not required to start but must be obtainable.",
+    "We cannot hire without a security clearance.",
+    "Applicants without a security clearance will not be considered.",
+    "This position is not remote and requires a security clearance.",
+    "Not open to visa holders as US citizenship is required.",
+    "Candidates who do not hold a security clearance must be eligible for one.",
+    "If you do not have a security clearance you must be able to obtain one.",
 ]
 FILLER = " You will build software with a small team, learn from mentors and ship real features."
 
