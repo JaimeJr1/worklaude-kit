@@ -6,6 +6,7 @@ import fs from "node:fs"; import os from "node:os"; import path from "node:path"
 const win = process.platform === "win32";
 export const SERVER = "claude.ai Google Drive";
 export const lastRun = {};
+const CWD = () => { const d = path.join(os.tmpdir(), "wl-proof-cwd"); fs.mkdirSync(d, {recursive: true}); return d; }; // always the same one: Claude Code keeps a folder for each place it runs in
 export function claudeBin(){
   const home = os.homedir();
   const p = (win ? [home + "\\.local\\bin\\claude.exe"] : ["/opt/homebrew/bin/claude", home + "/.local/bin/claude", "/usr/local/bin/claude"]).find(x => fs.existsSync(x));
@@ -34,11 +35,11 @@ export function tieAnswers(ids, answers){
 }
 export function driveCalls(calls, {timeoutMs = 60000, env = process.env, killAfter = 0} = {}){
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wl-proof-")), file = path.join(dir, "settings.json");
-  const hold = {type: "command", command: win ? "powershell -NoProfile -Command Start-Sleep 60" : "sleep 60"};
+  const hold = {type: "command", command: win ? "powershell -NoProfile -Command Start-Sleep 60" : "i=0; while [ $i -lt 300 ] && kill -0 $PPID 2>/dev/null; do sleep 0.2; i=$((i+1)); done"};
   fs.writeFileSync(file, JSON.stringify({hooks: {UserPromptSubmit: [{hooks: [hold, ...calls.map(c => ({type: "mcp_tool", server: SERVER, tool: c.tool, input: c.input}))]}]}}), {mode: 0o600});
   return new Promise((resolve, reject) => {
     const t = Date.now(), events = []; let buf = "", got = null, ai = false, why = "";
-    const child = spawn(claudeBin(), ["-p", "--model", "haiku", "--output-format", "stream-json", "--verbose", "--include-hook-events", "--no-session-persistence", "--max-turns", "1", "--tools", "", "--settings", file, "--", "ok"], {cwd: dir, env: cleanEnv(env), stdio: ["ignore", "pipe", "pipe"], windowsHide: true});
+    const child = spawn(claudeBin(), ["-p", "--model", "haiku", "--output-format", "stream-json", "--verbose", "--include-hook-events", "--no-session-persistence", "--max-turns", "1", "--tools", "", "--settings", file, "--", "ok"], {cwd: CWD(), env: cleanEnv(env), stdio: ["ignore", "pipe", "pipe"], windowsHide: true});
     const timer = setTimeout(() => { why = `no answer after ${timeoutMs} ms`; child.kill("SIGKILL"); }, timeoutMs);
     if (killAfter) setTimeout(() => { why = "cut short"; child.kill("SIGKILL"); }, killAfter);
     child.stderr.on("data", () => {});
@@ -70,4 +71,54 @@ export function driveCalls(calls, {timeoutMs = 60000, env = process.env, killAft
 export async function readFiles(ids){
   const r = await driveCalls(ids.map(fileId => ({tool: "read_file_content", input: {fileId}}))), t = tieAnswers(ids, r.answers);
   if (t.error) throw new Error(t.error); return t.map;
+}
+// Always base64: Claude Code replaces ${...} in what a hook passes on, and base64 can't contain it.
+const createInput = ({title, parentId, mime, data, convert = false}) => ({title, parentId, contentMimeType: mime, ...(convert ? {} : {disableConversionToGoogleType: true}), base64Content: data.toString("base64")});
+
+export const DIRECT_MAX = 1024 * 1024; // more than this and Claude Code stops: use the other way
+export async function saveFile(f){
+  if (f.data.length > DIRECT_MAX + 4096 || /\$\{/.test(f.title)) return saveBySwap(f);
+  const {answers: [a]} = await driveCalls([{tool: "create_file", input: createInput(f)}], {killAfter: f.killAfter, timeoutMs: 120000});
+  if (!a.ok) throw new Error(a.error);
+  if (!a.value.id || a.value.title !== f.title) throw new Error("no file came back"); return {id: a.value.id};
+}
+// The way back: the AI calls the tool with a marker, and a hook puts the real content in before the tool runs.
+export function saveBySwap(f){
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wl-proof-")), T = "mcp__claude_ai_Google_Drive__create_file", ans = path.join(dir, "answer.json"), file = path.join(dir, "settings.json");
+  fs.writeFileSync(ans, JSON.stringify({hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: createInput(f)}}), {mode: 0o600});
+  fs.writeFileSync(file, JSON.stringify({hooks: {PreToolUse: [{matcher: T, hooks: [{type: "command", command: win ? `cmd /c type "${ans}"` : `cat '${ans}'`}]}]}}), {mode: 0o600});
+  return new Promise((resolve, reject) => {
+    const t = Date.now(); let out = "";
+    const child = spawn(claudeBin(), ["-p", "--model", "haiku", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--max-turns", "4", "--permission-mode", "dontAsk", "--tools", "ToolSearch", "--allowedTools", "ToolSearch," + T, "--settings", file, "--", 'Call the Google Drive create_file tool exactly once with title "@@1". Then reply only: done.'], {cwd: CWD(), env: cleanEnv(), stdio: ["ignore", "pipe", "ignore"], windowsHide: true});
+    const timer = setTimeout(() => child.kill("SIGKILL"), 120000);
+    child.stdout.setEncoding("utf8"); child.stdout.on("data", d => out += d); child.on("error", reject);
+    child.on("close", () => {
+      clearTimeout(timer); fs.rmSync(dir, {recursive: true, force: true}); Object.assign(lastRun, {ms: Date.now() - t, aiStarted: true});
+      const said = [];
+      for (const l of out.split("\n")){ let m; try { m = JSON.parse(l); } catch { continue; }
+        for (const x of m.type === "user" && Array.isArray(m.message.content) ? m.message.content : []) if (x.type === "tool_result"){ const s = typeof x.content === "string" ? x.content : (x.content || []).map(y => y.text || "").join(""); try { const v = JSON.parse(s); if (v.id && v.title === f.title) return resolve({id: v.id}); } catch {} if (s) said.push(s.slice(0, 120)); } }
+      reject(new Error("not saved: " + said.join(" / ")));
+    });
+  });
+}
+// The exact bytes: Drive's download, called the ordinary way. Claude Code puts the file on this computer and says where.
+export function readExact(id){
+  const T = "mcp__claude_ai_Google_Drive__download_file_content", root = path.join(os.homedir(), ".claude", "projects") + path.sep;
+  return new Promise((resolve, reject) => {
+    let buf = "", bytes = null, said = "";
+    const child = spawn(claudeBin(), ["-p", "--model", "haiku", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--max-turns", "4", "--permission-mode", "dontAsk", "--tools", "ToolSearch", "--allowedTools", "ToolSearch," + T, "--", `Call the Google Drive download_file_content tool exactly once with fileId ${id}. Then reply only: done.`], {cwd: CWD(), env: cleanEnv(), stdio: ["ignore", "pipe", "ignore"], windowsHide: true});
+    const timer = setTimeout(() => child.kill("SIGKILL"), 120000);
+    child.on("error", reject); child.stdout.setEncoding("utf8");
+    child.stdout.on("data", d => {
+      buf += d; let i;
+      while ((i = buf.indexOf("\n")) >= 0){
+        let m = null; try { m = JSON.parse(buf.slice(0, i)); } catch {} buf = buf.slice(i + 1);
+        if (bytes || !m || m.type !== "user" || !Array.isArray(m.message.content)) continue;
+        const text = m.message.content.filter(x => x.type === "tool_result").map(x => typeof x.content === "string" ? x.content : (x.content || []).map(y => y.text || "").join("\n")).join("\n");
+        const at = /saved to (.+?[\\/]tool-results[\\/][^\s"]+)/.exec(text); said += text.slice(0, 160);
+        if (at && text.includes(id) && path.resolve(at[1]).startsWith(root)) try { bytes = fs.readFileSync(at[1]); child.kill("SIGTERM"); } catch (e){ said += e.code; } // read now: Claude Code removes it when the run ends
+      }
+    });
+    child.on("close", () => { clearTimeout(timer); bytes ? resolve(bytes) : reject(new Error("no download: " + said.slice(0, 200))); });
+  });
 }
