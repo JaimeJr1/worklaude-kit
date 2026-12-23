@@ -98,6 +98,7 @@ Never send, delete, archive or label anything. Only read.
 
 FEED
 In the feed result, the headline is the count, for example "2 emails need you" (status "nothing_new" if none). Don't put sender addresses or email text in the feed.
+Details: one sentence for each email that needs me, starting with who it is from. Then one sentence that starts with "Skipped" for the rest.
 ```
 
 ---
@@ -126,6 +127,8 @@ Keep the whole brief readable in under a minute.
 
 FEED
 Headline: the single most useful line, for example "3 events today, first at 10:00".
+Details: short parts, each starting with a label and a colon, for example "Calendar: ... Tech: ... Weather: ...". Leave out what was not chosen.
+Links: one for each story, with the story's title as its label.
 ```
 
 ---
@@ -153,6 +156,8 @@ Keep it under 15 lines.
 
 FEED
 Headline: the week in one line, for example "Good week: 4 applications, 2 replies".
+Chips: numbers first, for example "4 applications", "2 replies".
+Details: short parts, each starting with a label and a colon, for example "Next week: ... Applications: ... Dates: ... Failed: ... Calendar: ...". Worklaude shows each part under its own heading.
 ```
 
 ---

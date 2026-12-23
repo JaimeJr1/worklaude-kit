@@ -118,8 +118,8 @@ await check("a search that starts, or the app closing, saves the waiting words r
 await check("the box starts empty when something is already saved, and the screen says where to find it", () => {
   const w = world({saved: "Airbus"});
   same(w.box(), "", "the box");
-  must(w.html().includes("press Manage routines on Today"), "no word on where the saved words are");
-  must(/id="managebtn"[^>]*>Manage routines/.test(page), "the page has no Manage routines button any more");
+  must(w.html().includes("open Settings (the gear in the menu)"), "no word on where the saved words are");
+  must(/class="gear" data-act="page" data-key="manage" aria-label="Settings"/.test(page), "the menu has no gear any more");
 });
 await check("Save with an empty box saves nothing, and no popup shows", async () => {
   const w = world({saved: "Airbus"});

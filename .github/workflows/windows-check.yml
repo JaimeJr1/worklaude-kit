@@ -39,6 +39,9 @@ jobs:
           node tests/lang-check.mjs
           node tests/resume-check.mjs
           node tests/order-check.mjs
+          node tests/theme-check.mjs
+          node tests/menu-check.mjs
+          node tests/review-check.mjs
   scanner:
     name: Job scanner (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}

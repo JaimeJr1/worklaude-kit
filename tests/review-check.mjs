@@ -1,0 +1,33 @@
+// The page of a routine's result (brief, inbox, weekly review): node tests/review-check.mjs [page]
+import fs from "node:fs";
+const page = fs.readFileSync(process.argv[2] || new URL("../worklaude.html", import.meta.url), "utf8");
+const from = page.indexOf("const isReview"), to = page.indexOf("let oldRun");
+const P = new Function(`const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"), ICONS = {mail: "[mail]", chart: "[chart]", calendar: "[cal]", bell: "[bell]", book: "[book]", bag: "[bag]"}, TILE = ["#000"], RUN_RE = /claude\\.ai\\/code/, safeUrl = u => /^https:/.test(u) ? u : null; ${page.slice(from, to)}; return {isReview, briefParts, briefNumbers, weekSpan, briefHtml};`)();
+let bad = 0;
+const is = (name, got, want) => { const yes = JSON.stringify(got) === JSON.stringify(want); console.log((yes ? "ok   " : "FAIL ") + name + (yes ? "" : "  got " + JSON.stringify(got))); if (!yes) bad++; };
+is("labels become headings", P.briefParts("Rejections: A, B x3, C. Pending: test + call (due ~May 9); quiz was due May 2. Next week: do the test, apply. Zed waits until July 2031."),
+  [{label: "Rejections", lines: ["A, B x3, C"]}, {label: "Pending", lines: ["Test + call (due ~May 9); quiz was due May 2"]}, {label: "Next week", lines: ["Do the test, apply", "Zed waits until July 2031"]}]);
+is("a time, a link and a colon inside a sentence are not labels", P.briefParts("Calendar: free from 10:30. One half-done run failed: no answer. See https://example.com/a.").map(p => p.label), ["Calendar"]);
+is("no labels: plain text", P.briefParts("Two applications and no answers."), [{label: "", lines: ["Two applications and no answers"]}]);
+is("text before the first label is kept", P.briefParts("All good. To do: Rest.").map(p => [p.label, p.lines.length]), [["", 1], ["To do", 1]]);
+is("two labels in a row", P.briefParts("Failed: none. Calendar: free.").map(p => p.label), ["Failed", "Calendar"]);
+is("nothing written", [P.briefParts(""), P.briefParts(null)], [[], []]);
+is("numbers apart from notes", P.briefNumbers(["~40 jobs listed", "8 calls", "Test due May 9", "", "1,204 seen"]), {nums: [{n: "~40", what: "jobs listed"}, {n: "8", what: "calls"}, {n: "1,204", what: "seen"}], notes: ["Test due May 9"]});
+is("no chips", P.briefNumbers(undefined), {nums: [], notes: []});
+is("the week is the routine's own, not this computer's", /^\D*5\b/.test(P.weekSpan(Date.parse("2031-05-12T00:05:00Z"), "America/New_York").split(" to ")[0]) && /11/.test(P.weekSpan(Date.parse("2031-05-12T00:05:00Z"), "America/New_York").split(" to ")[1]), true);
+const html = P.briefHtml({chips: ["3 replies <b>", "1 call"], details: "Calendar: free. Next week: <img>. Failed: x."}, {chips: ["5 replies <b>", "2 calls"]}, {icon: "chart", tint: "violet"});
+is("what to do next comes first", html.indexOf("Next week") < html.indexOf("Calendar"), true);
+is("the week before is beside the number", html.includes("5 the week before"), true);
+is("nothing from the result is run as page code", /<img|<b>/.test(html), false);
+const mail = {icon: "mail", tint: "blue"}, count = (h, x) => h.split(x).length - 1;
+const inbox = P.briefHtml({chips: ["2 emails checked"], details: "Example Labs sent an update: not selected. No reply needed. Sam wrote and waits for an answer. Skipped a bank notice."}, null, mail);
+is("in a mail routine each e-mail is a row, with what to do beside it", [count(inbox, "[mail]"), inbox.includes("not selected. No reply needed")], [2, true]);
+is("what was skipped is small print", /bsmall">Skipped a bank notice\./.test(inbox), true);
+is("one number is a pill, not a lone tile", [inbox.includes("bnums"), inbox.includes("<li>2 emails checked</li>")], [false, true]);
+is("nothing but skipped mail: still shown", /bpart[\s\S]*Checked 2 emails/.test(P.briefHtml({details: "Checked 2 emails, both adverts."}, null, mail)), true);
+const day = P.briefHtml({details: "Calendar: no events. Tech: chips. Politics: none. Weather not requested.", links: [{label: "A story", url: "https://www.example.com/a"}, {label: "bad", url: "javascript:alert(1)"}, {label: "run", url: "https://claude.ai/code/session_x"}]}, null, {icon: "calendar", tint: "teal"});
+is("a brief: its parts, without what was not asked for", [count(day, 'class="bpart"'), day.includes("not requested")], [3, false]);
+is("links to stories, never a script or the run itself", [count(day, "<a "), day.includes("<span>example.com</span>"), day.includes("javascript:")], [1, true, false]);
+is("a result without anything written", P.briefHtml({}, null, mail).trim(), "");
+is("which routine", [{key: "weekly-review", name: "x"}, {key: "a", name: "Weekly review"}, {key: "inbox-watch", name: "Inbox watch"}].map(P.isReview), [true, true, false]);
+process.exit(bad ? 1 : 0);

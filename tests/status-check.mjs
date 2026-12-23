@@ -36,7 +36,7 @@ const same = (a, b, msg) => must(JSON.stringify(a) === JSON.stringify(b), `${msg
 const PIECES = ["const DONE_STATUS = ", "function numsIn(kind, id){", "const saveNums = ", "function fillState(id){", "const doneFor = ",
   "const HOLD_FOR = ", "function openJobs(id, items){", "function openList(key){", "const pausedHere = ", "let pauseBusy = ", "async function syncPause(){",
   "const skipWait = ", "function busyOn(id){", "function skipOpen(key){", "function skipDue(){", "function openNoteHtml(x){",
-  "let lastStatus = ", "const plural = ", "const listed = ", "function waitingOn(today){", "function statusOf(today, coming){", "function statusHtml(st, here){",
+  "let lastStatus = ", "const plural = ", "const listed = ", "function waitingOn(today){", "function statusOf(today, coming, mine = 0){", "function statusHtml(st, here){",
   "function runLock(r, now = Date.now()){", "const lockNote = "];
 const LOGIC = ["let fillPhase = '', access = 'granted', ccHere = 'ok', lastView = null;", ...PIECES.map(piece),
   "return {openJobs, openList, syncPause, skipOpen, skipDue, openNoteHtml, statusOf, statusHtml, runLock, lockNote, skipWait, set: o => { if ('fillPhase' in o) fillPhase = o.fillPhase; if ('access' in o) access = o.access; if ('ccHere' in o) ccHere = o.ccHere; if ('lastView' in o) lastView = o.lastView; }};"].join("\n");
@@ -242,6 +242,7 @@ await check("Status: jobs ready to apply to, and nothing going on", () => {
   same(w.P.statusOf([row(jobs(6))], NEXT).text, "6 jobs are ready for you to apply to.", "ready");
   same(w.P.statusOf([row(jobs(1))], NEXT).text, "1 job is ready for you to apply to.", "one ready");
   same(w.P.statusOf([{r: NEWS, status: "worked"}], []).text, "Nothing is running and nothing waits for you.", "idle with no run coming");
+  same(w.P.statusOf([{r: NEWS, status: "worked"}], [], 1).text, "Nothing is running. 1 thing is under Waiting on you.", "it agrees with the Waiting on you card");
 });
 await check("Status: a routine still switched off by an older version says so", () => {
   const w = world({applied: {f1: [1, 2, 3, 4, 5, 6]}, marks: {[R.key]: "trig_abc"}});
@@ -260,7 +261,7 @@ await check("The line opens the routine it is about, except on that routine's ow
 await check("The page draws the line on Today and on an open routine, from one place", () => {
   must(page.includes(`<div id="status" hidden></div>`), "no place for it on Today");
   const render = piece("function render(){");
-  must(render.includes("skipDue();") && render.includes(`lastStatus = lastFetch && today.length ? statusOf(today, nexts) : null;`) && render.includes(`setHtml($("status"), statusHtml(lastStatus, ""));`), "render does not draw it");
+  must(render.includes("skipDue();") && render.includes(`lastStatus = lastFetch && today.length ? statusOf(today, nexts, (w => w ? w.items.length + (w.ready ? 1 : 0) : 0)(waitingItems())) : null;`) && render.includes(`setHtml($("status"), statusHtml(lastStatus, ""));`), "render does not draw it");
   must(piece("function detailHtml(x){").includes("${statusHtml(lastStatus, r.key)}"), "an open routine does not show it");
   must(page.includes(`ev.target.closest(".row,.status")`), "pressing the line opens nothing");
   must(page.includes(`if (act === "skipopen") return skipOpen(key);`), "the link does not use skipOpen");
