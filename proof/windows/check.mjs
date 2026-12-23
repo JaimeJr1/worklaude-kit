@@ -4,6 +4,7 @@ import assert from "node:assert/strict"; import {spawn, spawnSync} from "node:ch
 const how = process.argv[2], win0 = fileURLToPath(new URL("../window", import.meta.url)), dir = fs.mkdtempSync(path.join(os.homedir(), "wl-check-")), out = path.join(dir, "check.json");
 fs.writeFileSync(path.join(dir, "check"), "1"); fs.writeFileSync(path.join(os.tmpdir(), "wl-proof-dir"), dir);
 const env = {...process.env, PROOF_DIR: dir, PROOF_CHECK: "1", PROOF_INSTALL: "1"};
+if (how === "store") fs.rmSync(path.join(os.homedir(), ".local", "bin", "claude.exe"), {force: true}); // so that this one has to install it too
 if (how === "store"){ // started the way the Start menu starts it, so it gets no settings from here
   const r = spawnSync("powershell.exe", ["-NoProfile", "-Command", "$p = Get-AppxPackage WorklaudeProof; if (-not $p) { exit 3 }; Start-Process ('shell:AppsFolder\\' + $p.PackageFamilyName + '!ProofWindow')"], {encoding: "utf8"}); assert.equal(r.status, 0, r.stderr || "the Store shape isn't installed");
 } else spawn(how === "dir" ? path.join(win0, "dist", "win-unpacked", "Proof Window.exe") : createRequire(path.join(win0, "package.json"))("electron"), how === "dir" ? [] : [win0], {env, stdio: "inherit"});
@@ -14,5 +15,5 @@ while (!fs.existsSync(out) && Date.now() - t < 6 * 6e4){ // a black window would
 }
 assert.ok(fs.existsSync(out), "the window never finished its check"); await new Promise(r => setTimeout(r, 500));
 const r = JSON.parse(fs.readFileSync(out, "utf8")); console.log(how, r, "black windows seen:", [...windows]);
-assert.equal(r.exe, true, "claude.exe isn't in the usual folder"); assert.match(r.version, /\d+\.\d+/); assert.match(r.signin, /^https:\/\/claude\.(ai|com)\//); assert.equal(r.store, how === "store"); assert.equal(windows.size, 0);
+assert.ok(r.install, "it never had to install Claude Code"); assert.equal(r.exe, true, "claude.exe isn't in the usual folder"); assert.match(r.version, /\d+\.\d+/); assert.match(r.signin, /^https:\/\/claude\.(ai|com)\//); assert.equal(r.store, how === "store"); assert.equal(windows.size, 0);
 console.log(how + " passed"); process.exit(0);
