@@ -1,0 +1,43 @@
+name: Windows proof
+# Stage 1 of the downloadable app: can an app window install Claude Code, find it and start a sign-in on Windows?
+# Nobody signs in here, and nothing is given to anyone.
+on:
+  push:
+    branches: [app-design]
+    paths: ["proof/**", ".github/workflows/proof-windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node proof/parse-test.mjs
+      - name: Get the window's parts
+        working-directory: proof/window
+        run: npm ci --no-audit --no-fund
+      - name: From a plain window
+        run: node proof/windows/check.mjs dev
+      - name: Package it, as a folder and in the Store's shape
+        working-directory: proof/window
+        run: npx electron-builder --win dir appx --publish never
+      - name: From the packaged window
+        run: node proof/windows/check.mjs dir
+      - name: Install the Store shape, signed with a certificate made here
+        shell: powershell
+        run: |
+          $c = New-SelfSignedCertificate -Type Custom -Subject "CN=Worklaude Proof" -KeyUsage DigitalSignature -FriendlyName proof -CertStoreLocation Cert:\CurrentUser\My -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          Export-Certificate -Cert $c -FilePath proof.cer | Out-Null
+          Import-Certificate -FilePath proof.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $tool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          $appx = Get-ChildItem proof\window\dist\*.appx | Select-Object -First 1
+          & $tool.FullName sign /fd SHA256 /sha1 $c.Thumbprint $appx.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Add-AppxPackage $appx.FullName
+      - name: From the Store shape
+        run: node proof/windows/check.mjs store

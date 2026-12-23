@@ -45,8 +45,8 @@ try {
   }
   console.log("turned into a Google Doc");
   const line = "Built a drone for a class, 2026", dir = fs.mkdtempSync(path.join(os.tmpdir(), "wl-cv-"));
-  fs.writeFileSync(dir + "/cv.txt", line + "\n"); execFileSync("/usr/bin/textutil", ["-convert", "docx", dir + "/cv.txt", "-output", dir + "/cv.docx"]);
-  for (const [title, mime, data] of [["CV pdf", "application/pdf", makePdf(20000, line)], ["CV word", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", fs.readFileSync(dir + "/cv.docx")]]){
+  fs.writeFileSync(dir + "/cv.txt", line + "\n"); const mac = process.platform === "darwin"; if (mac) execFileSync("/usr/bin/textutil", ["-convert", "docx", dir + "/cv.txt", "-output", dir + "/cv.docx"]); else console.log("  (the Word file is only tested on a Mac)");
+  for (const [title, mime, data] of [["CV pdf", "application/pdf", makePdf(20000, line)], ...(mac ? [["CV word", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", fs.readFileSync(dir + "/cv.docx")]] : [])]){
     try { const {id} = await saveFile({title, parentId: folder, mime, data, convert: true}); say((await readFiles([id])).get(id).toString().includes(line), title + " text comes back"); } catch (e){ say(false, `${title}: ${String(e.message).slice(0, 200)}`); }
   }
   fs.rmSync(dir, {recursive: true, force: true});

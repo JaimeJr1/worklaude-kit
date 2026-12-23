@@ -46,6 +46,8 @@ Inside A, two smaller choices:
 
 ## 3. What the person sees
 
+The look is `mockups/setup-screens.html` **[owner, 2026-12-23]**: words on one side, a moving picture on a coloured field on the other, named steps, and a % that counts up. Only real progress moves the %: each step is a fifth of it, an answer counts when it is filled in, and 100% means the daily search is set up. The first search itself never shows a %. A skipped CV counts as a finished step. Nothing moves for people who turned motion off.
+
 Six screens. Each has one main button, says what happens next, and remembers where you were if you close the app. "Back" works everywhere except while something is being created.
 
 ```
@@ -160,7 +162,8 @@ This is the part most likely to go wrong, so it has its own rules.
 
 Claude Code can call a connector tool by itself through a hook (a documented hook type, `mcp_tool`). The app starts `claude -p` with a settings file that lists the exact calls, takes the answers from the hook events, and stops the run before the AI starts.
 
-- Listing 100 files took 3.4 seconds; reading 8 files at once took 4 seconds. All 8 matched exactly **[tested]**.
+- Listing 100 files took 3.4 seconds; reading 8 files at once took 4 seconds. All 8 matched **[tested]**, but only against a second read by the same tool: that tool changes text (it adds backslashes, joins spaces and garbles some emoji). So JSON is saved in plain ASCII and read with `proof/parse.mjs`. Exact bytes come only from the download tool **[tested]**.
+- Claude Code replaces `${...}` in what a hook passes on, so every save is sent as base64. Up to 1 MB goes this way in about 3 seconds without the AI. Above that it stops, so larger files go the other way (the AI passes a marker, a hook puts the file in): 5 MB in 10 seconds, identical **[tested]**.
 - Stopped before the AI, the run reported no tokens and no cost **[tested]**.
 - Saving uses the same path and is **[to prove]**, including large files. No test has written to Drive yet.
 

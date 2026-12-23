@@ -2,7 +2,7 @@
 // hook on UserPromptSubmit, and a hook that only waits holds the run until every answer is in. Then the run is stopped.
 // Proof for stage 1, not product code.
 import {spawn} from "node:child_process";
-import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import {asciiJson} from "./parse.mjs";
 const win = process.platform === "win32";
 export const SERVER = "claude.ai Google Drive";
 export const lastRun = {};
@@ -35,7 +35,7 @@ export function tieAnswers(ids, answers){
 }
 export function driveCalls(calls, {timeoutMs = 60000, env = process.env, killAfter = 0} = {}){
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wl-proof-")), file = path.join(dir, "settings.json");
-  const hold = {type: "command", command: win ? "powershell -NoProfile -Command Start-Sleep 60" : "i=0; while [ $i -lt 300 ] && kill -0 $PPID 2>/dev/null; do sleep 0.2; i=$((i+1)); done"};
+  const hold = win ? {type: "command", shell: "powershell", command: "$p=(Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId; foreach($i in 1..120){ if(-not (Get-Process -Id $p -ErrorAction SilentlyContinue)){break}; Start-Sleep -Milliseconds 500 }"} : {type: "command", command: "i=0; while [ $i -lt 300 ] && kill -0 $PPID 2>/dev/null; do sleep 0.2; i=$((i+1)); done"};
   fs.writeFileSync(file, JSON.stringify({hooks: {UserPromptSubmit: [{hooks: [hold, ...calls.map(c => ({type: "mcp_tool", server: SERVER, tool: c.tool, input: c.input}))]}]}}), {mode: 0o600});
   return new Promise((resolve, reject) => {
     const t = Date.now(), events = []; let buf = "", got = null, ai = false, why = "";
@@ -85,8 +85,8 @@ export async function saveFile(f){
 // The way back: the AI calls the tool with a marker, and a hook puts the real content in before the tool runs.
 export function saveBySwap(f){
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wl-proof-")), T = "mcp__claude_ai_Google_Drive__create_file", ans = path.join(dir, "answer.json"), file = path.join(dir, "settings.json");
-  fs.writeFileSync(ans, JSON.stringify({hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: createInput(f)}}), {mode: 0o600});
-  fs.writeFileSync(file, JSON.stringify({hooks: {PreToolUse: [{matcher: T, hooks: [{type: "command", command: win ? `cmd /c type "${ans}"` : `cat '${ans}'`}]}]}}), {mode: 0o600});
+  fs.writeFileSync(ans, asciiJson({hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: createInput(f)}}), {mode: 0o600});
+  fs.writeFileSync(file, JSON.stringify({hooks: {PreToolUse: [{matcher: T, hooks: [win ? {type: "command", shell: "powershell", command: `[Console]::Out.Write([IO.File]::ReadAllText('${ans.replace(/'/g, "''")}'))`} : {type: "command", command: `cat '${ans}'`}]}]}}), {mode: 0o600});
   return new Promise((resolve, reject) => {
     const t = Date.now(); let out = "";
     const child = spawn(claudeBin(), ["-p", "--model", "haiku", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--max-turns", "4", "--permission-mode", "dontAsk", "--tools", "ToolSearch", "--allowedTools", "ToolSearch," + T, "--settings", file, "--", 'Call the Google Drive create_file tool exactly once with title "@@1". Then reply only: done.'], {cwd: CWD(), env: cleanEnv(), stdio: ["ignore", "pipe", "ignore"], windowsHide: true});
