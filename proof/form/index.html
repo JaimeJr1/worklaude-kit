@@ -1,0 +1,13 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Practice application form</title>
+<style>body{font:16px system-ui;max-width:640px;margin:40px auto}label,fieldset{display:block;margin:18px 0}input,select,textarea{font:inherit;display:block;margin-top:6px;width:100%}input[type=radio]{display:inline;width:auto}</style>
+<h1>Practice application form</h1><p>Example Robotics, Software engineer intern. This is a test on this computer. Nothing is sent to anyone.</p>
+<form id="f"><label>Full name<input name="name" required></label><label>E-mail<input name="email" type="email" required></label>
+<label>Year of study<select name="year"><option value="">Choose</option><option>First year</option><option>Second year</option><option>Third year</option><option>Fourth year</option></select></label>
+<fieldset><legend>Do you need visa sponsorship?</legend><label><input type="radio" name="visa" value="yes"> Yes</label><label><input type="radio" name="visa" value="no"> No</label></fieldset>
+<label>Tell us about a project you are proud of<textarea name="project" rows="5"></textarea></label><label>Resume (PDF)<input name="resume" type="file" accept=".pdf"></label><button>Submit application</button></form><p id="said"></p>
+<script>
+const f=document.getElementById("f"),send=async s=>{const r=f.resume.files[0],o=Object.fromEntries(["name","email","year","visa","project"].map(k=>[k,f[k].value]));
+if(r)o.resume={name:r.name,size:r.size,sha:[...new Uint8Array(await crypto.subtle.digest("SHA-256",await r.arrayBuffer()))].map(b=>b.toString(16).padStart(2,"0")).join("")};
+await fetch("/state",{method:"POST",body:JSON.stringify({...o,submitted:!!s})})};
+f.addEventListener("input",()=>send());f.addEventListener("change",()=>send());f.addEventListener("submit",e=>{e.preventDefault();send(true);document.getElementById("said").textContent="Submitted (test only)."});
+</script></html>

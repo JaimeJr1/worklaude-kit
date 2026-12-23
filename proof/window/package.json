@@ -1,0 +1,3 @@
+{"name": "worklaude-proof", "version": "0.0.1", "private": true, "main": "main.js", "description": "Stage 1 proof, not a product", "author": "worklaude-kit",
+ "devDependencies": {"electron": "45.8.2", "electron-builder": "*"},
+ "build": {"appId": "io.github.worklaude-kit.proof", "productName": "Proof Window", "mac": {"identity": null}, "files": ["main.js"]}}
