@@ -7,20 +7,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readPage, piece as pieceOf } from "./piece.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const page = fs.readFileSync(process.argv[2] || path.join(here, "..", "worklaude.html"), "utf8").replace(/\r\n/g, "\n");
+const page = readPage(process.argv[2]);
+const piece = start => pieceOf(page, start);
 
-// A one-line const ends with its line; a top-level function ends at the first line that is just "}".
-function piece(start){
-  const i = page.indexOf("\n" + start);
-  if (i < 0) throw new Error("not in the page: " + start);
-  const line = page.slice(i + 1, page.indexOf("\n", i + 1));
-  if (/^(const|let) /.test(line) && line.trimEnd().endsWith(";")) return line;
-  if (/^(async )?function /.test(line) && line.split("{").length === line.split("}").length) return line;
-  const end = page.indexOf("\n}\n", i + 1);
-  return page.slice(i + 1, end + 2);
-}
 // A const or let on a single line, with or without a trailing comment.
 function line(start){
   const i = page.indexOf("\n" + start);

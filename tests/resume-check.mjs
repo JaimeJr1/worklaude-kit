@@ -2,15 +2,9 @@
 // and a version made on another computer. Claude, Chrome, Drive and the disk are stand-ins.
 //   node tests/resume-check.mjs        (exit code 1 if a check fails)
 import fs from "node:fs";
-const page = fs.readFileSync(new URL("../worklaude.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-function piece(start){
-  const i = page.indexOf("\n" + start); if (i < 0) throw new Error("not in the page: " + start);
-  const line = page.slice(i + 1, page.indexOf("\n", i + 1));
-  if (/^(const|let) /.test(line) && /;(\s*\/\/.*)?$/.test(line)) return line;
-  if (/^(async )?function /.test(line) && line.split("{").length === line.split("}").length) return line;
-  if (line.startsWith("const RESUME_PROMPT")) return page.slice(i + 1, page.indexOf("`;\n", i) + 2);
-  return page.slice(i + 1, page.indexOf("\n}\n", i + 1) + 2);
-}
+import { readPage, piece as pieceOf } from "./piece.mjs";
+const page = readPage();
+const piece = start => pieceOf(page, start);
 const PIECES = ["const clean = ", "const NO_ACCESS", "const noAccess", "let resumeSaved", "let resumeWork", "let resumeErr", "const RESUME_STEPS", "function resumeDraft(){", "function saveDraft(d){", "const resumeStep = ", "function resumeDiff(was, now){", "const numbersIn = ",
   "function putEdits(html, edits){", "const RESUME_UNSAFE", "const RESUME_PROMPT", "async function askResume(", "async function tellResume(text){", "function undoResume(){", "async function useResume(){", "async function setResume(html, stamp){", "async function shareResume(", "async function newerResume(){",
   "async function fitPages(", "async function cvPages(path){", "async function fitCopy(cv){", "function resumeMode(){", "const cvName = ", "async function saveCvHere(file){", "const shaOf = ", "async function cvUpload(title, file){"].map(piece).join("\n");

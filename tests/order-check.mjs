@@ -1,12 +1,9 @@
 // Checks the menu's order: dragged tabs stay where they were put, and one that comes or goes doesn't upset the rest.
 //   node tests/order-check.mjs        (exit code 1 if a check fails)
 import fs from "node:fs";
-const page = fs.readFileSync(new URL("../worklaude.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-function piece(start){
-  const i = page.indexOf("\n" + start); if (i < 0) throw new Error("not in the page: " + start);
-  const line = page.slice(i + 1, page.indexOf("\n", i + 1));
-  return line.split("{").length === line.split("}").length ? line : page.slice(i + 1, page.indexOf("\n}\n", i + 1) + 2);
-}
+import { readPage, piece as pieceOf } from "./piece.mjs";
+const page = readPage();
+const piece = start => pieceOf(page, start);
 const make = new Function("store", "screen", `const lsGet = k => store[k] ?? null, lsSet = (k, v) => { store[k] = v; }, render = () => {}, navTabs = () => screen.now.map(k => ({dataset: {tab: k}}));
 ${["function tabOrder(){", "function inOrder(tabs, order){", "function keepTabs(){"].map(piece).join("\n")}
 return {tabOrder, inOrder, keepTabs};`);

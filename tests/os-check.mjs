@@ -9,26 +9,17 @@ import os from "node:os";
 import path from "node:path";
 import cp from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { readPage, piece as pieceOf } from "./piece.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-// a Windows checkout may turn line endings into \r\n; the cutting below works on \n
-const page = fs.readFileSync(path.join(here, "..", "worklaude.html"), "utf8").replace(/\r\n/g, "\n");
+const page = readPage();
+const piece = start => pieceOf(page, start);
 const WIN = process.platform === "win32";
 
 const inst = /const cmd = isWin\(\) \? "([^"]*install\.ps1[^"]*)" : "([^"]*install\.sh[^"]*)";/.exec(page);
 if (!inst) throw new Error("install command not found in the page");
 if (process.argv[2] === "install-command"){ process.stdout.write(WIN ? inst[1] : inst[2]); process.exit(0); }
 
-// A one-line const ends with its line; a top-level function ends at the first line that is just "}".
-function piece(start){
-  const i = page.indexOf("\n" + start);
-  if (i < 0) throw new Error("not in the page: " + start);
-  const line = page.slice(i + 1, page.indexOf("\n", i + 1));
-  if (/^(const|let) /.test(line) && line.trimEnd().endsWith(";")) return line;
-  if (/^(async )?function /.test(line) && line.split("{").length === line.split("}").length) return line; // a one-line function
-  const end = page.indexOf("\n}\n", i + 1);
-  return page.slice(i + 1, end + 2);
-}
 
 // --- the desktop app's API, as desktop.d.ts describes it ---------------------------------------------------------
 function spawnLike(command, args = [], o = {}){

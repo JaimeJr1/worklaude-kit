@@ -4,13 +4,9 @@
 // only records what it was asked. The real claude command and the network are never used.
 //   node tests/edit-check.mjs        (exit code 1 if a check fails)
 import fs from "node:fs";
-const page = fs.readFileSync(new URL("../worklaude.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-function piece(start){
-  const i = page.indexOf("\n" + start); if (i < 0) return "";
-  const line = page.slice(i + 1, page.indexOf("\n", i + 1));
-  if (/^(const|let) /.test(line) && line.trimEnd().endsWith(";")) return line;
-  return line.split("{").length === line.split("}").length ? line : page.slice(i + 1, page.indexOf("\n}\n", i + 1) + 2);
-}
+import { readPage, piece as pieceOf } from "./piece.mjs";
+const page = readPage();
+const piece = start => pieceOf(page, start);
 const PIECES = ["function parseTimes(s){", "function validTz(tz)", "const noAccess = ", "function writeErrorText(e, what){", "function cronFrom(", "let schedAck = ", "const schedSig = ", "async function saveRoutine(ev){"];
 const LOGIC = `let formState = null;\n${PIECES.map(piece).join("\n")}\nreturn {saveRoutine, ack: () => schedAck, setAck: v => { schedAck = v; }, state: () => formState, setState: v => { formState = v; }};`;
 
