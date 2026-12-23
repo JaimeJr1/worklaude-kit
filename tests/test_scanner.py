@@ -54,6 +54,18 @@ WELCOME = [
     "International students are encouraged to apply.",
     "Students on F-1 status are eligible for this internship.",
 ]
+NOT_A_CITIZEN_REQUIREMENT = [
+    "No security clearance required.",
+    "Security clearance is not required for this role.",
+    "This role does not require U.S. citizenship.",
+    "You will work on government clearance automation software.",
+]
+STILL_CITIZENS_ONLY = [
+    "US citizenship is required; no exceptions.",
+    "Must be a US citizen. Visa sponsorship is not available.",
+    "Must be able to obtain a security clearance.",
+    "An active security clearance is not required, but you must be a US citizen.",
+]
 FILLER = " You will build software with a small team, learn from mentors and ship real features."
 
 
@@ -89,6 +101,18 @@ class Wording(unittest.TestCase):
             self.assertEqual(judge(GREEN_CARD, s)["verdict"], "drop", s)           # a green card is not citizenship
             self.assertEqual(judge(US_CITIZEN, s)["verdict"], "keep", s)
             self.assertEqual(judge(SAID_NOTHING, s)["verdict"], "check", s)
+
+    def test_not_required_is_not_a_citizenship_requirement(self):
+        for s in NOT_A_CITIZEN_REQUIREMENT:
+            for p in (STUDENT_VISA, GREEN_CARD):
+                got = judge(p, s)
+                self.assertNotEqual(got["reason"], "US citizenship or clearance required", s)
+                self.assertNotEqual(got["verdict"], "drop", s)
+
+    def test_requirement_with_a_no_nearby_still_drops(self):
+        for s in STILL_CITIZENS_ONLY:
+            self.assertEqual(judge(STUDENT_VISA, s)["verdict"], "drop", s)
+        self.assertEqual(judge(STUDENT_VISA, STILL_CITIZENS_ONLY[3])["reason"], "US citizenship or clearance required")
 
     def test_us_person_wording_lets_permanent_residents_through(self):
         for s in US_PERSON_ONLY:

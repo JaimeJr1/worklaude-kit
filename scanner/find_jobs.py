@@ -1418,8 +1418,21 @@ CITIZEN = [re.compile(p) for p in (
     r"(must|need to|required to|shall)\s+be\s+(a |an )?(u\.?s\.?a?\.?|united states|american)\s+(citizen|national)",
     r"(require[sd]?|requiring|proof of|due to)\b[^.;]{0,40}?(u\.?s\.?a?\.?|united states)\s+citizenship",
     r"(u\.?s\.?|united states)\s+citizens?\s+only",
-    r"(security|secret|top secret|ts/sci|dod|government)\s+clearance",
+    r"(security|secret|top secret|ts/sci|dod|government)\s+clearance(?!\s+(automation|software|system|platform|tool|process|management|product|service))",
 )]
+NEG_BEFORE = re.compile(r"\b(no|not|without|never)\b|n't\b")
+NEG_AFTER = re.compile(r"^\s*(is|are|will be|be)?\s*(not|never)\b|^\s*(is|are)n't\b")
+
+
+def first_hit(regs, low):
+    """First match of regs in low that is not negated ("no clearance required", "does not require US citizenship")."""
+    for r in regs:
+        for m in r.finditer(low):
+            before = re.split(r"[,:]|\bbut\b", low[max(0, m.start() - 30):m.start()])[-1]
+            after = re.split(r"[,:]|\bbut\b", low[m.end():m.end() + 25])[0]
+            if not (NEG_BEFORE.search(before) or NEG_AFTER.search(after) or NEG_BEFORE.search(m.group())):
+                return m
+    return None
 US_PERSON = [re.compile(p) for p in (
     r"(must|need to|required to|shall)\s+be\s+(a |an )?(u\.?s\.?a?\.?|united states|american)\s+person",
     r"\bu\.?s\.? persons?\b",
@@ -1470,8 +1483,8 @@ def judge(text, regs, fast):
     for s in sents:
         low = s.lower()
         mneg = next((m for m in (r.search(low) for r in NO_SPONSOR) if m), None)
-        mcit = next((m for m in (r.search(low) for r in CITIZEN) if m), None)
-        mper = None if mcit else next((m for m in (r.search(low) for r in US_PERSON) if m), None)
+        mcit = first_hit(CITIZEN, low)
+        mper = None if mcit else first_hit(US_PERSON, low)
         if mcit or mper:
             cit.append(snip(s, mcit or mper))
             citizens_only = citizens_only or bool(mcit)
