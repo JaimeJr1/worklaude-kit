@@ -128,7 +128,7 @@ for (const [title, data] of Object.entries(cases)) assert.ok((await readBack(tit
 **Files:** Create `proof/window/main.js`, `proof/window/package.json`, `proof/form/index.html`, `proof/form/server.mjs`
 
 **Interfaces:**
-- Produces: a window with one button that starts `claude -p --chrome` with the same arguments as `claudeRun` in `src/js/10-answers-briefs.js:223`.
+- Produces: a window with one button that starts `claude -p --chrome` with the same arguments as `claudeRun` in `src/js/10-answers-briefs.js:226`.
 
 - [ ] **Step 1: Make the practice form.** Name, e-mail, a drop-down, a yes/no choice, a long answer, a file for the resume, and Submit. The server listens on `127.0.0.1`, writes every field change to `state.json`, and sets `submitted: true` if Submit is ever pressed.
 - [ ] **Step 2: Check Claude's Chrome extension.** If it isn't there, the owner adds it and signs in (2 minutes).
