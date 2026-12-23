@@ -2,7 +2,7 @@
 
 Status: approved by the owner on 2026-12-23. Nothing here is built yet.
 
-Marks used below: **[owner]** the owner decided it. **[call]** my choice, open to correction. **[tested]** tried for real on a Mac on 2026-12-23 with Claude Code 2.1.352, reading only: nothing was written to anyone's Drive. **[to prove]** not tried yet; stage 1 settles it.
+Marks used below: **[owner]** the owner decided it. **[call]** my choice, open to correction. **[tested]** tried for real on 2026-12-23 and 24 with Claude Code 2.1.352, on a Mac unless it says otherwise. Saving was tried only in a test folder, which was binned afterwards. **[to prove]** not tried yet; stage 1 settles it.
 
 ## 1. What this is and why
 
@@ -87,15 +87,15 @@ Six screens. Each has one main button, says what happens next, and remembers whe
 **1. Welcome.** Someone without a paid plan or a Google account gets a link to each here, before anything is installed.
 
 **2. Claude.** Pressing Sign in:
-1. looks for Claude Code in the places today's page looks. If it is missing, it runs Anthropic's own installer (`install.sh` on a Mac, `install.ps1` on Windows). About 7 seconds on the owner's Mac **[tested]**; Windows **[to prove]**.
-2. runs `claude auth login --claudeai`, which opens the browser **[tested up to the browser page; finishing it is to prove]**.
+1. looks for Claude Code in the places today's page looks. If it is missing, it runs Anthropic's own installer (`install.sh` on a Mac, `install.ps1` on Windows). About 7 seconds on the owner's Mac **[tested]**. On GitHub's Windows computer it works too **[tested]**; a person's own PC **[to prove]**.
+2. runs `claude auth login --claudeai`, which opens the browser. The person approves there and comes back signed in: 17 seconds, with no terminal and no code to copy **[tested on a Mac]**. If nobody approves, the app stops it after a time limit and nothing is left running **[tested]**.
 3. waits for it to finish, then checks with `claude auth status`.
 
 Somebody already signed in skips all this and sees only "Signed in as". If the plan can't run Claude Code, the screen says so and links to the plans page. An API key login counts as not signed in, as it does today.
 
 The app never shows a box for a login code and never reads Claude's stored login. If the browser can't hand the sign-in back, "Try again" restarts it. After two failed tries the screen offers "Sign in another way", which opens Claude Code's own sign-in in a terminal window: a rare way out, not a normal step. **[call, because Anthropic's rules forbid passing logins through another app]**
 
-**3. Google Drive.** Connect opens claude.ai/settings/connectors in the browser. Meanwhile the app runs `claude mcp list` every few seconds. That takes about 4 seconds, doesn't run the AI **[tested]**, and shows whether Drive is connected. The app moves on as soon as it is. `claude mcp login` might open Google's page directly and save a step **[to prove]**; if it does, Connect uses it.
+**3. Google Drive.** Connect opens claude.ai/settings/connectors in the browser. Meanwhile the app runs `claude mcp list` every few seconds. That takes about 4 seconds, doesn't run the AI **[tested]**, and shows whether Drive is connected. The app moves on as soon as it is. `claude mcp login` might open Google's page directly and save a step **[to prove, with an account that has no Drive connected yet]**; if it does, Connect uses it.
 
 If the Drive already has a Worklaude folder with routines in it, setup ends here and the person's feed opens. That is how a second computer, or someone coming from today's version, starts.
 
@@ -165,7 +165,6 @@ Claude Code can call a connector tool by itself through a hook (a documented hoo
 - Listing 100 files took 3.4 seconds; reading 8 files at once took 4 seconds. All 8 matched **[tested]**, but only against a second read by the same tool: that tool changes text (it adds backslashes, joins spaces and garbles some emoji). So JSON is saved in plain ASCII and read with `proof/parse.mjs`. Exact bytes come only from the download tool **[tested]**.
 - Claude Code replaces `${...}` in what a hook passes on, so every save is sent as base64. Up to 1 MB goes this way in about 3 seconds without the AI. Above that it stops, so larger files go the other way (the AI passes a marker, a hook puts the file in): 5 MB in 10 seconds, identical **[tested]**.
 - Stopped before the AI, the run reported no tokens and no cost **[tested]**.
-- Saving uses the same path and is **[to prove]**, including large files. No test has written to Drive yet.
 
 How it behaves:
 
@@ -243,7 +242,7 @@ Each message says what happened and what to press next.
 | Setup stops halfway | Opening the app again carries on from there. No second folder and no second routine, as in today's code |
 | First search fails or never reports | After 3 hours: "The search didn't finish", Run it again, Open the run in Claude |
 | A Claude Code update breaks something | "Worklaude can't talk to Claude right now", with the last known state still showing |
-| Closing the window while Claude fills in forms | "Claude is still filling in 3 forms": Keep going, or Stop and close |
+| Closing the window while Claude fills in forms | "Claude is still filling in 3 forms": Keep going, or Stop and close. Claude Code doesn't stop when the app closes **[tested]**, so "Stop" has to end it |
 
 ## 6. Risks
 
