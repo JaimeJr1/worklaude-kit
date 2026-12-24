@@ -104,15 +104,15 @@ const base = (title, text) => ({id: "f" + sha(title).slice(0, 8), title, parentI
 
 await check("1. Drive's approved copy comes back whole, not with backslashes", W({drive: [...used().drive, base(`base-resume__${BASE.cvSha}.html`, GOOD)]}), async (a, pc) => {
   pc.chrome(1); pc.ext(1); await loaded(a); await ls(a, BASE); await apply(a); await a.until("a fill", async () => pc.runs().some(r => r.kind === "fill" && r.ev === "end"), 30000);
-  const html = pc.wl("base-resume.html"); must(!/\\[<>*_`~]/.test(html) && html.startsWith("<!DOCTYPE html>") && html.includes("search_tools for a*b"), "saved as: " + JSON.stringify(html)); must(!pc.runs().some(r => r.kind === "resume"), "a copy was made anyway"); });
+  const html = pc.wl("base-resume.html"); must(!/\\[<>*_`~]/.test(html) && html.startsWith("<!DOCTYPE html>") && html.includes("search_tools for a*b"), "saved as: " + JSON.stringify(html)); must(!pc.runs().some(r => r.kind === "resume"), "a copy was made anyway"); await a.until("idle", "filling.size === 0", 40000); });
 await check("1. a copy from another computer doesn't replace the CV with escaped text", W({drive: [...used().drive, base("my-resume__2099-01-01T00-00-00-000Z.html", GOOD)]}), async (a, pc) => {
   pc.chrome(1); pc.ext(1); await loaded(a); await ls(a, ASIS); await apply(a); await a.until("a fill", async () => pc.runs().some(r => r.kind === "fill" && r.ev === "end"), 30000); await sleep(500);
-  must(!/\\</.test(pc.wl("base-resume.html") || ""), "escaped copy saved"); });
+  must(!/\\</.test(pc.wl("base-resume.html") || ""), "escaped copy saved"); await a.until("idle", "filling.size === 0", 40000); });
 await check("3. added but not signed in: the press waits for Check again, no loop, then goes on", W(), async (a, pc) => {
   pc.chrome(1); pc.ext(1); pc.mode({nolink: true}); await loaded(a); await ls(a, ASIS); await apply(a); await a.until("a run", async () => ends(pc) >= 1, 20000); await sleep(1500);
   const n = ends(pc), s = await st(a); must(/Before the first form/.test(s.card) && s.applyPress && JSON.parse(s.applyPress).fired === 0, "the press isn't kept: " + JSON.stringify(s));
   await sleep(7000); must(ends(pc) === n, "it started again by itself (a loop)"); pc.mode({}); await a.press('[data-wiz="chromehere"]');
-  await a.until("it goes on", async () => ends(pc) >= n + 2, 25000); must(!(await st(a)).err.some(e => /isn't connected/.test(e)), "the old error stays: " + JSON.stringify((await st(a)).err)); });
+  await a.until("it goes on", async () => ends(pc) >= n + 2, 25000); must(!(await st(a)).err.some(e => /isn't connected/.test(e)), "the old error stays: " + JSON.stringify((await st(a)).err)); await a.until("idle", "filling.size === 0", 40000); });
 await check("5. a newer list while the press waits: the old list stays, and the press starts", W(), async (a, pc) => {
   pc.chrome(0); await loaded(a); await ls(a, ASIS); await apply(a); await a.until("card", `/Before the first form/.test(document.querySelector("#access").innerText)`);
   pc.put("fake/drive.json", pc.drive().concat(result("job-shortlist", 0, {headline: "2 new jobs", details: "Found 2.", items: [{n: 1, company: "Newco 1", role: "Intern", url: "https://jobs.example.com/n1"}, {n: 2, company: "Newco 2", role: "Intern", url: "https://jobs.example.com/n2"}]})));
