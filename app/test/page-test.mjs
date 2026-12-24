@@ -292,9 +292,29 @@ await check("the name shown is wlHost.name; the Drive folder, the routines' prom
   const folder = await p.run(`__t.drive.filter(f => f.mimeType === "application/vnd.google-apps.folder").map(f => f.title)`);
   must(made.length === 1 && made[0].includes('(the "Worklaude" folder)') && /Worklaude/.test(made[0]), "the routine's prompt changed");
   must(!/Workamigo/.test(made[0]), "the app's name got into a routine's prompt");
-  must(folder.join() === "Worklaude", "the Drive folder is called " + folder.join());
+  must(folder.join() === "Workamigo", "the Drive folder is called " + folder.join());
   const id = await p.run(`findClaude().then(() => 1)`); must(id === 1, "findClaude");
-  const old = await p.run(`typeof FOLDER_NAME === "string" && FOLDER_NAME + "|" + OLD_FOLDER_NAME`); must(old === "Worklaude|Routine feed", "the folder names changed: " + old);
+  const old = await p.run(`FOLDER_NAMES.join("|")`); must(old === "Workamigo|Worklaude|Routine feed", "the folder names changed: " + old);
+});
+
+// Which folder in Drive is used: every mix of the three names, and an empty one next to one that is in use
+{
+  const F = "application/vnd.google-apps.folder", N = ["Workamigo", "Worklaude", "Routine feed"], conf = parent => ({...config("job-shortlist", "Daily job shortlist", "bag", EVERY, [[12, 0]], {action: "fill"}), id: "c-" + parent, parentId: parent});
+  const mixes = [...Array(8).keys()].map(m => N.filter((_, i) => m & 1 << i)).map(on => ({on, full: on, want: on[0] || null})).concat([{on: N, full: ["Worklaude"], want: "Worklaude"}, {on: N, full: ["Routine feed"], want: "Routine feed"}, {on: N.slice(0, 2), full: [], want: "Workamigo"}]);
+  for (const x of mixes) await check(`folders in Drive: ${x.on.join(" + ") || "none"}${x.full === x.on ? "" : ", in use: " + (x.full.join() || "none")}`, {drive: x.on.flatMap((n, i) => [{id: "f-" + n, title: n, mimeType: F, createdTime: at(900 - i)}, ...(x.full.includes(n) ? [conf("f-" + n)] : [])])}, async p => {
+    await p.until("Drive to answer", `folderState === "ready" || folderState === "missing"`);
+    const got = await p.run(`({id: folderId || null, name: folderName, made: __t.drive.filter(f => f.mimeType === ${JSON.stringify(F)}).length})`);
+    must(got.id === (x.want && "f-" + x.want) && got.name === (x.want || "Workamigo") && got.made === x.on.length, JSON.stringify(got));
+  });
+}
+
+// Before removing the app: its routines run in the cloud, so they are switched off first
+await check("Settings: Stop my routines switches off this feed's routines only, says so, and starts the same ones again", used({triggers: [...used().triggers, {id: "trig_mine", name: "My own", enabled: true, cron_expression: "x", created_at: at(500), mcp_connections: [], job_config: {ccr: {environment_id: "e", events: []}}}, {id: "trig_off", name: "Off before", enabled: false, cron_expression: "x", created_at: at(500), mcp_connections: [], job_config: {ccr: {environment_id: "e", events: []}}}]}), async p => {
+  const on = () => p.run(`__t.triggers.filter(t => t.enabled).map(t => t.id).sort().join()`), all = "trig_inboxwatch,trig_jobshortlist,trig_mine,trig_morningbrief,trig_weeklyreview";
+  await loaded(p); await goTo(p, "manage"); must(await on() === all, "to start with: " + await on());
+  await p.press('[data-stop="stop"]'); await p.until("stopped", `document.querySelector('[data-stop="start"]:not([disabled])')`); must(await on() === "trig_mine", "still on: " + await on());
+  must(/Your routines are stopped/.test(await p.run(BODY)) && /Worklaude folder in your Google Drive/.test(await p.run(BODY)), "it doesn't say what stays");
+  await p.press('[data-stop="start"]'); await p.until("started", `document.querySelector('[data-stop="stop"]:not([disabled])')`); must(await on() === all, "after starting again: " + await on());
 });
 
 // 4. The app's own functions, and no exec, no install, only the plain names

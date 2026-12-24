@@ -34,14 +34,20 @@ function clearProblem(){ if (problem){ problem = null; $("notice").innerHTML = "
 
 // --- data loading ---------------------------------------------------------------
 const rememberFolder = () => { if (HOST && folderId) lsSet("folderId", folderId); }; // the app opens with the kept list before Drive answers
-async function findFolder(){ // "Worklaude", or a folder from before the rename
-  for (const name of [FOLDER_NAME, OLD_FOLDER_NAME]){
+async function findFolder(){ // by its name, the newest name first; a folder with an older name goes on being used
+  const found = (await Promise.all(FOLDER_NAMES.map(async name => {
     const res = await mcp.callTool(DRIVE, "search_files", {query:`title = '${name}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and owner = 'me'`, excludeContentSnippets:true, pageSize:10}, {cache:false});
     const list = (res.payload && Array.isArray(res.payload.files)) ? res.payload.files : [];
     list.sort((a,b) => Date.parse(a.createdTime) - Date.parse(b.createdTime)); // oldest = the original
-    if (list[0]) return list[0].id;
+    return list[0] ? {id: list[0].id, name} : null;
+  }))).filter(Boolean);
+  let at = found[0];
+  if (found.length > 1) for (const f of found){ // more than one: the first with settings of a routine in it, so an empty folder never hides somebody's results
+    const res = await mcp.callTool(DRIVE, "search_files", {query:`parentId = '${f.id}' and title contains 'config__' and trashed = false`, excludeContentSnippets:true, pageSize:5}, {cache:false});
+    if (((res.payload && res.payload.files) || []).length){ at = f; break; }
   }
-  return null;
+  if (at) folderName = at.name;
+  return at ? at.id : null;
 }
 const listInput = () => ({query:`parentId = '${folderId}' and trashed = false`, orderBy:"modifiedTime desc", pageSize:100, excludeContentSnippets:true});
 
@@ -177,7 +183,7 @@ async function boot2(){
     return;
   }
   try {
-    stage = "finding your Worklaude folder"; footer();
+    stage = "finding your folder in Google Drive"; footer();
     const id = await findFolder();
     if (run !== bootRun) return;
     folderId = id;

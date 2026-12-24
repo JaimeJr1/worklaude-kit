@@ -117,7 +117,7 @@ function applySpec(text, spec){ // changes matching rows; spec.add is a new row,
 }
 let HOME = ""; // this computer's home folder, for paths that start with ~
 const fsPath = p => HOME && /^~[\\/]/.test(p) ? HOME + p.slice(1).replace(/[\\/]/g, isWin() ? "\\" : "/") : p;
-const addNote = (x, what, day) => [x.notes, `${what} (marked in Worklaude ${day})`].filter(Boolean).join(" | ");
+const addNote = (x, what, day) => [x.notes, `${what} (marked in ${APP_NAME} ${day})`].filter(Boolean).join(" | ");
 // What each button changes in the log. The arguments are plain text (the day last) so another computer can send them.
 const LOG_OPS = {
   add(json, day){ // a new application, from Apply on any computer; a row for the same job is updated instead
@@ -134,7 +134,7 @@ const LOG_OPS = {
     return {file: LOG_FILE, match: x => x.company === company && (x.job_url === url || x.application_url === url) && bucketOf(x) === "ready",
       change: x => how === "submitted"
         ? {status: "submitted", applied_date: x.applied_date || day, [NEEDS_COL]: "None", notes: addNote(x, "Submitted", day)}
-        : {status: "skipped: chose not to submit (Worklaude)", [NEEDS_COL]: "None", notes: addNote(x, "Skipped", day)},
+        : {status: `skipped: chose not to submit (${APP_NAME})`, [NEEDS_COL]: "None", notes: addNote(x, "Skipped", day)},
       done: `${company}: ${how}.`};
   },
   note(company, day){

@@ -120,7 +120,7 @@ function logApp(it, s){ // one row per job in your log, on the computer that has
   const day = dayKey(Date.now()), sub = s.status === "submitted";
   const row = {date:day, company:it.company, role:it.role || "", location:it.location || "", job_url:it.url || "", application_url:s.form || "", base_resume:cvName(), tailored_resume:s.resume || "",
     status: sub ? "submitted" : s.status === "review" ? "ready for review" : "skipped: " + (clip(s.note, 120) || "couldn't apply"),
-    [NEEDS_COL]: s.status === "review" ? "Check the form in Chrome and press Submit, then press I submitted it in Worklaude" : "None", notes:`Applied with Worklaude on ${FILL_OS()}`, applied_date: sub ? day : ""};
+    [NEEDS_COL]: s.status === "review" ? "Check the form in Chrome and press Submit, then press I submitted it in " + APP_NAME : "None", notes:`Applied with ${APP_NAME} on ${FILL_OS()}`, applied_date: sub ? day : ""};
   logQueue = logQueue.then(async () => {
     await waitLog();
     const json = JSON.stringify(row), first = logHere === false && logListed && !logCopyFiles.length; // no log anywhere yet: it starts on this computer
@@ -295,6 +295,7 @@ function statusOf(today, coming, mine = 0){ // mine: how many things the Waiting
     + (upNext.length ? ` ${plural(upNext.length, "more job")} next in line.` : "") + (you.length ? ` Waiting for you meanwhile: ${listed(you)}.` : "")};
   if (prechecking.size) return {tone: "busy", key: w.busyKey, text: "Checking that the jobs you picked are still open. Claude starts on them right after."};
   if (you.length) return {tone: "you", key: w.key, page: "check", text: `Waiting for you: ${listed(you)}.`};
+  if (HOST && stoppedIds().length) return {tone: "warn", key: "", page: "manage", text: "Your routines are stopped. You can start them again in Settings."};
   const bad = today.find(x => (x.status === "failed" || x.status === "missed") && !x.older);
   if (bad) return {tone: "warn", key: bad.r.key, text: bad.status === "failed" ? `${bad.r.name} failed today. Open it to see what happened.` : `${bad.r.name} hasn't reported today.`};
   const run = today.find(x => x.status === "running");

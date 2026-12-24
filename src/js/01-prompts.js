@@ -1,7 +1,8 @@
 const DRIVE = "Google Drive";
-const FOLDER_NAME = "Worklaude", OLD_FOLDER_NAME = "Routine feed"; // the folder's name before the rename; still found
+const FOLDER_NAMES = ["Workamigo", "Worklaude", "Routine feed"]; // the folder in Drive: a new one gets the first name, older ones are still found
+let folderName = FOLDER_NAMES[0]; // what this person's folder is called
 const HOST = window.wlHost || null; // set only by the desktop app: where this is read, the app differs; everywhere else the page is the same
-const APP_NAME = HOST ? HOST.name : "Worklaude"; // what a person reads. The Drive folder, the routines' prompts and the text that finds older routines keep "Worklaude"
+const APP_NAME = HOST ? HOST.name : "Workamigo"; // what a person reads. The routines' prompts and the text that finds older routines keep the old name, "Worklaude": they work by the folder's id
 const hostSet = (k, d) => HOST && HOST.settings && typeof HOST.settings[k] === typeof d ? HOST.settings[k] : d; // the app's three settings, there at once
 const OPEN_CHROME_ON_PICKS = false; // set true to make Apply on any routine with a job list (not only job shortlists) work like the shortlist: tailor and fill on the computer you press it on
 const PICKS_OPEN = hostSet("openChromeOnPicks", OPEN_CHROME_ON_PICKS); // what the page reads: the app's switch, or the line above

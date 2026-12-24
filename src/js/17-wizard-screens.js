@@ -148,7 +148,7 @@ const SCREENS = [
   function create(){
     const rows = [], made = wiz.made, r = id => wizRows.get(id);
     const show = (id, title, idle, extra) => { const x = r(id); rows.push(wrow(x ? x.st : "todo", title, x ? esc(x.text) : idle, extra)); };
-    show("folder", "Feed folder", `"${FOLDER_NAME}" in your Google Drive`);
+    show("folder", "Feed folder", `"${folderName}" in your Google Drive`);
     const refile = wiz.f.cvMode === "file" && r("cv") && r("cv").st === "err"; // the app was closed since the file was picked: pick it here
     if (wiz.picks.includes("job-shortlist") && wiz.f.cvMode !== "none") show("cv", "Your CV", wiz.f.cvMode === "file" ? "Saved to that folder" : `Uses "${esc(cvTitle())}"`,
       refile ? `<div class="links filepick"><label class="btn">Choose file<input type="file" id="w-cvFile" accept=".pdf,.docx,.txt,.md,application/pdf" hidden></label>${cvFile ? `<span>✓ ${esc(cvFile.name)}</span>` : ""}</div>` : "");

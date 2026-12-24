@@ -150,7 +150,7 @@ async function ensureFolder(){
   const found = await findFolder();
   if (found) folderId = found;
   else {
-    const res = await mcp.callTool(DRIVE, "create_file", {title:FOLDER_NAME, contentMimeType:"application/vnd.google-apps.folder"});
+    const res = await mcp.callTool(DRIVE, "create_file", {title:FOLDER_NAMES[0], contentMimeType:"application/vnd.google-apps.folder"});
     if (!(res.payload && res.payload.id)) throw {code:"tool_error", message:"no folder id came back"};
     folderId = res.payload.id;
   }
@@ -260,7 +260,7 @@ async function createAll(){
     const bin = (cc && cc.bin) || await findClaude();
     rowSet("folder", "busy", "Finding or creating it…");
     await ensureFolder();
-    rowSet("folder", "ok", `"${FOLDER_NAME}" in your Google Drive`);
+    rowSet("folder", "ok", `"${folderName}" in your Google Drive`);
     if (wiz.picks.includes("job-shortlist") && wiz.f.cvMode !== "none"){
       rowSet("cv", "busy", wiz.f.cvMode === "file" ? "Saving it to that folder…" : "Looking for it…");
       if (wiz.f.cvMode === "file" && cvFile && /\.pdf$/i.test(cvFile.name)) saveCvHere(cvFile).then(() => lsSet("resumeStamp", new Date().toISOString())).catch(() => {}); // Apply on this computer tailors it

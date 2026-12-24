@@ -125,7 +125,7 @@ async function fillHere(v, jobs, extra){
         }
       }
     }
-    if ([...final.values()].includes("submitted") && folderId) lines.push("What each one sent is in Applications, in your Worklaude folder in Google Drive.");
+    if ([...final.values()].includes("submitted") && folderId) lines.push(`What each one sent is in Applications, in your ${folderName} folder in Google Drive.`);
     if (lines.length || !told) addFillMsg(key, lines.length ? lines.join("\n\n") : "Nothing was done. Check the tabs in Chrome.");
     if (chromeHere && chromeHere.err === "nolink") chromeHere = null;
     ok = true;

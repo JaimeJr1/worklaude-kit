@@ -92,6 +92,38 @@ function detailHtml(x){
 
 // --- manage panel ------------------------------------------------------------
 // The app's own settings: the two files that used to be edited in the page, and the switch. After a change the app reloads the page.
+// The routines run in Claude's cloud, so removing the app doesn't end them. This switches off every routine of this feed, and
+// remembers which, so they can be started again.
+let stopWork = "", stopErr = "";
+function stoppedIds(){ try { const a = JSON.parse(lsGet("stopped") || "[]"); return Array.isArray(a) ? a.filter(x => /^trig_[A-Za-z0-9]+$/.test(x)) : []; } catch { return []; } }
+function stopHtml(){
+  const off = stoppedIds().length && lsGet("stopleft") !== "1"; // some didn't stop: Stop stays on the button
+  return `<h2>Before you remove ${esc(APP_NAME)}</h2><div class="rrow"><div class="txt"><b>${off ? "Your routines are stopped" : "Stop your routines first"}</b>
+    <p class="sm">${off ? `You can remove ${esc(APP_NAME)} now. Your results stay in the ${esc(folderName)} folder in your Google Drive, and your CV and application log in the .worklaude folder on this computer. Delete them too if you don't want them.` : "They run in Claude's cloud, also when this computer is off. If you only remove the app, they go on using your Claude plan."}</p>
+    ${stopErr ? `<p class="err-msg" role="alert">${esc(stopErr)}</p>` : ""}</div>
+    <div class="links"><button class="btn" type="button" data-stop="${off ? "start" : "stop"}"${stopWork ? " disabled" : ""}>${stopWork || (off ? "Start them again" : "Stop my routines")}</button></div></div>`;
+}
+async function stopRoutines(stop){
+  if (stopWork) return;
+  stopWork = stop ? "Stopping…" : "Starting…"; stopErr = ""; render();
+  let left = 0;
+  try {
+    const bin = await findClaude(), ids = new Set(stoppedIds()), todo = new Set(ids);
+    if (stop){
+      const list = ((await remoteTrigger(bin, {action:"list"})) || {}).data; if (!Array.isArray(list)) throw new Error("no list");
+      const used = new Set(routines.map(trigOf).filter(Boolean)); todo.clear();
+      for (const t of list) if (t.enabled !== false && /^trig_[A-Za-z0-9]+$/.test(t.id || "") && (used.has(t.id) || feedKeyOf(t))) todo.add(t.id);
+      for (const id of used) if (!list.some(t => t.id === id)) todo.add(id);
+      if (!todo.size && !ids.size) stopErr = "None of your routines is running.";
+    }
+    for (const id of todo){
+      try { await remoteTrigger(bin, {action:"update", trigger_id:id, body:{enabled:!stop}}); stop ? ids.add(id) : ids.delete(id); lsSet("stopped", ids.size ? JSON.stringify([...ids]) : null); } catch { left++; }
+    }
+    lsSet("stopleft", stop && left ? "1" : null);
+    if (left) stopErr = `Claude didn't ${stop ? "stop" : "start"} ${plural(left, "routine")}. Press ${stop ? "Stop" : "Start"} again, or do it on claude.ai/code/routines.`;
+  } catch { stopErr = `Claude didn't answer, so nothing changed. Check your internet and try again, or do it on claude.ai/code/routines.`; }
+  stopWork = ""; render();
+}
 function hostSettingsHtml(){
   if (!HOST) return "";
   const file = (kind, title, now, normal, note) => `<div class="rrow"><div class="txt"><b>${title}</b><p class="sm">${now && now !== normal ? esc(now) : normal ? "The normal one: " + esc(normal) : "None chosen"}</p>${note ? `<p class="sm">${note}</p>` : ""}</div>
@@ -101,9 +133,11 @@ function hostSettingsHtml(){
     ${file("notes", "Notes about you", NOTES_PATH, NOTES_FILE, "A file with your own notes about yourself. The setup form reads it along with your CV.")}
     <div class="rrow"><div class="txt"><b>Apply on lists from routines you made yourself</b><p class="sm">Off: only job shortlists tailor your resume and fill forms here. On: any routine with a job list does.</p></div>
       <div class="links"><label class="sm"><input type="checkbox" id="s-picks" data-host-picks${PICKS_OPEN ? " checked" : ""}> ${PICKS_OPEN ? "On" : "Off"}</label></div></div>
-    <p class="err-msg" id="hosterr" hidden></p>`;
+    <p class="err-msg" id="hosterr" hidden></p>
+    ${stopHtml()}`;
 }
 if (HOST){
+  document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-stop]"); if (b && !b.disabled) stopRoutines(b.dataset.stop === "stop"); });
   document.addEventListener("click", async ev => {
     const b = ev.target.closest && ev.target.closest("[data-host]"); if (!b) return;
     const [what, kind] = b.dataset.host.split(":"), e = $("hosterr");
@@ -389,7 +423,7 @@ async function createFolder(btn){
   btn.disabled = true; btn.textContent = "Creating…";
   const err = $("setuperr");
   try {
-    const res = await mcp.callTool(DRIVE, "create_file", {title:FOLDER_NAME, contentMimeType:"application/vnd.google-apps.folder"});
+    const res = await mcp.callTool(DRIVE, "create_file", {title:FOLDER_NAMES[0], contentMimeType:"application/vnd.google-apps.folder"});
     const p = res.payload || {};
     if (!p.id) throw {code:"tool_error", message:"no folder id returned"};
     folderId = p.id; rememberFolder(); folderState = "ready"; files = []; replyFiles = []; configFiles = []; routines = []; lastFetch = Date.now();

@@ -11,7 +11,8 @@ let OS = "darwin";
 const isWin = () => OS === "win32";
 // Windows and Linux have no menu bar, and this app adds no tray icon, so there the Turn on full access button (PERMS_BTN,
 // shown next to every message that uses this) is the only way in.
-const WHERE_PERMS = () => OS === "darwin" ? "the menu bar: " + APP_NAME + ", then Permissions" : "the Turn on full access button";
+const MENU_APP = APP_NAME + " (or Worklaude, its old name)"; // an app installed before the new name can keep the old one in the menu bar
+const WHERE_PERMS = () => OS === "darwin" ? "the menu bar: " + MENU_APP + ", then Permissions" : "the Turn on full access button";
 const PERMS_BTN = HOST ? "" : `<div class="links"><button type="button" class="btn" data-perms="1">Turn on full access</button></div>`; // the app has no such switch
 // From a press (it must come straight from the click). Not asked yet, or allowed only for an older version (every publish
 // does that): request() shows Claude's own Allow box. Said no before: manage() opens the app's Permissions dialog, where
@@ -21,23 +22,23 @@ function askAccess(){
   return (access === "denied" ? desk.permissions.manage() : desk.permissions.request(["full-access"])).then(() => checkAccess());
 }
 // On a Mac, Claude draws no dialog for an installed app while it is full screen: request() just answers "prompt" and
-// manage() fails. Pages can't leave full screen, but Claude's own menu bar item (Worklaude, then Permissions) leaves it
+// manage() fails. Pages can't leave full screen, but Claude's own menu bar item (the app's name, then Permissions) leaves it
 // first and then opens the dialog. A full-screen window is exactly the screen's size; a zoomed one leaves out the menu bar.
 const fullScreen = () => OS === "darwin" && window.outerWidth >= screen.width && window.outerHeight >= screen.height;
-const LEAVE_FS = "Claude can't show it in full screen. Use the menu bar: " + APP_NAME + ", then Permissions (Claude leaves full screen for it).";
+const LEAVE_FS = "Claude can't show it in full screen. Use the menu bar: " + MENU_APP + ", then Permissions (Claude leaves full screen for it).";
 // Every press of a full access button: say(text) puts a line on or next to the button. Resolves true once it's on.
 function pressAccess(say){
   if (fullScreen()) say(LEAVE_FS);
   return askAccess().then(() => {
     if (access === "granted") return true;
     say(access === "denied" ? "Still off. Press this again and switch full access on."
-      : OS === "darwin" ? (fullScreen() ? LEAVE_FS : "No Allow box? Use the menu bar: " + APP_NAME + ", then Permissions.") : "Still off. Close " + APP_NAME + ", open it again and press this again.");
+      : OS === "darwin" ? (fullScreen() ? LEAVE_FS : "No Allow box? Use the menu bar: " + MENU_APP + ", then Permissions.") : "Still off. Close " + APP_NAME + ", open it again and press this again.");
     return false;
   }, e => { say(accessFail(e)); return false; });
 }
 const ACCESS_RETRY = /^(Didn't open \(|No Allow box\?|Still off\.|Claude can't show it)/;
 const accessFail = e => `Didn't open (${(/^[A-Z]{3,}\b/.exec(String(e && e.message || e)) || ["no reason given"])[0]}). ` +
-  (OS === "darwin" ? "Use the menu bar instead: " + APP_NAME + ", then Permissions." : "Close " + APP_NAME + ", open it again and press this again.");
+  (OS === "darwin" ? "Use the menu bar instead: " + MENU_APP + ", then Permissions." : "Close " + APP_NAME + ", open it again and press this again.");
 const REPLY_WAIT = 15*6e4;
 const drafts = new Map();   // session id -> text typed but not sent
 const sending = new Set();  // session ids with a send in progress

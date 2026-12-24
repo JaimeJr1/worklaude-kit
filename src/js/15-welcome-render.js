@@ -117,7 +117,7 @@ async function fetchLogo(domain){
 // the Worklaude you already have (same link, same app; routines, answers and Drive stay). Raise KIT_VERSION here and
 // "version" in version.json together, in the same push.
 const KIT_VERSION = 23, KIT_REPO = "JaimeJr1/worklaude-kit", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/worklaude.html`;
-const UPDATE_MSG = `Publish the attached file as a new version of my existing Worklaude artifact, exactly as it is: use the file itself, don't retype or change it. Find it with list_artifacts (its title is Worklaude) and republish that one; don't make a new artifact. Declare the mcp capability for "Google Drive" with the tools search_files, read_file_content, create_file and trash_file, for "Gmail" with list_labels, and for "Google Calendar" with list_calendars, plus the desktop capability. Keep it pinned.`;
+const UPDATE_MSG = `Publish the attached file as a new version of my existing Workamigo artifact, exactly as it is: use the file itself, don't retype or change it. Find it with list_artifacts (its title is Workamigo, or Worklaude, its old name) and republish that one; don't make a new artifact. Declare the mcp capability for "Google Drive" with the tools search_files, read_file_content, create_file and trash_file, for "Gmail" with list_labels, and for "Google Calendar" with list_calendars, plus the desktop capability. Keep it pinned.`;
 let kitNew = null, updCopied = "", updGot = ""; // updGot: "" | "busy" | "ok" | "failed" (Get the update saved the new page in Downloads) // kitNew: {version, what, message} from GitHub, only when it's newer than this page
 async function checkKitVersion(){ // at most twice a day
   if (HOST || !canChat() || access !== "granted") return; // the app updates itself
@@ -144,17 +144,17 @@ function renderUpdate(){
   const quick = canChat() && access === "granted" && updGot !== "failed"; // full access on: the app saves the new page in Downloads itself
   box.hidden = !show && !upg && !blocked && !oldNote;
   setHtml(box, oldNote + (blocked ? sitesNoteHtml(blocked) : "") + (upg ? `<div class="note"><p><b>Your job shortlist got better.</b> From its next run it lists jobs only from the companies' own job sites, and every job is checked to be still open. Your answers stay as they were.</p>
-    <div class="links"><button type="button" class="textbtn" data-act="upgnoteok">OK</button></div></div>` : "") + (show ? `<div class="note"><p><b>A new version of Worklaude is out.</b>${kitNew.what ? " " + esc(kitNew.what) : ""}</p>
+    <div class="links"><button type="button" class="textbtn" data-act="upgnoteok">OK</button></div></div>` : "") + (show ? `<div class="note"><p><b>A new version of ${APP_NAME} is out.</b>${kitNew.what ? " " + esc(kitNew.what) : ""}</p>
     ${quick ? `<p>Updating takes about a minute and keeps everything you've set up: routines, answers, your Drive folder, Chrome.</p>
     <ol class="steps"><li>Press <b>Get the update</b>. It saves the new <b>worklaude.html</b> in your Downloads folder and copies the message for Claude.</li>
       <li>In the Claude app, start a new chat, drag <b>worklaude.html</b> from Downloads into it, paste the message and send it.</li>
-      <li>Worklaude switches to the new version (or close and open it again). Press <b>Turn on full access</b>, then Allow.</li></ol>
+      <li>${APP_NAME} switches to the new version (or close and open it again). Press <b>Turn on full access</b>, then Allow.</li></ol>
     ${updCopied === "failed" ? `<p class="said">${esc(kitNew.message || UPDATE_MSG)}</p>` : ""}
     <div class="links"><button type="button" class="btn primary" data-act="getupdate"${updGot === "busy" ? " disabled" : ""}>${updGot === "busy" ? "Getting it…" : updGot === "ok" ? "Saved in Downloads" : "Get the update"}</button><button type="button" class="btn" data-act="copyupdate">${updCopied === "ok" ? "Copied" : "Copy the message"}</button>` : `<p>Updating takes about 3 minutes and keeps everything you've set up: routines, answers, your Drive folder, Chrome.</p>
-    ${updGot === "failed" ? `<p class="sm">Worklaude couldn't save the new version in Downloads, so download it from GitHub instead.</p>` : ""}
+    ${updGot === "failed" ? `<p class="sm">${APP_NAME} couldn't save the new version in Downloads, so download it from GitHub instead.</p>` : ""}
     <ol class="steps"><li>Press <b>Download it</b>, then the download button at the top right of the file on that page.</li>
       <li>Press <b>Copy the message</b>. In the Claude app, start a new chat, drag <b>worklaude.html</b> from Downloads into it, paste the message and send it.</li>
-      <li>Worklaude switches to the new version (or close and open it again). Press <b>Turn on full access</b>, then Allow.</li></ol>
+      <li>${APP_NAME} switches to the new version (or close and open it again). Press <b>Turn on full access</b>, then Allow.</li></ol>
     ${updCopied === "failed" ? `<p class="said">${esc(kitNew.message || UPDATE_MSG)}</p>` : ""}
     <div class="links"><a class="btn primary" href="${KIT_FILE_URL}" target="_blank" rel="noopener">Download it</a><button type="button" class="btn" data-act="copyupdate">${updCopied === "ok" ? "Copied" : "Copy the message"}</button>`}<button type="button" class="textbtn" data-act="laterupdate">Not now</button></div></div>` : ""));
 }
@@ -430,8 +430,8 @@ function renderSetup(mode){
     </div>
     <ol class="ssteps">
       ${stepHtml(st1, "Google Drive connected", s.drive ? "Your routines leave their results in your Drive." : "", driveHelp())}
-      ${stepHtml(st2, s.folder ? "Feed folder created" : "Create your feed folder", s.folder ? `"${FOLDER_NAME}" in your Google Drive` : "",
-        `<p>Creates a folder called "${FOLDER_NAME}" in your Google Drive. Your routines leave their results there.</p><button class="btn primary" type="button" data-act="setup">Create my folder</button><p class="err-msg" id="setuperr" hidden></p>`)}
+      ${stepHtml(st2, s.folder ? "Feed folder created" : "Create your feed folder", s.folder ? `"${folderName}" in your Google Drive` : "",
+        `<p>Creates a folder called "${FOLDER_NAMES[0]}" in your Google Drive. Your routines leave their results there.</p><button class="btn primary" type="button" data-act="setup">Create my folder</button><p class="err-msg" id="setuperr" hidden></p>`)}
       ${stepHtml(st3, "Connect your routines", s.routinesDone ? `All ${routines.length} reporting` : routines.length ? `${routines.length - s.waiting.length} of ${routines.length} reporting` : "", b3)}
       ${stepHtml(st4, "Make it an app", s.app ? (installState === "app" ? "You're in the app" : "Installed on this computer") : "", b4)}
     </ol>`;

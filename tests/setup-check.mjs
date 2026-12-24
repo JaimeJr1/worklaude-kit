@@ -104,7 +104,7 @@ function world({picks = ["inbox-watch"], sched = {}, tz = "America/New_York", ne
     STARTERS: picks.map(id => STARTER(id)), ensureFolder: async () => { calls.folder++; if (config.noFolder) throw new Error(config.noFolder); if (gate) await gate; },
     saveCv: async () => { if (config.cvFail) throw new Error("cv refused"); }, checkDriveCv: async () => { if (config.cvFail) throw new Error("cv not found"); },
     saveCvHere: async () => {}, cvTitle: () => "CV - Sam", appAnswerList: () => answers, saveAppAnswers: async () => { calls.saveAnswers++; if (config.answersFail) throw new Error("answers refused"); return answers.length; },
-    writeErrorText: (e, what) => "could not " + what, WHERE_PERMS: () => "SETTINGS", FOLDER_NAME: "Worklaude", defaultEnv: async () => "env_default",
+    writeErrorText: (e, what) => "could not " + what, WHERE_PERMS: () => "SETTINGS", FOLDER_NAMES: ["Workamigo", "Worklaude", "Routine feed"], folderName: "Workamigo", defaultEnv: async () => "env_default",
     FEED_BLOCK: "x", folderId: "folder1", keepAbout: () => {},
   };
   const written = [], wizRowLog = [];

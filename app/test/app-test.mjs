@@ -130,8 +130,8 @@ await check("a new person goes through the six screens to a running search and t
   await a.type("#six-roles", "software engineering internship"); await a.type("#six-locations", "München or remote"); await a.type("#six-authc", "EU (citizen)"); await a.type("#six-spons", "No");
   await a.press('[data-six="answers"]'); await screen(a, "search"); await a.until("the search to start", `lsGet("sixFirst") === "job-shortlist"`, 60000);
   const t = pc.triggers(); must(t.length === 2 && t[1].enabled, "routines: " + t.length); const words = t[1].job_config.ccr.events[0].data.message.content; must(words.includes("München") && words.includes("CV - Sam Müller"), "the letters changed on the way");
-  must(pc.drive().filter(f => f.title === "Worklaude" && !f.trashed).length === 1, "not exactly one folder"); must(pc.drive().some(f => f.title.startsWith("answers__") && f.text.includes("EU (citizen)")), "the answers aren't in Drive");
-  const folder = pc.drive().find(f => f.title === "Worklaude").id; await sleep(500);
+  must(pc.drive().filter(f => f.title === "Workamigo" && !f.trashed).length === 1, "not exactly one folder"); must(pc.drive().some(f => f.title.startsWith("answers__") && f.text.includes("EU (citizen)")), "the answers aren't in Drive");
+  const folder = pc.drive().find(f => f.title === "Workamigo").id; await sleep(500);
   pc.put("fake/drive.json", pc.drive().concat({...result("job-shortlist", 0, {headline: "3 new jobs", chips: ["3 jobs"], details: "Found 3.", items: JOBS}), parentId: folder})); await a.run("refresh()");
   await a.until("the first list", `/first internships are here/.test(document.querySelector("#setup").innerText)`); must(pc.log().filter(l => l.notify).length === 1, "notifications: " + pc.log().filter(l => l.notify).length);
   must(!(await a.run("window.__hacked")), "text from a result ran as code"); await a.press('[data-six="finish"]'); await loaded(a); must(!(await a.run(`document.querySelector("#setup").classList.contains("six")`)), "the setup is still there"); must(await a.run(`!document.querySelector("[inert]")`), "the page can't be used after setup");
@@ -148,7 +148,7 @@ await check("the setup goes on where it was closed, and makes nothing twice", {t
   let b = await start(pc); await screen(b, "answers"); must(await b.run(`document.querySelector("#six-roles").value`) === "nurse", "what was typed is gone");
   await b.press('[data-six="answers"]'); await b.until("the search to start", `lsGet("sixFirst") === "job-shortlist"`, 60000); await sleep(600); await b.end();
   b = await start(pc); await screen(b, "search"); await b.until("100%", `/Searching job sites/.test(document.querySelector("#setup").innerText)`); await sleep(2500);
-  must(pc.triggers().length === 2 && pc.drive().filter(f => f.title === "Worklaude").length === 1, "made twice"); must(!b.errors.length, b.errors.join(" | ")); await b.end();
+  must(pc.triggers().length === 2 && pc.drive().filter(f => f.title === "Workamigo").length === 1, "made twice"); must(!b.errors.length, b.errors.join(" | ")); await b.end();
 });
 await check("somebody who used it before signs in and gets their own list, without the other screens", {...used(), mode: {signedOut: true, loginMs: 100}}, async (a, pc) => {
   await a.press('[data-six="next"]'); await a.press('[data-six="signin"]'); await loaded(a); must(pc.triggers().length === 2, "it made something");
@@ -174,13 +174,13 @@ await check("Drive or the sign-in lost on the way: back to the screen that bring
   await a.press('[data-six="connect"]'); pc.put("fake/mode.json", {}); await screen(a, "cv", 60000); await a.press('[data-six="skipcv"]'); await a.type("#six-roles", "nurse"); await a.type("#six-locations", "Berlin");
   pc.put("fake/mode.json", {signedOut: true, loginMs: 100}); await a.press('[data-six="answers"]'); await screen(a, "signin", 60000); await a.press('[data-six="signin"]'); await screen(a, "drive", 40000);
   for (const s of ["cv", "answers"]){ await a.until("Continue", `!document.querySelector(".six-go").disabled`); await a.press('[data-six="next"]'); await screen(a, s).catch(e => { if (s !== "answers") throw e; }); if (s === "cv") await a.press('[data-six="skipcv"]'); if (await a.run(`SIX[wiz.six.step] === "answers"`)) break; }
-  await a.press('[data-six="answers"]'); await a.until("the search", `lsGet("sixFirst")`, 60000); must(pc.triggers().length === 2 && pc.drive().filter(f => f.title === "Worklaude").length === 1, "made twice");
+  await a.press('[data-six="answers"]'); await a.until("the search", `lsGet("sixFirst")`, 60000); must(pc.triggers().length === 2 && pc.drive().filter(f => f.title === "Workamigo").length === 1, "made twice");
 });
 await check("another Claude account starts again at its own Drive", {triggers: OTHER}, async (a, pc) => {
   await toCv(a); await chooseCv(a, pc, "Sam.pdf"); await a.until("the end of the reading", `!six.busy && wiz.six.cv`, 40000); await sleep(1500); await a.press('[data-six="go"][data-key="0"]'); await screen(a, "signin");
   pc.put("fake/drive.json", []); pc.put("fake/mode.json", {email: "other@example.com"}); await a.press('[data-six="switch"]'); await screen(a, "drive", 40000); await a.until("Drive", `wiz.six.got[1] === 1 && !six.busy`, 40000);
   must(await a.run("folderId === null && !wiz.cv && !wiz.six.cv && wiz.six.got[2] === 0"), "something of the first account is left"); await a.press('[data-six="next"]'); await screen(a, "cv"); await chooseCv(a, pc, "Sam.pdf"); await a.until("the CV in the new Drive", async () => pc.drive().some(f => f.title === "CV - Sam"));
-  const d = pc.drive(); must(d.find(f => f.title === "CV - Sam").parentId === d.find(f => f.title === "Worklaude").id, "the CV is in another folder"); await a.until("the end", `!six.busy`, 40000);
+  const d = pc.drive(); must(d.find(f => f.title === "CV - Sam").parentId === d.find(f => f.title === "Workamigo").id, "the CV is in another folder"); await a.until("the end", `!six.busy`, 40000);
 });
 await check("closed while the first search starts: one run; an old list isn't announced; the setup stays away afterwards", {triggers: OTHER, drive: [DRIVE, result("job-shortlist", 300, {headline: "old", chips: [], details: "x", items: JOBS})]}, async (a, pc) => {
   await toCv(a); await a.press('[data-six="skipcv"]'); await a.type("#six-roles", "software"); await a.type("#six-locations", "Berlin"); await a.press('[data-six="answers"]'); await a.until("the run", async () => runs(pc) === 1, 60000); await a.end();
