@@ -358,7 +358,7 @@ await t("curlArgs refuses other addresses and any change to the shape", () => {
 });
 
 // ---- Chrome's arguments ---------------------------------------------------------------------------------------------
-const pdfArgs = (html, pdf, profile = path.join(WL, "chrome-pdf")) => ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${profile}`, "--no-pdf-header-footer", `--print-to-pdf=${pdf}`, "file://" + encodeURI(html)];
+const pdfArgs = (html, pdf, profile = path.join(WL, "chrome-pdf")) => ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${profile}`, "--no-pdf-header-footer", `--print-to-pdf=${pdf}`, "file://" + (process.platform === "win32" ? "/" : "") + encodeURI(html.replace(/\\/g, "/"))]; // as toPdf writes it
 await t("chromeArgs accepts the page's PDF print (resume, cover letter), and passes on the checked values", () => {
   const a = pdfArgs(path.join(WL, "base resume.html"), path.join(WL, "base resume.pdf")); eq(rules.chromeArgs(a, home), a);
   const b = pdfArgs(path.join(WL, "packets", "acme", "cover.html"), path.join(WL, "packets", "acme", "Cover_Letter.pdf")); eq(rules.chromeArgs(b, home), b);
