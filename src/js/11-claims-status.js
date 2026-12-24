@@ -116,7 +116,7 @@ function withFill(id, items){ // what Apply on this computer did, on top of what
 let logQueue = Promise.resolve(); // log changes from Apply, one after another
 const waitLog = async () => { for (let i = 0; logBusy && i < 100; i++) await new Promise(r => setTimeout(r, 300)); }; // a button here is saving
 function logApp(it, s){ // one row per job in your log, on the computer that has it
-  if (!APPLICATIONS_CSV) return;
+  if (!LOG_FILE) return;
   const day = dayKey(Date.now()), sub = s.status === "submitted";
   const row = {date:day, company:it.company, role:it.role || "", location:it.location || "", job_url:it.url || "", application_url:s.form || "", base_resume:cvName(), tailored_resume:s.resume || "",
     status: sub ? "submitted" : s.status === "review" ? "ready for review" : "skipped: " + (clip(s.note, 120) || "couldn't apply"),
@@ -297,7 +297,7 @@ function statusOf(today, coming, mine = 0){ // mine: how many things the Waiting
   if (run) return {tone: "busy", key: run.r.key, text: `${run.r.name} is running now. Its result shows up here in 15 to 30 minutes.`};
   if (w.ready) return {tone: "you", key: w.readyKey, ready: true, text: `${plural(w.ready, "job")} ${w.ready === 1 ? "is" : "are"} ready for you to apply to.`};
   const off = today.find(x => isShortlist(x.r) && pausedHere(x.r.key));
-  if (off) return {tone: "warn", key: "", text: `${off.r.name} is switched off in Claude. ${access === "granted" ? "Worklaude is switching it back on." : "Turn on full access and Worklaude switches it back on."}`};
+  if (off) return {tone: "warn", key: "", text: `${off.r.name} is switched off in Claude. ${access === "granted" ? APP_NAME + " is switching it back on." : "Turn on full access and " + APP_NAME + " switches it back on."}`};
   const next = coming.length ? coming.reduce((a, b) => a.next <= b.next ? a : b) : null;
   return {tone: "idle", key: "", text: (mine ? `Nothing is running. ${plural(mine, "thing")} ${mine === 1 ? "is" : "are"} under Waiting on you.` : "Nothing is running and nothing waits for you.") + (next ? ` Next: ${next.r.name}, ${fmtWhen(next.next)}.` : "")};
 }
@@ -362,8 +362,8 @@ async function tidyRoutines(force){
 function oldCopiesHtml(){ // in Settings
   const a = oldCopies();
   if (!a.length) return "";
-  return `<h2>Old copies in Claude</h2><p class="sm">A newer routine does the same job, so Worklaude switched these off. Claude only deletes a routine from its own page: open it, open the menu next to its name and choose Delete. It leaves this list after that.</p>
-    ${a.map(o => `<div class="rrow"><div class="txt"><b>${esc(o.name)}</b><p class="sm">${o.on ? "Still on: Claude didn't let Worklaude switch it off. Switch it off or delete it on its page." : "Switched off"}</p></div>
+  return `<h2>Old copies in Claude</h2><p class="sm">A newer routine does the same job, so ${APP_NAME} switched these off. Claude only deletes a routine from its own page: open it, open the menu next to its name and choose Delete. It leaves this list after that.</p>
+    ${a.map(o => `<div class="rrow"><div class="txt"><b>${esc(o.name)}</b><p class="sm">${o.on ? `Still on: Claude didn't let ${APP_NAME} switch it off. Switch it off or delete it on its page.` : "Switched off"}</p></div>
       <div class="links">${claudeLink("https://claude.ai/code/routines/" + o.id, "Open to delete", "btn")}</div></div>`).join("")}`;
 }
 function oldNoteHtml(){ // once, after old copies were found

@@ -116,7 +116,7 @@ function blockedShortlist(){ // the shortlist whose newest result says job sites
   return routines.find(r => { const f = latestFor(r.key), e = f && entries.get(f.id); return e && !e.error && e.blocked === true; }) || null;
 }
 function sitesNoteHtml(r){
-  return `<div class="note"><p><b>Let your job shortlist open job sites.</b> Claude's cloud blocks job sites until you allow them, so your shortlist can't check that its jobs are still open.${canChat() ? " Worklaude hides the closed ones meanwhile." : ""} Allowing them takes 2 minutes, once:</p>
+  return `<div class="note"><p><b>Let your job shortlist open job sites.</b> Claude's cloud blocks job sites until you allow them, so your shortlist can't check that its jobs are still open.${canChat() ? ` ${APP_NAME} hides the closed ones meanwhile.` : ""} Allowing them takes 2 minutes, once:</p>
     <ol class="steps"><li>Press <b>Open the routine</b>. On its page, open the menu next to its name and choose <b>Edit</b>.</li>
       <li>Under Trigger, click the cloud icon with your environment's name (for example Default). Not there? Look under Advanced settings, then General.</li>
       <li>Hover over that environment in the list and click the settings icon on its right.</li>

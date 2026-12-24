@@ -1,0 +1,133 @@
+// Workamigo: one window with the page, and the few things the page may ask for. The page shows text from strangers (job
+// ads, e-mails), so it runs shut off from the computer, and every request is checked here or in lib/, never only there.
+import {app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, session, shell} from "electron";
+import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import {fileURLToPath} from "node:url";
+import {cleanEnv, findClaude, WlError} from "./lib/common.mjs";
+import {createComputer} from "./lib/computer.mjs"; import {createDrive} from "./lib/drive.mjs"; import {createSettings} from "./lib/settings.mjs";
+
+const NAME = "Workamigo", here = path.dirname(fileURLToPath(import.meta.url)), PAGE = "wl-app://page/";
+// Tests use another home folder, a stand-in for Claude Code and ready answers to questions. Never in the app people get.
+const T = app.isPackaged ? {} : {home: process.env.WL_HOME, tmp: process.env.WL_TMP, data: process.env.WL_DATA, claude: process.env.WL_CLAUDE, log: process.env.WL_LOG, answers: process.env.WL_ANSWERS, curl: process.env.WL_CURL};
+const note = o => { if (T.log) fs.appendFileSync(T.log, JSON.stringify(o) + "\n"); };
+const answer = kind => { try { return JSON.parse(fs.readFileSync(T.answers, "utf8"))[kind]; } catch { return undefined; } };
+app.setName(NAME);
+app.setPath("userData", T.data || path.join(app.getPath("appData"), "io.github.workamigo")); // stays the same if the name ever changes
+
+const POLICY = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+const TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"};
+protocol.registerSchemesAsPrivileged([{scheme: "wl-app", privileges: {standard: true, secure: true}}]);
+
+let win = null, computer, drive, settings, leaving = false, waiting = null;
+const watches = new Map(), runs = new Map();
+const send = ev => { if (win && !win.isDestroyed()) win.webContents.send("wl:event", ev); };
+const visible = () => !!win && !win.isDestroyed() && (win.isVisible() || !!T.data) && !win.isMinimized(); // a test's window is never shown
+const home = T.home || os.homedir(), tmp = T.tmp || os.tmpdir();
+const claude = () => T.claude ? {cmd: process.env.WL_NODE, pre: [T.claude]} : findClaude(home);
+
+async function pick(kind){
+  if (T.answers) return answer("pick:" + kind) || "";
+  const r = await dialog.showOpenDialog(win, {properties: ["openFile"], message: kind === "log" ? "Choose your application log" : "Choose your notes about yourself",
+    filters: [kind === "log" ? {name: "Application log", extensions: ["csv"]} : {name: "Notes", extensions: ["md", "txt"]}]});
+  return r.canceled ? "" : r.filePaths[0] || "";
+}
+const reload = v => { setImmediate(() => { stopPage(); win.reload(); }); return v; };
+function stopPage(){ for (const stop of watches.values()) stop(); watches.clear(); }
+
+// Everything the page can ask for. Nothing else has an answer.
+const own = (map, id) => { if (!map.has(id)) throw new WlError("not_allowed", "that isn't running"); return map.get(id); };
+const ASK = {
+  "drive.callTool": (...a) => drive.callTool(...a),
+  "drive.listTools": () => drive.listTools(),
+  "drive.watch": (id, server, tool, input, opts) => { if (watches.has(id)) throw new WlError("not_allowed", "used already"); watches.set(id, drive.watch(server, tool, input, opts, ev => send({id, ev}))); },
+  "drive.unwatch": id => { const stop = watches.get(id); watches.delete(id); if (stop) stop(); },
+  "computer.spawn": async (id, name, args, opts) => {
+    if (typeof id !== "number" || runs.has(id)) throw new WlError("not_allowed", "used already");
+    const over = ev => { runs.delete(id); send({id, ...ev}); };
+    const run = await computer.spawn(name, args, {cwd: opts && opts.cwd}, {onOut: text => send({id, type: "out", text}), onErr: text => send({id, type: "err", text}), onExit: (code, signal) => over({type: "exit", code, signal}), onError: message => over({type: "error", message})});
+    runs.set(id, run); return run.pid;
+  },
+  "computer.write": (id, text) => own(runs, id).write(text),
+  "computer.end": id => runs.has(id) ? runs.get(id).end() : undefined,
+  "computer.kill": async id => { if (runs.has(id)) await runs.get(id).kill(); return true; },
+  "host.chooseFile": async kind => { const p = await settings.choose(kind); return p ? reload(p) : ""; },
+  "host.clearFile": async kind => reload(await settings.clear(kind)),
+  "host.setOpenChrome": async on => reload(await settings.setOpenChrome(on === true)),
+  "dock.setBadge": text => { if (app.dock) app.dock.setBadge(String(text || "").slice(0, 4)); },
+  "dock.setIcon": url => { if (app.dock && /^data:image\/png;base64,/.test(url)) app.dock.setIcon(nativeImage.createFromDataURL(url)); },
+};
+for (const k of ["exists", "readFile", "writeFile", "rm", "mkdir", "readdir", "copyFile"]) ASK["fs." + k] = (...a) => computer.fs[k](...a);
+for (const k of ["has", "hasClaudeExt", "openInChrome", "openFile", "openLink", "logo", "quote"]) ASK["host." + k] = (...a) => computer.host[k](...a);
+
+const fromPage = e => !!win && e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.startsWith(PAGE);
+ipcMain.on("wl:start", e => { e.returnValue = fromPage(e) ? {name: NAME, platform: process.platform, home, tmp, settings: settings.get()} : null; });
+ipcMain.handle("wl:ask", async (e, what, args) => {
+  try {
+    if (!fromPage(e) || !Object.hasOwn(ASK, what) || !Array.isArray(args)) throw new WlError("not_allowed", "the app doesn't do that");
+    return {ok: true, value: await ASK[what](...args)};
+  } catch (err){ return {ok: false, code: err && err.code || "failed", message: String(err && err.message || err).slice(0, 400)}; }
+});
+
+function openWindow(){
+  win = new BrowserWindow({width: 1180, height: 880, minWidth: 380, minHeight: 480, title: NAME, show: !T.data || process.env.WL_SHOW === "1", backgroundColor: "#14161a",
+    webPreferences: {preload: path.join(here, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false}}); // a hidden window finishes its forms
+  win.setMenuBarVisibility(false);
+  const out = url => { Promise.resolve().then(() => computer.host.openLink(url)).catch(() => {}); };
+  win.webContents.setWindowOpenHandler(({url}) => { out(url); return {action: "deny"}; });
+  win.webContents.on("will-navigate", (e, url) => { if (url !== PAGE + "index.html"){ e.preventDefault(); out(url); } });
+  win.webContents.on("will-attach-webview", e => e.preventDefault());
+  win.webContents.on("render-process-gone", () => { stopPage(); if (!leaving) win.reload(); });
+  win.on("page-title-updated", e => e.preventDefault());
+  win.on("show", () => { stopWaiting(); drive.wake(); }); win.on("restore", () => drive.wake()); win.on("focus", () => drive.wake());
+  win.on("close", closing);
+  win.on("closed", () => { stopPage(); win = null; });
+  win.loadURL(PAGE + "index.html");
+}
+// Closing while Claude fills in a form. On Windows Claude Code would stop with the app, on a Mac it would go on alone, so
+// the app asks and does the same on both: it stays, without a window, until Claude is done, or it ends Claude.
+async function closing(e){
+  if (leaving) return;
+  const n = computer.busy();
+  if (!n){ leaving = true; return; }
+  e.preventDefault();
+  const ask = {type: "question", message: "Claude is still filling in a form", detail: "Keep going: the window closes, and Claude finishes in Chrome. Stop and close: the form stays as it is now.", buttons: ["Keep going", "Stop and close", "Cancel"], defaultId: 0, cancelId: 2, noLink: true};
+  const r = T.answers ? answer("close") ?? 2 : (await dialog.showMessageBox(win, ask)).response;
+  note({closing: n, answer: r});
+  if (r === 0){ win.hide(); wait(); } else if (r === 1) quit();
+}
+const QUIET = T.data ? 1500 : 60000; // the page saves the result, and starts the next form, right after one ends
+function wait(){ let since = Date.now(); clearInterval(waiting); waiting = setInterval(() => { if (computer.busy()) since = Date.now(); else if (Date.now() - since > QUIET) quit(); }, 500); }
+function stopWaiting(){ clearInterval(waiting); waiting = null; }
+function quit(){ leaving = true; stopWaiting(); app.quit(); }
+const back = () => { if (!win) openWindow(); else { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } };
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on("second-instance", back); app.on("activate", back);
+  app.on("window-all-closed", () => app.quit());
+  app.on("before-quit", e => { if (!leaving && win && computer.busy()){ e.preventDefault(); win.close(); } else leaving = true; });
+  let ended = false;
+  app.on("will-quit", e => { // nothing of ours stays running
+    if (ended || !computer) return; e.preventDefault(); ended = true;
+    Promise.race([Promise.all([computer.stopAll(), drive.close()]), new Promise(ok => setTimeout(ok, 5000))]).catch(() => {}).then(() => { note({quit: true}); app.exit(0); }); // not quit(): asked for while it is quitting already, that did nothing
+  });
+  app.whenReady().then(() => {
+    const data = app.getPath("userData"), env = cleanEnv(process.env, home);
+    settings = createSettings({file: path.join(data, "settings.json"), pick});
+    computer = createComputer({home, tmp, claude, env, settings, log: note, ...(T.curl ? {curl: () => ({cmd: process.env.WL_NODE, pre: [T.curl]})} : {}),
+      fetch: T.data ? async () => new Response("", {status: 404}) : (url, o) => net.fetch(url, {...o, credentials: "omit"}),
+      openExternal: T.data ? async url => note({openExternal: url}) : url => shell.openExternal(url),
+      openPath: T.data ? async p => { note({openPath: p}); return ""; } : p => shell.openPath(p)});
+    drive = createDrive({claude, env, tmp, visible, cacheDir: path.join(data, "cache"), log: note});
+    const files = new Set(["", "font"].flatMap(d => fs.readdirSync(path.join(here, "page", d), {withFileTypes: true}).filter(f => f.isFile()).map(f => d ? d + "/" + f.name : f.name)));
+    protocol.handle("wl-app", req => {
+      const u = new URL(req.url), f = u.pathname.slice(1);
+      if (u.host !== "page" || !files.has(f)) return new Response("", {status: 404});
+      return new Response(fs.readFileSync(path.join(here, "page", f)), {headers: {"content-type": TYPES[path.extname(f)] || "application/octet-stream", "content-security-policy": POLICY, "x-content-type-options": "nosniff", "cache-control": "no-store"}});
+    });
+    const ok = p => p === "clipboard-sanitized-write", s = session.defaultSession;
+    s.setPermissionRequestHandler((_w, p, cb) => cb(ok(p))); s.setPermissionCheckHandler((_w, p) => ok(p));
+    s.on("will-download", e => e.preventDefault());
+    openWindow();
+    if (T.data) process.on("message", m => { if (m === "close" && win) win.close(); }); // the test presses the window's own button
+  });
+}

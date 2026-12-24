@@ -36,15 +36,17 @@ async function upgradeShortlists(){
 const CLAUDE_EXT = "fcoeoabgfenejglbffodgkkbkcdhcgfn"; // "Claude" in the Chrome Web Store
 const CLAUDE_EXT_URL = "https://chromewebstore.google.com/detail/" + CLAUDE_EXT, CHROME_URL = "https://www.google.com/chrome/";
 // Shortlists made by setup ("fill"; "cover_letters" from older setups) apply here, and so does any routine with OPEN_CHROME_ON_PICKS.
-const fillsHere = r => !!r && (isShortlist(r) || OPEN_CHROME_ON_PICKS); // every job shortlist, whatever version of setup made it
+const fillsHere = r => !!r && (isShortlist(r) || PICKS_OPEN); // every job shortlist, whatever version of setup made it
 let chromeHere = null; // null (not checked) | "ok" | {err:"nochrome"|"noext"|"nocv"|"nolink"} | {err:"resume", made}
 let chromeChecking = false; // a check is running; the note keeps showing the last result meanwhile, so a picker in it stays put
 async function hasChrome(){
+  if (HOST) return !!(await HOST.has("chrome"));
   if (isWin()) return (await desk.childProcess.exec(WIN_HAS_CHROME, {timeout: 10000})).code === 0;
   if (OS === "darwin") return (await desk.fs.exists("/Applications/Google Chrome.app")) || desk.fs.exists("~/Applications/Google Chrome.app");
   return true; // Linux: not checked
 }
 async function hasClaudeExt(){ // in any Chrome profile on this computer
+  if (HOST) return !!(await HOST.hasClaudeExt());
   const home = await desk.os.homedir(), sep = isWin() ? "\\" : "/";
   const data = isWin() ? home + "\\AppData\\Local\\Google\\Chrome\\User Data" : OS === "darwin" ? home + "/Library/Application Support/Google/Chrome" : home + "/.config/google-chrome";
   const profiles = (await desk.fs.readdir(data).catch(() => [])).filter(e => e.isDirectory && /^(Default|Profile \d+)$/.test(e.name));
@@ -80,6 +82,7 @@ async function cvSha(cv){ // which CV this is, so a resume copy made from it on 
 // Chrome turns a page into a PDF (resumes, cover letters) with no extra software. It uses its own profile in .worklaude,
 // so the Chrome you have open isn't touched.
 async function chromeBin(){
+  if (HOST) return (await HOST.has("chrome")) ? "chrome" : "";
   if (isWin()){
     for (const hive of ["HKCU", "HKLM"]){
       const r = await desk.childProcess.exec(`reg query "${hive}\\${CHROME_KEY}" /ve`, {timeout: 10000}).catch(() => null);
@@ -129,6 +132,7 @@ async function fitCopy(cv){ // base-resume.html and .pdf, as many pages as the C
   return f || {html, pages};
 }
 async function openPath(path){ // opens a file in this computer's own app for it (a PDF viewer, say)
+  if (HOST){ if ((await HOST.openFile(path)) === false) throw new Error("it didn't open"); return; }
   const q = isWin() ? `"${String(path).replace(/"/g, "")}"` : "'" + String(path).replace(/'/g, "'\\''") + "'";
   const r = await desk.childProcess.exec((isWin() ? 'start "" ' : OS === "linux" ? "xdg-open " : "/usr/bin/open ") + q, {timeout: 10000});
   if (r.code !== 0) throw new Error("it didn't open");
@@ -223,6 +227,7 @@ async function checkChromeHere(){
   if (next && next.err === "resume" && !next.made && resumeMaking === null) makeResume(); // about 2 minutes, while you do other things
 }
 async function openInChrome(url){ // the extension's page has to open in Chrome, not in the default browser
+  if (HOST){ if ((await HOST.openInChrome(String(url))) === false) throw new Error("Chrome didn't open"); return; }
   const u = String(url).replace(/"/g, ""), q = u ? ` "${u}"` : "";
   const cmd = isWin() ? `${WIN_HAS_CHROME} && start "" chrome${q}` : OS === "linux" ? `google-chrome${q}` : `/usr/bin/open -a "Google Chrome"${q}`;
   const r = await desk.childProcess.exec(cmd, {timeout: 10000});

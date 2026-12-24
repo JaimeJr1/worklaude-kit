@@ -2,6 +2,7 @@
 // Read straight from this computer when full access is already on. The computer that has the log also keeps a compressed
 // copy in the feed folder (in your Google Drive) so Worklaude on your other computers can show it; see "the log on other computers".
 const APPLICATIONS_CSV = "~/.worklaude/applications.csv"; // your application log: Apply adds a row for every job. Point it at your own CSV log if you keep one; "" turns this section off
+const LOG_FILE = hostSet("applicationsCsv", APPLICATIONS_CSV); // what the page reads: the app's chosen file, or the line above
 const NEEDS_COL = "needs_from_you"; // the log's column for "what the job needs from you"
 const BUCKETS = [["interview","Interview","var(--violet)"], ["oa","Online assessment","var(--green)"], ["ready","Ready to submit","var(--amber)"], ["waiting","No response","var(--idle)"], ["rejected","Rejected","var(--bad)"]];
 const ROLE_NAMES = {swe:"SWE", systems:"Systems", embedded:"Embedded", quant_dev:"Quant dev", ml:"ML"};
@@ -37,11 +38,11 @@ function bucketOf(x){
   return (st === "submitted" || st === "received" || x.applied_date) ? "waiting" : null;
 }
 async function loadApps(force){
-  if (!APPLICATIONS_CSV || !canChat() || access !== "granted" || (!force && Date.now() - appsReadAt < 3e4)) return;
+  if (!LOG_FILE || !canChat() || access !== "granted" || (!force && Date.now() - appsReadAt < 3e4)) return;
   appsReadAt = Date.now();
   let next;
   try {
-    next = {rows: toAppRows(await desk.fs.readFile(fsPath(APPLICATIONS_CSV), "utf8"))};
+    next = {rows: toAppRows(await desk.fs.readFile(fsPath(LOG_FILE), "utf8"))};
     logHere = true;
   } catch (e){ // a missing file is normal on a second computer (the copy from Drive is used) or before the first application
     const m = String(e && e.message || e);
@@ -121,23 +122,23 @@ const addNote = (x, what, day) => [x.notes, `${what} (marked in Worklaude ${day}
 const LOG_OPS = {
   add(json, day){ // a new application, from Apply on any computer; a row for the same job is updated instead
     const row = JSON.parse(json), same = x => x.company === row.company && !!row.job_url && x.job_url === row.job_url;
-    return {file: APPLICATIONS_CSV, add: row, match: same, done: `${row.company}: in your log.`,
+    return {file: LOG_FILE, add: row, match: same, done: `${row.company}: in your log.`,
       change: () => Object.fromEntries(["status", NEEDS_COL, "applied_date", "tailored_resume", "application_url"].filter(k => row[k]).map(k => [k, row[k]]))};
   },
   oa(company, kind, how, day){ // how: "done" | "missed"
     const what = kind === "interview" ? (how === "done" ? "Interview done" : "Interview missed") : (how === "done" ? "OA taken" : "OA missed");
-    return {file: APPLICATIONS_CSV, match: x => x.company === company && bucketOf(x) === kind && !!noteOf(x),
+    return {file: LOG_FILE, match: x => x.company === company && bucketOf(x) === kind && !!noteOf(x),
       change: x => ({[NEEDS_COL]: "None", notes: addNote(x, what, day)}), done: `${company}: ${what}.`};
   },
   form(company, url, how, day){ // how: "submitted" | "skipped"
-    return {file: APPLICATIONS_CSV, match: x => x.company === company && (x.job_url === url || x.application_url === url) && bucketOf(x) === "ready",
+    return {file: LOG_FILE, match: x => x.company === company && (x.job_url === url || x.application_url === url) && bucketOf(x) === "ready",
       change: x => how === "submitted"
         ? {status: "submitted", applied_date: x.applied_date || day, [NEEDS_COL]: "None", notes: addNote(x, "Submitted", day)}
         : {status: "skipped: chose not to submit (Worklaude)", [NEEDS_COL]: "None", notes: addNote(x, "Skipped", day)},
       done: `${company}: ${how}.`};
   },
   note(company, day){
-    return {file: APPLICATIONS_CSV, match: x => x.company === company && bucketOf(x) === "waiting" && !!noteOf(x) && !/submit/i.test(noteOf(x)),
+    return {file: LOG_FILE, match: x => x.company === company && bucketOf(x) === "waiting" && !!noteOf(x) && !/submit/i.test(noteOf(x)),
       change: x => ({[NEEDS_COL]: "None", notes: addNote(x, "Done", day)}), done: `${company}: done.`};
   },
   outreach(url, status, day){
@@ -166,9 +167,9 @@ function dismiss(id){
   lastDismissed = id; clearTimeout(undoTimer); undoTimer = setTimeout(() => { lastDismissed = null; render(); }, 6000); render();
 }
 function undismiss(id){ const d = dismissed(); if (id) d.delete(id); else d.clear(); lsSet("dismissed", d.size ? JSON.stringify([...d]) : null); lastDismissed = null; render(); }
-const OUTREACH_CSV = APPLICATIONS_CSV ? APPLICATIONS_CSV.replace(/[^/]*$/, "outreach.csv") : "";
-const OUTREACH_MD = APPLICATIONS_CSV ? APPLICATIONS_CSV.replace(/[^/]*$/, "outreach_messages.md") : "";
-const OUTREACH_PHOTOS = APPLICATIONS_CSV ? APPLICATIONS_CSV.replace(/[^/]*$/, "outreach_photos") : "";
+const OUTREACH_CSV = LOG_FILE ? LOG_FILE.replace(/[^/\\]*$/, "outreach.csv") : "";
+const OUTREACH_MD = LOG_FILE ? LOG_FILE.replace(/[^/\\]*$/, "outreach_messages.md") : "";
+const OUTREACH_PHOTOS = LOG_FILE ? LOG_FILE.replace(/[^/\\]*$/, "outreach_photos") : "";
 let outreach = null, outreachReadAt = 0, photos = {};
 const vanityOf = u => (/linkedin\.com\/in\/([A-Za-z0-9_%-]+)/.exec(String(u || "")) || [])[1] || "";
 const stillNeeded = x => /drafted/.test(x.status) && !dismissed().has("out|" + x.profile_url);
@@ -236,7 +237,7 @@ async function saveLogCopy(now){
   copyBusy = true;
   try {
     const files = {};
-    for (const [k, path] of [["log", APPLICATIONS_CSV], ["outreach", OUTREACH_CSV], ["messages", OUTREACH_MD]])
+    for (const [k, path] of [["log", LOG_FILE], ["outreach", OUTREACH_CSV], ["messages", OUTREACH_MD]])
       if (path && await desk.fs.exists(fsPath(path))) files[k] = await desk.fs.readFile(fsPath(path), "utf8");
     const body = JSON.stringify({files, applied: [...doneEdits()]}), h = (await sha256(body)).slice(0, 16);
     if (logCopyFiles.some(f => String(f.title).endsWith(`__${h}.json`))) return; // that copy is there already
@@ -270,7 +271,7 @@ function pendingEdits(){ try { const a = JSON.parse(lsGet("logedits") || "[]"); 
 function useLogCopy(){ // the copy, plus this computer's changes the other computer hasn't saved into it yet
   const all = pendingEdits(), pend = all.filter(e => !logCopy.applied.has(e.id) && Date.now() - Date.parse(e.at) < 30 * 864e5); // a month: given up on
   if (pend.length !== all.length) lsSet("logedits", pend.length ? JSON.stringify(pend) : null);
-  const f = {...logCopy.files}, keyOfPath = p => p === APPLICATIONS_CSV ? "log" : p === OUTREACH_CSV ? "outreach" : "";
+  const f = {...logCopy.files}, keyOfPath = p => p === LOG_FILE ? "log" : p === OUTREACH_CSV ? "outreach" : "";
   for (const e of pend){
     if (!isLogOp(e.op) || !Array.isArray(e.args)) continue;
     const spec = LOG_OPS[e.op](...e.args), k = keyOfPath(spec.file);
@@ -292,7 +293,7 @@ async function sendLogEdit(op, args){ // from a computer without the log: saved 
     const id = res && res.payload && res.payload.id;
     if (!id) throw new Error("Google Drive didn't save it");
     lsSet("logedits", JSON.stringify(pendingEdits().concat({id, op, args, at}).slice(-100)));
-    ok = true; if (spec) logNote = `${spec.done} Your log gets it the next time Worklaude is open on the computer that has it.`;
+    ok = true; if (spec) logNote = `${spec.done} Your log gets it the next time ${APP_NAME} is open on the computer that has it.`;
   } catch (e){ if (spec) logNote = "Not saved: " + String(e && e.message || e).replace(/^\w+: /, "").slice(0, 140); }
   logBusy = false;
   if (logCopy && logCopy.files) useLogCopy(); else render();
@@ -324,7 +325,7 @@ async function applyLogEdits(){ // on the computer with the log: make the change
   saveLogCopy(made > 0); // right away when changes from other computers were just made
 }
 function onLogFiles(list){ // every time the feed folder is listed
-  if (!APPLICATIONS_CSV) return;
+  if (!LOG_FILE) return;
   const t = f => String(f.title || ""), at = f => Date.parse(f.createdTime) || 0;
   logCopyFiles = list.filter(f => t(f).startsWith("logcopy__")).sort((a, b) => at(b) - at(a));
   logEditFiles = list.filter(f => t(f).startsWith("logedit__")).sort((a, b) => at(a) - at(b));
@@ -391,11 +392,11 @@ function applyFolds(){
 }
 const countOf = (rows, key) => rows.filter(x => x.bucket === key).length;
 function renderApps(){
-  const box = $("apps"), show = !!APPLICATIONS_CSV && canChat() && !!apps;
+  const box = $("apps"), show = !!LOG_FILE && canChat() && !!apps;
   box.hidden = !show;
   if (!show){ setHtml(box, ""); return; }
   if (apps.missing && logListed && !logCopyFiles.length){ setHtml(box, `<p class="label">Applications</p><div class="note"><p>No applications yet. Each job you apply to from a shortlist shows up here.</p></div>`); return; }
-  if (apps.missing){ setHtml(box, `<p class="label">Applications</p><div class="note"><p><b>Your application log isn't on this computer.</b> Open Worklaude once on the computer that has it (at ${esc(APPLICATIONS_CSV)}). It saves a copy to your Google Drive, and your applications show up here too.</p></div>`); return; }
+  if (apps.missing){ setHtml(box, `<p class="label">Applications</p><div class="note"><p><b>Your application log isn't on this computer.</b> Open ${APP_NAME} once on the computer that has it (at ${esc(LOG_FILE)}). It saves a copy to your Google Drive, and your applications show up here too.</p></div>`); return; }
   if (apps.error){ setHtml(box, `<p class="label">Applications</p><div class="note"><p>Couldn't read your application log (${esc(apps.error)}).</p></div>`); return; }
   const sent = apps.rows.filter(x => x.bucket !== "ready"), total = sent.length;
   const waiting = countOf(sent, "waiting"), rejected = countOf(sent, "rejected"), positive = sent.filter(x => x.bucket === "interview" || x.bucket === "oa");

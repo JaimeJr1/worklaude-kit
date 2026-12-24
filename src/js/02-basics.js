@@ -57,12 +57,14 @@ function describeSchedule(r){
 }
 
 // --- parsing --------------------------------------------------------------
+// Drive's text reader puts a backslash before punctuation, backslashes included, so in its text a backslash is never
+// followed by a letter. If one is, the text wasn't changed: use it as it is (same logic as proof/parse.mjs).
+const DRIVE_MARK = /\\([\\`*_{}\[\]()#+\-.!|>~<&$%',:;=?@^])/g;
 function parseJsonText(s){
   if (typeof s !== "string") return null;
-  for (const cand of [s, s.replace(/\\([\\`*_{}\[\]()#+\-.!|>~<&$%',:;=?@^])/g, "$1")]){
-    try { const o = JSON.parse(cand.trim()); if (o && typeof o === "object") return o; } catch {}
-  }
-  return null;
+  const tryJson = x => { try { const o = JSON.parse(x.trim()); return o && typeof o === "object" ? o : null; } catch { return null; } };
+  const plain = s.replace(DRIVE_MARK, "$1"), changed = !s.replace(DRIVE_MARK, "").includes("\\");
+  return changed ? tryJson(plain) || tryJson(s) : tryJson(s) || tryJson(plain);
 }
 function keyOf(title){ const t = String(title||""); const i = t.indexOf("__"); return i > 0 && !t.startsWith("config__") && !t.startsWith("reply__") && !t.startsWith("answers__") && !t.startsWith("logcopy__") && !t.startsWith("logedit__") && !t.startsWith("applying__") ? t.slice(0,i) : null; }
 function configKeyOf(title){ const m = /^config__([a-z0-9-]+)__/.exec(String(title||"")); return m ? m[1] : null; }
@@ -113,7 +115,7 @@ function itemsOf(e){
 }
 let justWritten = [];       // config files written moments ago, kept until Drive's search lists them
 let lastFetch = null, problem = null, formState = null; // formState: {editing:key|null, block:null|string}
-let installState = null;    // desktop install: "app" (running as the app) | "installed" | "available" | "unavailable" | null (unknown)
+let installState = HOST ? "app" : null;    // desktop install: "app" (running as the app) | "installed" | "available" | "unavailable" | null (unknown)
 let copiedKey = null;       // routine whose paste block was just copied from the setup checklist
 function lsGet(k){ try { return localStorage.getItem(k); } catch { return null; } }
 function lsSet(k, v){ try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} }

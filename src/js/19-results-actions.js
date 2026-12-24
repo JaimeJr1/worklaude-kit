@@ -91,6 +91,39 @@ function detailHtml(x){
 }
 
 // --- manage panel ------------------------------------------------------------
+// The app's own settings: the two files that used to be edited in the page, and the switch. After a change the app reloads the page.
+function hostSettingsHtml(){
+  if (!HOST) return "";
+  const file = (kind, title, now, normal, note) => `<div class="rrow"><div class="txt"><b>${title}</b><p class="sm">${now && now !== normal ? esc(now) : normal ? "The normal one: " + esc(normal) : "None chosen"}</p>${note ? `<p class="sm">${note}</p>` : ""}</div>
+    <div class="links"><button class="btn" type="button" data-host="choose:${kind}">Choose file</button>${now && now !== normal ? `<button class="btn" type="button" data-host="clear:${kind}">Use the normal one</button>` : ""}</div></div>`;
+  return `<h2>Your files</h2>
+    ${file("log", "Your application log", LOG_FILE, APPLICATIONS_CSV, "Apply adds a row for every job. Outreach files are looked for next to it.")}
+    ${file("notes", "Notes about you", NOTES_PATH, NOTES_FILE, "A file with your own notes about yourself. The setup form reads it along with your CV.")}
+    <div class="rrow"><div class="txt"><b>Apply on lists from routines you made yourself</b><p class="sm">Off: only job shortlists tailor your resume and fill forms here. On: any routine with a job list does.</p></div>
+      <div class="links"><label class="sm"><input type="checkbox" id="s-picks" data-host-picks${PICKS_OPEN ? " checked" : ""}> ${PICKS_OPEN ? "On" : "Off"}</label></div></div>
+    <p class="err-msg" id="hosterr" hidden></p>`;
+}
+if (HOST){
+  document.addEventListener("click", async ev => {
+    const b = ev.target.closest && ev.target.closest("[data-host]"); if (!b) return;
+    const [what, kind] = b.dataset.host.split(":"), e = $("hosterr");
+    try { if (what === "choose") await HOST.chooseFile(kind); else await HOST.clearFile(kind); }
+    catch (err){ if (e){ e.textContent = "Didn't change: " + String(err && err.message || err).slice(0, 160); e.hidden = false; } }
+  });
+  document.addEventListener("change", async ev => {
+    const c = ev.target; if (!c || !c.hasAttribute || !c.hasAttribute("data-host-picks")) return;
+    const e = $("hosterr");
+    try { await HOST.setOpenChrome(c.checked); }
+    catch (err){ c.checked = !c.checked; if (e){ e.textContent = "Didn't change: " + String(err && err.message || err).slice(0, 160); e.hidden = false; } }
+  });
+  // Links open in the normal browser, after the app has checked the address; the window itself never navigates
+  document.addEventListener("click", ev => {
+    const a = ev.target.closest && ev.target.closest("a[href]"); if (!a) return;
+    const h = a.getAttribute("href") || ""; if (!/^[a-z][a-z0-9+.-]*:/i.test(h)) return;
+    ev.preventDefault();
+    if (/^https:/i.test(h)) Promise.resolve().then(() => HOST.openLink(h)).catch(() => {});
+  }, true);
+}
 function renderManage(open){
   const p = $("manage");
   p.hidden = !(open || formState);
@@ -137,6 +170,7 @@ function renderManage(open){
     ${answers.length ? `<h2>Your saved answers</h2><p class="sm">Routines read these before they start, so they never ask the same thing twice.</p>
       ${answers.map((x, i) => `<div class="rrow"><div class="txt"><b>${esc(x.q)}</b><p class="sm">${esc(x.a)}</p></div><div class="links"><button class="btn danger" type="button" data-act="forget" data-key="${i}">Remove</button></div></div>`).join("")}` : ""}
     ${oldCopiesHtml()}
+    ${hostSettingsHtml()}
     <div class="links"><button class="btn primary" type="button" data-act="add">Add a routine</button>${setupMode() === null && setupSteps().count < 4 ? `<button class="btn" type="button" data-act="showsetup">Setup checklist</button>` : ""}</div>
     <p class="err-msg" id="manageerr" hidden></p>`);
 }
@@ -174,6 +208,12 @@ document.addEventListener("click", async ev => {
   const a = ev.target.closest && ev.target.closest("button[data-app]");
   if (!a) return;
   ev.preventDefault(); ev.stopImmediatePropagation();
+  if (HOST){ // the app has no Claude desktop app to hand it to: the same page opens on claude.ai, checked by the app
+    if (!APP_LINK_RE.test(a.dataset.app)){ appNote(a, "Couldn't open this link."); return; }
+    try { await HOST.openLink("https://claude.ai/" + a.dataset.app.slice("claude://claude.ai/".length)); appNote(a, "Opened in your browser."); }
+    catch (err){ appNote(a, "Couldn't open it (" + String(err && err.message || err).slice(0, 120) + ")."); }
+    return;
+  }
   if (!desk || !desk.childProcess || !APP_LINK_RE.test(a.dataset.app)){ appNote(a, "Couldn't open this in the Claude app here."); return; }
   try {
     const link = a.dataset.app; // checked against APP_LINK_RE above: no quotes or spaces in it
@@ -352,7 +392,7 @@ async function createFolder(btn){
     const res = await mcp.callTool(DRIVE, "create_file", {title:FOLDER_NAME, contentMimeType:"application/vnd.google-apps.folder"});
     const p = res.payload || {};
     if (!p.id) throw {code:"tool_error", message:"no folder id returned"};
-    folderId = p.id; folderState = "ready"; files = []; replyFiles = []; configFiles = []; routines = []; lastFetch = Date.now();
+    folderId = p.id; rememberFolder(); folderState = "ready"; files = []; replyFiles = []; configFiles = []; routines = []; lastFetch = Date.now();
     formState = {editing:null};
     startWatch(); render();
   } catch (e){
@@ -403,7 +443,7 @@ async function saveRoutine(ev){
     const sig = schedSig(cfg.days, times, tz), trig = /\/routines\/(trig_[A-Za-z0-9]+)$/.exec(url);
     if (old && trig && sig !== schedSig(old.days, old.times, old.tz) && schedAck !== key + "|" + sig){
       const cron = cronFrom(cfg.days, times, tz), noReach = why => { schedAck = key + "|" + sig;
-        return `The schedule on claude.ai was not changed, because ${why}. Nothing was saved. Change it on the routine's page on claude.ai${canChat() ? `, or turn on full access (${WHERE_PERMS()}) and press Save again` : ", or use the Worklaude app with full access"}. If you already changed it there, press Save again to save this schedule here only.`; };
+        return `The schedule on claude.ai was not changed, because ${why}. Nothing was saved. Change it on the routine's page on claude.ai${canChat() ? `, or turn on full access (${WHERE_PERMS()}) and press Save again` : ", or use the " + APP_NAME + " app with full access"}. If you already changed it there, press Save again to save this schedule here only.`; };
       let msg = "";
       if (!cron) msg = "One routine can't run at times with different minutes, like 08:00 and 19:30. Use the same minutes, like 08:00 and 19:00. The schedule was not changed and nothing was saved.";
       else if (!canChat()) msg = noReach("this page can't reach Claude Code here");

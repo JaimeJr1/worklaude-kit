@@ -1,6 +1,7 @@
 // --- welcome, quote, streak, companies --------------------------------------
 const USER_NAME = "";             // shown after "Welcome"; tap the name on the page to change it
 const NOTES_FILE = "";            // a file on this computer with this person's own notes about themselves, if they keep one: the setup form reads it along with the CV
+const NOTES_PATH = hostSet("notesFile", NOTES_FILE); // what the page reads: the app's chosen file, or the line above
 const LOGO_DOMAINS = {};       // company name -> website, for names whose website can't be guessed
 let editing = null;            // "name" | "dream" while that text box is open
 let showMonth = false;
@@ -92,11 +93,17 @@ function domainOf(company){
   return guess ? guess + ".com" : null;
 }
 // Logos: only the company's website name is sent to Google's icon service; the picture is kept on this computer.
-const CURL = () => isWin() ? "curl.exe" : OS === "linux" ? "curl" : "/usr/bin/curl";
+const CURL = () => HOST ? "curl" : isWin() ? "curl.exe" : OS === "linux" ? "curl" : "/usr/bin/curl";
 async function fetchLogo(domain){
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain) || logoBusy.has(domain) || !canChat() || access !== "granted") return;
   logoBusy.add(domain);
   try {
+    if (HOST){ // the app fetches the picture itself
+      const data = String(await HOST.logo(domain) || "");
+      if (/^[A-Za-z0-9+/=]{100,60000}$/.test(data)){ lsSet("logo:" + domain, data); render(); }
+      else lsSet("logo:" + domain, "none:" + dayKey(Date.now()));
+      logoBusy.delete(domain); return;
+    }
     const tmp = (await desk.os.tmpdir()) + (isWin() ? "\\" : "/") + "worklaude-logo-" + domain + ".png";
     await desk.childProcess.exec(`${CURL()} -sfL -m 10 -o "${tmp}" "https://www.google.com/s2/favicons?domain=${domain}&sz=128"`, {timeout: 15000});
     let data = "";
@@ -113,7 +120,7 @@ const KIT_VERSION = 22, KIT_REPO = "JaimeJr1/worklaude-kit", KIT_FILE_URL = `htt
 const UPDATE_MSG = `Publish the attached file as a new version of my existing Worklaude artifact, exactly as it is: use the file itself, don't retype or change it. Find it with list_artifacts (its title is Worklaude) and republish that one; don't make a new artifact. Declare the mcp capability for "Google Drive" with the tools search_files, read_file_content, create_file and trash_file, for "Gmail" with list_labels, and for "Google Calendar" with list_calendars, plus the desktop capability. Keep it pinned.`;
 let kitNew = null, updCopied = "", updGot = ""; // updGot: "" | "busy" | "ok" | "failed" (Get the update saved the new page in Downloads) // kitNew: {version, what, message} from GitHub, only when it's newer than this page
 async function checkKitVersion(){ // at most twice a day
-  if (!canChat() || access !== "granted") return;
+  if (HOST || !canChat() || access !== "granted") return; // the app updates itself
   let saved = null; try { saved = JSON.parse(lsGet("kitcheck") || "null"); } catch {}
   if (saved && saved.x && Date.now() - saved.at < 12*36e5) return setKitNew(saved.x);
   try {
@@ -181,8 +188,7 @@ async function loadQuote(){
   try { const saved = JSON.parse(lsGet("quote") || "null"); if (saved && saved.day === today){ quote = saved; return; } } catch {}
   if (!canChat() || access !== "granted" || (quote && quote.day === today)) return;
   try {
-    const r = await desk.childProcess.exec(`${CURL()} -sf -m 15 https://zenquotes.io/api/today`, {timeout: 20000});
-    const x = JSON.parse(r.stdout)[0];
+    const x = HOST ? ((await HOST.quote()) || [])[0] : JSON.parse((await desk.childProcess.exec(`${CURL()} -sf -m 15 https://zenquotes.io/api/today`, {timeout: 20000})).stdout)[0];
     if (x && x.q && x.a && x.a !== "zenquotes.io"){ quote = {day: today, q: String(x.q).slice(0, 240), a: String(x.a).slice(0, 60)}; lsSet("quote", JSON.stringify(quote)); render(); }
   } catch {}
 }
@@ -289,7 +295,7 @@ function render(){
     }
   }
   if (page === "check" && !lists.length) page = "manage";
-  if (page === "apps" && !(APPLICATIONS_CSV && canChat() && apps)) page = "manage";
+  if (page === "apps" && !(LOG_FILE && canChat() && apps)) page = "manage";
   if (page === "resume" && !canChat()) page = "manage";
   if (page === "outreach"){ // opened before its routine was in: the tab is the routine's page from then on
     const own = today.find(x => isOutreachRoutine(x.r));
@@ -303,7 +309,7 @@ function render(){
   const check = !stats && !shown && page === "check", resume = !stats && !shown && page === "resume", people = !stats && !shown && page === "outreach";
   showScreen(stats || !!shown || check || resume || people);
   document.querySelector("main").dataset.page = stats ? "apps" : check ? "check" : shown ? (isShortlist(shown.r) ? "jobs" : "routine") : people ? "routine" : page || "loading";
-  $("hello").textContent = page ? "Settings" : "Worklaude";
+  $("hello").textContent = page ? "Settings" : APP_NAME;
   renderManage(page === "manage" && !stats && !shown && (folderState === "ready" || routines.length > 0));
   sideChat = ""; jobPaneHtml = "";
   const screen = stats ? statsHtml() : shown ? detailHtml(shown) : check ? checkHtml(lists) : resume ? resumeHtml() : people ? outreachHtml() : null; // sets sideChat and jobPaneHtml
@@ -362,7 +368,7 @@ function setupMode(){
 }
 function driveHelp(){
   const code = problem && problem.code;
-  if (code === "no_mcp") return `<p>Open this page in the Claude desktop app or on claude.ai. It reads your Google Drive through your Claude connectors, which only work there.</p>`;
+  if (code === "no_mcp") return HOST ? `<p>${esc(APP_NAME)} couldn't start. Close it and open it again.</p>` : `<p>Open this page in the Claude desktop app or on claude.ai. It reads your Google Drive through your Claude connectors, which only work there.</p>`;
   if (CONSENT_CODES.includes(code)) return `<p>This page needs your OK to use your Google Drive.</p><button class="btn primary" type="button" data-act="allowdrive">Allow Google Drive</button>`;
   let msg = `Couldn't reach Google Drive (${esc(code || "no answer yet")}).`;
   if (code === "server_not_connected" || code === "server_not_found") msg = `Connect Google Drive to your Claude account: on claude.ai, open Settings → Connectors and add Google Drive. Then come back here.`;

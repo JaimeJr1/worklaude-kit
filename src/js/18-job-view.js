@@ -4,7 +4,7 @@ function appLinkOf(web){
   return /^claude:\/\/claude\.ai\/code\/(session_[A-Za-z0-9]+|routines\/trig_[A-Za-z0-9]+)$/.test(u) ? u : "";
 }
 function claudeLink(web, label, cls, style, extra){
-  const app = appLinkOf(web), inApp = !!(desk && desk.childProcess);
+  const app = appLinkOf(web), inApp = !!HOST || !!(desk && desk.childProcess);
   const st = style ? ` style="${style}"` : "", x = extra || "";
   if (inApp && app) return `<button type="button" class="${cls}" data-app="${esc(app)}"${st}${x}>${label}</button>`;
   return `<a class="${cls}" href="${esc(web)}" target="_blank" rel="noopener"${st}${x}>${label}</a>`;
@@ -48,7 +48,7 @@ function jobRow(v, it, done, no, asked, w){
     : other ? ` <span class="asked" title="${esc(claimWhy(other))}">${esc(claimTag(other))}</span>`
     : asked.has(it.n) && !jobGone(it) ? ` <span class="asked">${!fillsHere(v.r) && v.r.action === "cover_letters" ? "Drafting letter" : "Applying"}</span>` : it.status === "skipped" ? ` <span class="asked" style="color:var(--faint)">Crossed off</span>`
     : isShortlist(v.r) && jobGone(it) ? ` <span class="asked" style="color:var(--faint)">Closed</span>`
-    : uncheckedHere(v, it, done, asked) ? ` <span class="asked" style="color:var(--faint)" title="Worklaude couldn't read this job's page to see if it's still open">Not checked</span>`
+    : uncheckedHere(v, it, done, asked) ? ` <span class="asked" style="color:var(--faint)" title="${APP_NAME} couldn't read this job's page to see if it's still open">Not checked</span>`
     : w && !w.known.includes(it.key) ? ` <span class="newtag">New</span>` : "";
   const off = it.status === "skipped" && !done.has(it.n), mine = numsIn("applied", id).has(it.n);
   const mark = done.has(it.n) ? (mine ? `<button type="button" class="tickdone" data-act="unapply" data-key="${esc(id)}" data-n="${it.n}" data-sid="${v.sid || ""}" aria-label="Applied to ${esc(it.company)}. Tap to undo">✓</button>` : `<span class="tickdone" aria-hidden="true">✓</span>`) : "";
@@ -277,7 +277,7 @@ function jobPane(v, it, done, no, asked){
       : `Sign in to ${who} in the Chrome tab, then press I signed in`;
     ask = `<div class="ask signin"><p class="q">${line}</p>${canChat()
       ? `<button type="button" class="cta" data-act="signedin" data-key="${esc(id)}" data-n="${it.n}" ${busy || lined ? "disabled" : ""}>${busy ? "Filling in Chrome…" : lined ? "Next in line" : s.wait === "check" ? "I did it" : s.wait === "failed" ? "Try again" : "I signed in"}</button>`
-      : `<p class="sm">Open the installed Worklaude app to continue.</p>`}</div>`;
+      : `<p class="sm">Open the installed ${APP_NAME} app to continue.</p>`}</div>`;
   } else if (it.questions && fillsHere(v.r) && !done.has(it.n) && !no.has(it.n)){ // Apply here needs these for this job; typed answers are saved
     const sent = answerSent(v.r, id, it.n), lined = linedUp(id, it.n), one = it.questions.length === 1, k = `${id}:${it.n}`;
     const field = (q, i) => {
@@ -287,13 +287,13 @@ function jobPane(v, it, done, no, asked){
     };
     ask = `<div class="ask"><p class="q"><b>Claude needs ${one ? "this" : "these"} to apply:</b></p>${sent ? `<p class="sm">${lined ? `Got it ✓ Claude uses ${one ? "it" : "them"} right after the job it's on.` : `Using ${one ? "it" : "them"} now ✓`} Typed answers are saved, so they're never asked again.</p>` : canChat()
       ? `${it.questions.map(field).join("")}${askNote.has(k) ? `<p class="err-msg">${esc(askNote.get(k))}</p>` : ""}<button type="button" class="btn" data-act="answer" data-key="${esc(id)}" data-n="${it.n}">Apply with ${one ? "this" : "these"}</button>${filling.size ? `<p class="sm">Claude is on another job. Answer now: it's used as soon as that one ends.</p>` : ""}`
-      : `<p class="sm">Open the installed Worklaude app to answer ${it.questions.length === 1 ? "it" : "them"}.</p>`}</div>`;
+      : `<p class="sm">Open the installed ${APP_NAME} app to answer ${it.questions.length === 1 ? "it" : "them"}.</p>`}</div>`;
   } else if (it.question && !done.has(it.n) && !no.has(it.n)){ // the run needs one thing for this job; the answer is saved so it's never asked again
     const here = fillsHere(v.r), sent = answerSent(v.r, id, it.n), lined = linedUp(id, it.n), busy = !here && ((!!v.sid && sending.has(v.sid)) || filling.size > 0), dk = `ans:${id}:${it.n}`, known = savedAnswer(it.question);
     if (known && !drafts.has(dk)) drafts.set(dk, known.a);
     ask = `<div class="ask"><p class="q">Claude needs: ${esc(it.question)}</p>${sent ? `<p class="sm">${lined ? "Got it ✓ Claude uses it right after the job it's on. Saved, so it's never asked again." : here ? "Using it now ✓ Saved, so it's never asked again." : "Sent ✓ Saved, so no routine asks for it again."}</p>` : (v.sid || here) && canChat()
       ? `<textarea data-draft="${esc(dk)}" maxlength="600" placeholder="Type it once; it's saved for next time" aria-label="${esc(it.question)} (for ${esc(it.company)})">${esc(drafts.get(dk) || "")}</textarea>${known ? `<p class="sm">Filled in from your saved answers.</p>` : ""}<button type="button" class="btn" data-act="answer" data-key="${esc(id)}" data-n="${it.n}" ${busy ? "disabled" : ""}>${busy ? (filling.size ? "Wait…" : "Sending…") : fillsHere(v.r) ? "Fill it in" : "Send"}</button>`
-      : `<p class="sm">Open the installed Worklaude app to answer it.</p>`}</div>`;
+      : `<p class="sm">Open the installed ${APP_NAME} app to answer it.</p>`}</div>`;
   }
   const site = fillsHere(v.r) && !done.has(n) ? signinSite(it) : "", x = it.url && linksMap()[it.url];
   const fx = factsOf(it), bits = noteBits(it, fx);
@@ -322,7 +322,7 @@ function jobsHtml(v){
   const open = v.items.filter(it => !done.has(it.n) && !gone.includes(it) && !(isShortlist(v.r) && needsYou(v, it, done, no))), shut = v.items.filter(it => done.has(it.n));
   const checking = isShortlist(v.r) && v.items.some(it => it.url && linkBusy.has(it.url));
   const unchecked = open.filter(it => uncheckedHere(v, it, done, asked)).length;
-  const linkNote = gone.length || checking || unchecked ? `<p class="sm">${checking ? "Checking that each job is still open… " : ""}${gone.length ? `${gone.length} closed job${gone.length === 1 ? "" : "s"} hidden: ${gone.length === 1 ? "its link no longer works" : "their links no longer work"}. ` : ""}${unchecked ? `${unchecked === 1 ? "1 job" : unchecked + " jobs"} marked Not checked: Worklaude couldn't read ${unchecked === 1 ? "its page" : "their pages"}, so open ${unchecked === 1 ? "it" : "them"} before you apply.` : ""}</p>` : "";
+  const linkNote = gone.length || checking || unchecked ? `<p class="sm">${checking ? "Checking that each job is still open… " : ""}${gone.length ? `${gone.length} closed job${gone.length === 1 ? "" : "s"} hidden: ${gone.length === 1 ? "its link no longer works" : "their links no longer work"}. ` : ""}${unchecked ? `${unchecked === 1 ? "1 job" : unchecked + " jobs"} marked Not checked: ${APP_NAME} couldn't read ${unchecked === 1 ? "its page" : "their pages"}, so open ${unchecked === 1 ? "it" : "them"} before you apply.` : ""}</p>` : "";
   let wait = "";
   if (w){
     const arrived = v.items.filter(it => !w.known.includes(it.key)).length, left = Math.max(0, w.k - arrived);
@@ -433,7 +433,7 @@ function coverOf(v){
 function coverHtml(c){
   if (!c) return "";
   const n = x => Number(x).toLocaleString("en-US"), t = c.thin, k = c.careers;
-  const head = t.fit === 0 ? "No internships in this field are posted where Worklaude can read them right now." : `Few internships in this field are posted where Worklaude can read them${t.fit ? `: ${n(t.fit)} found` : ""}.`;
+  const head = t.fit === 0 ? "No internships in this field are posted where " + APP_NAME + " can read them right now." : `Few internships in this field are posted where ${APP_NAME} can read them${t.fit ? `: ${n(t.fit)} found` : ""}.`;
   const did = [t.seen ? `${n(t.seen)} postings` : "", k ? `the careers site${k === 1 ? " of 1 employer" : `s of ${k} employers`}` : ""].filter(Boolean);
   return `<div class="note cover"><p><b>${head}</b></p>${did.length ? `<p>It looked through ${did.join(" and ")}.</p>` : ""}</div>`;
 }

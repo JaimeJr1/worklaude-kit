@@ -3,6 +3,7 @@
 const CHROME_KEY = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\chrome.exe";
 const WIN_HAS_CHROME = `(reg query "HKCU\\${CHROME_KEY}" /ve || reg query "HKLM\\${CHROME_KEY}" /ve || reg query "HKLM\\${CHROME_KEY}" /ve /reg:32) >nul 2>&1`;
 async function findClaude(){
+  if (HOST){ if (await HOST.has("claude")) return "claude"; throw new Error("the claude command isn't installed on this computer"); } // the app finds the program; the page passes its name
   for (const path of isWin() ? CLAUDE_PATHS_WIN : CLAUDE_PATHS){
     const full = /^~[\\/]/.test(path) ? (await desk.os.homedir()) + path.slice(1) : path;
     if (await desk.fs.exists(full)) return full;
@@ -91,7 +92,7 @@ function runNowHtml(r){
   return `<div class="links"><button type="button" class="btn primary" data-act="runnow" data-key="${esc(r.key)}" ${st === "starting" || lock ? "disabled" : ""}>${st === "starting" ? "Starting…" : "Run it now"}</button></div>
     ${st && st !== "starting" ? `<p class="err-msg">${esc(st)}</p>` : lock ? `<p class="sm">${esc(lockNote(lock))}</p>` : ""}`;
 }
-const runElsewhereHtml = r => safeUrl(r.url) ? `<div class="pair">${claudeLink(r.url, "Open the routine", "btn")}</div><p class="sm center">Starting it from here needs the Worklaude app on a Mac or Windows computer. On a phone, start it from the routine's page.</p>` : "";
+const runElsewhereHtml = r => safeUrl(r.url) ? `<div class="pair">${claudeLink(r.url, "Open the routine", "btn")}</div><p class="sm center">Starting it from here needs the ${APP_NAME} app on a Mac or Windows computer. On a phone, start it from the routine's page.</p>` : "";
 function runBarHtml(v){ // always on screen: run it again whenever you like, but never two at once and never twice in 30 minutes
   const r = v.r;
   if (!trigOf(r) || ["missed", "failed"].includes(v.status)) return ""; // those two show their own Run it now

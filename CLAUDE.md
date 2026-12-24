@@ -24,8 +24,8 @@ Keep messages short and plain. They may not be technical.
 `worklaude.html` is built. Edit the files in `src/`, never `worklaude.html` directly, then:
 
 1. Run `node build.mjs` (it writes `worklaude.html`; `node build.mjs --check` only compares and exits 1 if they differ).
-2. Run the full test suite: `node tests/all.mjs`. It needs Google Chrome (`tests/browser-check.mjs` uses the whole page in it, with stand-ins for Claude and the connectors), Python 3 and Claude Code. Never push or merge unless all of it passes, and merge only when the pull request's checks are green too. A change to how the page talks to Claude also gets one try on a real, switched-off routine.
-3. Commit `src/` and `worklaude.html` together. People download `worklaude.html` alone, so it stays in the repository root, whole and self-contained.
+2. Run the full test suite: `node tests/all.mjs`. It needs `npm ci --prefix app` once, Google Chrome (`tests/browser-check.mjs` uses the whole page in it, with stand-ins for Claude and the connectors), Python 3 and Claude Code. Never push or merge unless all of it passes, and merge only when the pull request's checks are green too. A change to how the page talks to Claude also gets one try on a real, switched-off routine.
+3. Commit `src/`, `worklaude.html` and `app/page/` together. People download `worklaude.html` alone, so it stays in the repository root, whole and self-contained.
 
 `src/index.html` is the page with one `<!-- include ... -->` line for each piece; `build.mjs` swaps each line for that file in `src/`. A new file in `src/js/` must be added there too (the build refuses an unused one). The script files share one scope (no import or export) and are joined in the order of their numbers, so each one may use what the earlier ones declare. Cut only between top-level statements: every file has to parse on its own. The checks in `tests/` cut their code out of the built page with `tests/piece.mjs`.
 
@@ -53,6 +53,15 @@ JavaScript, in `src/js/`:
 - `18-job-view.js`: job rows and the job pane, posting facts and translation, the list's menu, the box under the shortlist.
 - `19-results-actions.js`: a routine's result, the manage panel, button actions, saving and removing routines.
 - `20-load-boot.js`: connector errors, loading from Drive, start-up, the desktop app's icon and window.
+
+## The downloadable app (for changes to this kit)
+
+`app/` is Workamigo, the same page in a window of its own (Electron), for Mac and Windows. Nobody downloads it yet. The design is in `docs/superpowers/specs/2026-12-23-downloadable-app-design.md`, the parts and their interface in `docs/superpowers/plans/2026-12-24-stage-2-the-app.md`.
+
+- `node build.mjs` also writes `app/page/` from the same `src/`. Commit it too. Never edit it.
+- `const HOST = window.wlHost || null` in `01-prompts.js` is only there in the app. Without it the page must behave exactly as before. `APP_NAME` is the name people read; the Drive folder and everything sent to routines keep "Worklaude".
+- The page shows text written by strangers, so `app/lib/rules.mjs` decides what the page may start, open, read or write: lists of what is allowed. When the page needs something new, add exactly that, with a test that the next thing over is refused.
+- To try it: `npm ci --prefix app`, then `npm start --prefix app`. It uses your real Claude and Drive. `node app/test/app-test.mjs` uses stand-ins.
 
 ## The job scanner (for changes to this kit)
 

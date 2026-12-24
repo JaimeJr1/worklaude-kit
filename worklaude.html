@@ -262,7 +262,7 @@ html[data-nav="pop"]::view-transition-new(root){animation-name:from-left;z-index
 .center-col{display:flex;flex-direction:column;gap:16px;min-width:0}
 #notice:empty,#streak:empty,#waiting:empty,#updates:empty,#jobpane:empty,#left:empty{display:none}
 .hero{flex-wrap:wrap;gap:14px;align-items:flex-start}
-.ptitle{flex:none}
+.ptitle{flex:none;max-width:100%;overflow-wrap:anywhere} /* a long line under the title wraps instead of widening the page */
 #welcome{flex:1;min-width:180px;padding-top:4px}
 #welcome p{margin:0}
 .hi{font:700 28px/1.25 var(--display);color:var(--fg);background:none;border:0;padding:0;cursor:pointer;text-align:left}
@@ -795,7 +795,11 @@ main[data-page=setup] #setup.first{width:100%;max-width:none;margin:0;padding:0;
 <script>
 const DRIVE = "Google Drive";
 const FOLDER_NAME = "Worklaude", OLD_FOLDER_NAME = "Routine feed"; // the folder's name before the rename; still found
+const HOST = window.wlHost || null; // set only by the desktop app: where this is read, the app differs; everywhere else the page is the same
+const APP_NAME = HOST ? HOST.name : "Worklaude"; // what a person reads. The Drive folder, the routines' prompts and the text that finds older routines keep "Worklaude"
+const hostSet = (k, d) => HOST && HOST.settings && typeof HOST.settings[k] === typeof d ? HOST.settings[k] : d; // the app's three settings, there at once
 const OPEN_CHROME_ON_PICKS = false; // set true to make Apply on any routine with a job list (not only job shortlists) work like the shortlist: tailor and fill on the computer you press it on
+const PICKS_OPEN = hostSet("openChromeOnPicks", OPEN_CHROME_ON_PICKS); // what the page reads: the app's switch, or the line above
 // Prompt templates, copied exactly from starter-routines.md and feed-block.txt (the setup screens fill the <<...>> parts
 // and {{FOLDER_ID}} / {{KEY}} by plain text replacement, so no AI writes the prompts).
 const FEED_BLOCK = `FINAL STEP — WRITE TO WORKLAUDE (always do this, last, even if an earlier step said to stop, stop silently, or the run failed or found nothing)
@@ -970,12 +974,14 @@ function describeSchedule(r){
 }
 
 // --- parsing --------------------------------------------------------------
+// Drive's text reader puts a backslash before punctuation, backslashes included, so in its text a backslash is never
+// followed by a letter. If one is, the text wasn't changed: use it as it is (same logic as proof/parse.mjs).
+const DRIVE_MARK = /\\([\\`*_{}\[\]()#+\-.!|>~<&$%',:;=?@^])/g;
 function parseJsonText(s){
   if (typeof s !== "string") return null;
-  for (const cand of [s, s.replace(/\\([\\`*_{}\[\]()#+\-.!|>~<&$%',:;=?@^])/g, "$1")]){
-    try { const o = JSON.parse(cand.trim()); if (o && typeof o === "object") return o; } catch {}
-  }
-  return null;
+  const tryJson = x => { try { const o = JSON.parse(x.trim()); return o && typeof o === "object" ? o : null; } catch { return null; } };
+  const plain = s.replace(DRIVE_MARK, "$1"), changed = !s.replace(DRIVE_MARK, "").includes("\\");
+  return changed ? tryJson(plain) || tryJson(s) : tryJson(s) || tryJson(plain);
 }
 function keyOf(title){ const t = String(title||""); const i = t.indexOf("__"); return i > 0 && !t.startsWith("config__") && !t.startsWith("reply__") && !t.startsWith("answers__") && !t.startsWith("logcopy__") && !t.startsWith("logedit__") && !t.startsWith("applying__") ? t.slice(0,i) : null; }
 function configKeyOf(title){ const m = /^config__([a-z0-9-]+)__/.exec(String(title||"")); return m ? m[1] : null; }
@@ -1026,7 +1032,7 @@ function itemsOf(e){
 }
 let justWritten = [];       // config files written moments ago, kept until Drive's search lists them
 let lastFetch = null, problem = null, formState = null; // formState: {editing:key|null, block:null|string}
-let installState = null;    // desktop install: "app" (running as the app) | "installed" | "available" | "unavailable" | null (unknown)
+let installState = HOST ? "app" : null;    // desktop install: "app" (running as the app) | "installed" | "available" | "unavailable" | null (unknown)
 let copiedKey = null;       // routine whose paste block was just copied from the setup checklist
 function lsGet(k){ try { return localStorage.getItem(k); } catch { return null; } }
 function lsSet(k, v){ try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} }
@@ -1048,8 +1054,8 @@ let OS = "darwin";
 const isWin = () => OS === "win32";
 // Windows and Linux have no menu bar, and this app adds no tray icon, so there the Turn on full access button (PERMS_BTN,
 // shown next to every message that uses this) is the only way in.
-const WHERE_PERMS = () => OS === "darwin" ? "the menu bar: Worklaude, then Permissions" : "the Turn on full access button";
-const PERMS_BTN = `<div class="links"><button type="button" class="btn" data-perms="1">Turn on full access</button></div>`;
+const WHERE_PERMS = () => OS === "darwin" ? "the menu bar: " + APP_NAME + ", then Permissions" : "the Turn on full access button";
+const PERMS_BTN = HOST ? "" : `<div class="links"><button type="button" class="btn" data-perms="1">Turn on full access</button></div>`; // the app has no such switch
 // From a press (it must come straight from the click). Not asked yet, or allowed only for an older version (every publish
 // does that): request() shows Claude's own Allow box. Said no before: manage() opens the app's Permissions dialog, where
 // it can be turned back on. Resolves once it's settled; rejects with the reason ("EPERM: ...") if Claude refused to show it.
@@ -1061,20 +1067,20 @@ function askAccess(){
 // manage() fails. Pages can't leave full screen, but Claude's own menu bar item (Worklaude, then Permissions) leaves it
 // first and then opens the dialog. A full-screen window is exactly the screen's size; a zoomed one leaves out the menu bar.
 const fullScreen = () => OS === "darwin" && window.outerWidth >= screen.width && window.outerHeight >= screen.height;
-const LEAVE_FS = "Claude can't show it in full screen. Use the menu bar: Worklaude, then Permissions (Claude leaves full screen for it).";
+const LEAVE_FS = "Claude can't show it in full screen. Use the menu bar: " + APP_NAME + ", then Permissions (Claude leaves full screen for it).";
 // Every press of a full access button: say(text) puts a line on or next to the button. Resolves true once it's on.
 function pressAccess(say){
   if (fullScreen()) say(LEAVE_FS);
   return askAccess().then(() => {
     if (access === "granted") return true;
     say(access === "denied" ? "Still off. Press this again and switch full access on."
-      : OS === "darwin" ? (fullScreen() ? LEAVE_FS : "No Allow box? Use the menu bar: Worklaude, then Permissions.") : "Still off. Close Worklaude, open it again and press this again.");
+      : OS === "darwin" ? (fullScreen() ? LEAVE_FS : "No Allow box? Use the menu bar: " + APP_NAME + ", then Permissions.") : "Still off. Close " + APP_NAME + ", open it again and press this again.");
     return false;
   }, e => { say(accessFail(e)); return false; });
 }
 const ACCESS_RETRY = /^(Didn't open \(|No Allow box\?|Still off\.|Claude can't show it)/;
 const accessFail = e => `Didn't open (${(/^[A-Z]{3,}\b/.exec(String(e && e.message || e)) || ["no reason given"])[0]}). ` +
-  (OS === "darwin" ? "Use the menu bar instead: Worklaude, then Permissions." : "Close Worklaude, open it again and press this again.");
+  (OS === "darwin" ? "Use the menu bar instead: " + APP_NAME + ", then Permissions." : "Close " + APP_NAME + ", open it again and press this again.");
 const REPLY_WAIT = 15*6e4;
 const drafts = new Map();   // session id -> text typed but not sent
 const sending = new Set();  // session ids with a send in progress
@@ -1108,8 +1114,8 @@ let WINDOW_HIDDEN = hiddenMsg(); // set again once the platform is known
 // Full access resets after every page update. Asking while someone is looking at the window avoids a failed send later.
 let access = null; // "granted" | "prompt" | "denied" | "unavailable" | null (not checked)
 async function checkAccess(){
-  if (!canChat() || !desk.permissions) return;
-  const st = await desk.permissions.state("full-access").catch(() => null);
+  if (!canChat() || (!HOST && !desk.permissions)) return;
+  const st = HOST ? "granted" : await desk.permissions.state("full-access").catch(() => null); // installing the app was the permission
   const changed = st !== access;
   access = st;
   if (st === "granted"){
@@ -1261,7 +1267,7 @@ function blockedShortlist(){ // the shortlist whose newest result says job sites
   return routines.find(r => { const f = latestFor(r.key), e = f && entries.get(f.id); return e && !e.error && e.blocked === true; }) || null;
 }
 function sitesNoteHtml(r){
-  return `<div class="note"><p><b>Let your job shortlist open job sites.</b> Claude's cloud blocks job sites until you allow them, so your shortlist can't check that its jobs are still open.${canChat() ? " Worklaude hides the closed ones meanwhile." : ""} Allowing them takes 2 minutes, once:</p>
+  return `<div class="note"><p><b>Let your job shortlist open job sites.</b> Claude's cloud blocks job sites until you allow them, so your shortlist can't check that its jobs are still open.${canChat() ? ` ${APP_NAME} hides the closed ones meanwhile.` : ""} Allowing them takes 2 minutes, once:</p>
     <ol class="steps"><li>Press <b>Open the routine</b>. On its page, open the menu next to its name and choose <b>Edit</b>.</li>
       <li>Under Trigger, click the cloud icon with your environment's name (for example Default). Not there? Look under Advanced settings, then General.</li>
       <li>Hover over that environment in the list and click the settings icon on its right.</li>
@@ -1444,15 +1450,17 @@ async function upgradeShortlists(){
 const CLAUDE_EXT = "fcoeoabgfenejglbffodgkkbkcdhcgfn"; // "Claude" in the Chrome Web Store
 const CLAUDE_EXT_URL = "https://chromewebstore.google.com/detail/" + CLAUDE_EXT, CHROME_URL = "https://www.google.com/chrome/";
 // Shortlists made by setup ("fill"; "cover_letters" from older setups) apply here, and so does any routine with OPEN_CHROME_ON_PICKS.
-const fillsHere = r => !!r && (isShortlist(r) || OPEN_CHROME_ON_PICKS); // every job shortlist, whatever version of setup made it
+const fillsHere = r => !!r && (isShortlist(r) || PICKS_OPEN); // every job shortlist, whatever version of setup made it
 let chromeHere = null; // null (not checked) | "ok" | {err:"nochrome"|"noext"|"nocv"|"nolink"} | {err:"resume", made}
 let chromeChecking = false; // a check is running; the note keeps showing the last result meanwhile, so a picker in it stays put
 async function hasChrome(){
+  if (HOST) return !!(await HOST.has("chrome"));
   if (isWin()) return (await desk.childProcess.exec(WIN_HAS_CHROME, {timeout: 10000})).code === 0;
   if (OS === "darwin") return (await desk.fs.exists("/Applications/Google Chrome.app")) || desk.fs.exists("~/Applications/Google Chrome.app");
   return true; // Linux: not checked
 }
 async function hasClaudeExt(){ // in any Chrome profile on this computer
+  if (HOST) return !!(await HOST.hasClaudeExt());
   const home = await desk.os.homedir(), sep = isWin() ? "\\" : "/";
   const data = isWin() ? home + "\\AppData\\Local\\Google\\Chrome\\User Data" : OS === "darwin" ? home + "/Library/Application Support/Google/Chrome" : home + "/.config/google-chrome";
   const profiles = (await desk.fs.readdir(data).catch(() => [])).filter(e => e.isDirectory && /^(Default|Profile \d+)$/.test(e.name));
@@ -1488,6 +1496,7 @@ async function cvSha(cv){ // which CV this is, so a resume copy made from it on 
 // Chrome turns a page into a PDF (resumes, cover letters) with no extra software. It uses its own profile in .worklaude,
 // so the Chrome you have open isn't touched.
 async function chromeBin(){
+  if (HOST) return (await HOST.has("chrome")) ? "chrome" : "";
   if (isWin()){
     for (const hive of ["HKCU", "HKLM"]){
       const r = await desk.childProcess.exec(`reg query "${hive}\\${CHROME_KEY}" /ve`, {timeout: 10000}).catch(() => null);
@@ -1537,6 +1546,7 @@ async function fitCopy(cv){ // base-resume.html and .pdf, as many pages as the C
   return f || {html, pages};
 }
 async function openPath(path){ // opens a file in this computer's own app for it (a PDF viewer, say)
+  if (HOST){ if ((await HOST.openFile(path)) === false) throw new Error("it didn't open"); return; }
   const q = isWin() ? `"${String(path).replace(/"/g, "")}"` : "'" + String(path).replace(/'/g, "'\\''") + "'";
   const r = await desk.childProcess.exec((isWin() ? 'start "" ' : OS === "linux" ? "xdg-open " : "/usr/bin/open ") + q, {timeout: 10000});
   if (r.code !== 0) throw new Error("it didn't open");
@@ -1631,6 +1641,7 @@ async function checkChromeHere(){
   if (next && next.err === "resume" && !next.made && resumeMaking === null) makeResume(); // about 2 minutes, while you do other things
 }
 async function openInChrome(url){ // the extension's page has to open in Chrome, not in the default browser
+  if (HOST){ if ((await HOST.openInChrome(String(url))) === false) throw new Error("Chrome didn't open"); return; }
   const u = String(url).replace(/"/g, ""), q = u ? ` "${u}"` : "";
   const cmd = isWin() ? `${WIN_HAS_CHROME} && start "" chrome${q}` : OS === "linux" ? `google-chrome${q}` : `/usr/bin/open -a "Google Chrome"${q}`;
   const r = await desk.childProcess.exec(cmd, {timeout: 10000});
@@ -1711,7 +1722,7 @@ async function tellResume(text){
   const d = resumeDraft(); d.chat.push({me: text}); saveDraft(d); drafts.delete("resume"); resumeWork = "ask"; resumeErr = ""; render(); talkDown();
   try {
     const bin = await findClaude(), {dir, sep} = await workDir(), was = resumeStep(d), limit = resumeSaved.pages || 1, file = dir + sep + "resume-draft";
-    let notes = ""; try { if (NOTES_FILE && await desk.fs.exists(fsPath(NOTES_FILE))) notes = String(await desk.fs.readFile(fsPath(NOTES_FILE), "utf8")).slice(0, 60000); } catch {}
+    let notes = ""; try { if (NOTES_PATH && await desk.fs.exists(fsPath(NOTES_PATH))) notes = String(await desk.fs.readFile(fsPath(NOTES_PATH), "utf8")).slice(0, 60000); } catch {}
     let got = null, now = was.html, pages = was.pages, fix = "";
     for (let i = 0; i < 3; i++){ // a second look when a line wasn't found, or when it no longer fits
       got = await askResume(bin, dir, was.html, limit, notes, d.chat, fix);
@@ -1849,7 +1860,7 @@ function chromeSteps(kind){
   if (kind === "nocv") return `${wrow("err", "Pick your CV, as a PDF", cvErr ? esc(cvErr) : "Claude tailors it for each job. It stays on this computer, in a .worklaude folder in your home folder. In Word: File, Save As, PDF.")}
     <div class="links">${CV_PICK()}</div>`;
   if (kind === "resume"){
-    if (resumeMaking === "busy" || resumeMaking === null && !(chromeHere && chromeHere.made)) return wrow("busy", "Making an editable copy of your CV", "So Claude can tailor it for each job. About 2 minutes: you can keep using Worklaude.");
+    if (resumeMaking === "busy" || resumeMaking === null && !(chromeHere && chromeHere.made)) return wrow("busy", "Making an editable copy of your CV", "So Claude can tailor it for each job. About 2 minutes: you can keep using " + APP_NAME + ".");
     if (chromeHere && chromeHere.made) return `${wrow("err", "Check the copy Claude made of your CV", "Each job gets a tailored version of it, so it should look like yours. Press Open it.")}
       <div class="links"><button type="button" class="btn" data-wiz="resumeopen">Open it</button><button type="button" class="btn primary" data-wiz="resumeok">Looks right</button><button type="button" class="btn" data-wiz="resumeasis">Use my CV as it is</button></div>`;
     return `${wrow("err", "The copy of your CV wasn't made", esc(resumeMaking || ""))}
@@ -1871,7 +1882,7 @@ function renderAccess(){
   const cc = today && !need && access === "granted" && ccHere && ccHere.err ? ccHere : null;
   const ch = today && !need && !cc && access === "granted" && chromeHere && chromeHere.err ? chromeHere : null;
   box.hidden = !need && !cc && !ch;
-  setHtml(box, need ? `<div class="note"><p><b>Messaging is off.</b> Press Turn on full access, then Allow. It lets the page run programs and change files on this computer.${OS === "darwin" ? " In full screen Claude can't show the box: use the menu bar instead, Worklaude, then Permissions." : ""}</p>${PERMS_BTN}</div>`
+  setHtml(box, need ? `<div class="note"><p><b>Messaging is off.</b> Press Turn on full access, then Allow. It lets the page run programs and change files on this computer.${OS === "darwin" ? ` In full screen Claude can't show the box: use the menu bar instead, ${APP_NAME}, then Permissions.` : ""}</p>${PERMS_BTN}</div>`
     : cc ? `<div class="note"><p><b>Set up Claude Code on this computer.</b> Apply, Run it now and sending your picks use it. It's the same Claude account, nothing new to pay for.</p>
       ${ccSteps(cc.err, cc.bin, cc.api)}<div class="links"><button type="button" class="btn primary" data-wiz="cchere">Check again</button></div></div>`
     : ch ? `<div class="note"><p><b>Set up applying on this computer.</b> Apply tailors your resume for each job and fills in each application in Chrome here, with Claude's Chrome extension. It never submits: you check each form and press Submit yourself.</p>
@@ -1911,6 +1922,7 @@ document.addEventListener("click", ev => { // every data-perms button; manage() 
 const CHROME_KEY = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\chrome.exe";
 const WIN_HAS_CHROME = `(reg query "HKCU\\${CHROME_KEY}" /ve || reg query "HKLM\\${CHROME_KEY}" /ve || reg query "HKLM\\${CHROME_KEY}" /ve /reg:32) >nul 2>&1`;
 async function findClaude(){
+  if (HOST){ if (await HOST.has("claude")) return "claude"; throw new Error("the claude command isn't installed on this computer"); } // the app finds the program; the page passes its name
   for (const path of isWin() ? CLAUDE_PATHS_WIN : CLAUDE_PATHS){
     const full = /^~[\\/]/.test(path) ? (await desk.os.homedir()) + path.slice(1) : path;
     if (await desk.fs.exists(full)) return full;
@@ -1999,7 +2011,7 @@ function runNowHtml(r){
   return `<div class="links"><button type="button" class="btn primary" data-act="runnow" data-key="${esc(r.key)}" ${st === "starting" || lock ? "disabled" : ""}>${st === "starting" ? "Starting…" : "Run it now"}</button></div>
     ${st && st !== "starting" ? `<p class="err-msg">${esc(st)}</p>` : lock ? `<p class="sm">${esc(lockNote(lock))}</p>` : ""}`;
 }
-const runElsewhereHtml = r => safeUrl(r.url) ? `<div class="pair">${claudeLink(r.url, "Open the routine", "btn")}</div><p class="sm center">Starting it from here needs the Worklaude app on a Mac or Windows computer. On a phone, start it from the routine's page.</p>` : "";
+const runElsewhereHtml = r => safeUrl(r.url) ? `<div class="pair">${claudeLink(r.url, "Open the routine", "btn")}</div><p class="sm center">Starting it from here needs the ${APP_NAME} app on a Mac or Windows computer. On a phone, start it from the routine's page.</p>` : "";
 function runBarHtml(v){ // always on screen: run it again whenever you like, but never two at once and never twice in 30 minutes
   const r = v.r;
   if (!trigOf(r) || ["missed", "failed"].includes(v.status)) return ""; // those two show their own Run it now
@@ -2179,7 +2191,7 @@ function putBack(id){
   if (old.length){ lsSet("swapwait:" + id, JSON.stringify({...w, known: w.known.concat(old)})); render(); } // while new jobs are being found, a job put back is not counted as one that came in
   syncPause();
 }
-const dislikesPath = () => APPLICATIONS_CSV ? APPLICATIONS_CSV.replace(/[^/]*$/, "job_dislikes.md") : ""; // read when used: APPLICATIONS_CSV is set further down
+const dislikesPath = () => LOG_FILE ? LOG_FILE.replace(/[^/\\]*$/, "job_dislikes.md") : ""; // read when used: LOG_FILE is set further down
 async function addDislikes(add){ // appends lines to job_dislikes.md next to the log
   const JOB_DISLIKES = fsPath(dislikesPath());
   await desk.fs.mkdir(JOB_DISLIKES.replace(/[\\/][^\\/]*$/, ""), {recursive:true}).catch(() => {});
@@ -2622,7 +2634,7 @@ function withFill(id, items){ // what Apply on this computer did, on top of what
 let logQueue = Promise.resolve(); // log changes from Apply, one after another
 const waitLog = async () => { for (let i = 0; logBusy && i < 100; i++) await new Promise(r => setTimeout(r, 300)); }; // a button here is saving
 function logApp(it, s){ // one row per job in your log, on the computer that has it
-  if (!APPLICATIONS_CSV) return;
+  if (!LOG_FILE) return;
   const day = dayKey(Date.now()), sub = s.status === "submitted";
   const row = {date:day, company:it.company, role:it.role || "", location:it.location || "", job_url:it.url || "", application_url:s.form || "", base_resume:cvName(), tailored_resume:s.resume || "",
     status: sub ? "submitted" : s.status === "review" ? "ready for review" : "skipped: " + (clip(s.note, 120) || "couldn't apply"),
@@ -2803,7 +2815,7 @@ function statusOf(today, coming, mine = 0){ // mine: how many things the Waiting
   if (run) return {tone: "busy", key: run.r.key, text: `${run.r.name} is running now. Its result shows up here in 15 to 30 minutes.`};
   if (w.ready) return {tone: "you", key: w.readyKey, ready: true, text: `${plural(w.ready, "job")} ${w.ready === 1 ? "is" : "are"} ready for you to apply to.`};
   const off = today.find(x => isShortlist(x.r) && pausedHere(x.r.key));
-  if (off) return {tone: "warn", key: "", text: `${off.r.name} is switched off in Claude. ${access === "granted" ? "Worklaude is switching it back on." : "Turn on full access and Worklaude switches it back on."}`};
+  if (off) return {tone: "warn", key: "", text: `${off.r.name} is switched off in Claude. ${access === "granted" ? APP_NAME + " is switching it back on." : "Turn on full access and " + APP_NAME + " switches it back on."}`};
   const next = coming.length ? coming.reduce((a, b) => a.next <= b.next ? a : b) : null;
   return {tone: "idle", key: "", text: (mine ? `Nothing is running. ${plural(mine, "thing")} ${mine === 1 ? "is" : "are"} under Waiting on you.` : "Nothing is running and nothing waits for you.") + (next ? ` Next: ${next.r.name}, ${fmtWhen(next.next)}.` : "")};
 }
@@ -2868,8 +2880,8 @@ async function tidyRoutines(force){
 function oldCopiesHtml(){ // in Settings
   const a = oldCopies();
   if (!a.length) return "";
-  return `<h2>Old copies in Claude</h2><p class="sm">A newer routine does the same job, so Worklaude switched these off. Claude only deletes a routine from its own page: open it, open the menu next to its name and choose Delete. It leaves this list after that.</p>
-    ${a.map(o => `<div class="rrow"><div class="txt"><b>${esc(o.name)}</b><p class="sm">${o.on ? "Still on: Claude didn't let Worklaude switch it off. Switch it off or delete it on its page." : "Switched off"}</p></div>
+  return `<h2>Old copies in Claude</h2><p class="sm">A newer routine does the same job, so ${APP_NAME} switched these off. Claude only deletes a routine from its own page: open it, open the menu next to its name and choose Delete. It leaves this list after that.</p>
+    ${a.map(o => `<div class="rrow"><div class="txt"><b>${esc(o.name)}</b><p class="sm">${o.on ? `Still on: Claude didn't let ${APP_NAME} switch it off. Switch it off or delete it on its page.` : "Switched off"}</p></div>
       <div class="links">${claudeLink("https://claude.ai/code/routines/" + o.id, "Open to delete", "btn")}</div></div>`).join("")}`;
 }
 function oldNoteHtml(){ // once, after old copies were found
@@ -3137,7 +3149,7 @@ function chatHtml(sid){ // no chat box: only what happened after a button press,
   if (!canChat()) return "";
   const list = thread(sid);
   const busy = sending.has(sid), since = waitingSince(sid), min = chatMin();
-  const wait = fillingKey === sid ? `${FILL_WAIT[fillPhase] || "Applying on this computer."} Keep Worklaude open. If Chrome asks to let Claude use a site, choose Allow.${upNext.length ? ` Next in line: the ${upNext.length === 1 ? "job" : upNext.length + " jobs"} you answered or signed in for.` : ""}` : busy ? "Sending…" : since ? (Date.now() - since < REPLY_WAIT ? "Waiting for Claude…" : "No update saved yet. Open the run from the ••• menu.") : "";
+  const wait = fillingKey === sid ? `${FILL_WAIT[fillPhase] || "Applying on this computer."} Keep ${APP_NAME} open. If Chrome asks to let Claude use a site, choose Allow.${upNext.length ? ` Next in line: the ${upNext.length === 1 ? "job" : upNext.length + " jobs"} you answered or signed in for.` : ""}` : busy ? "Sending…" : since ? (Date.now() - since < REPLY_WAIT ? "Waiting for Claude…" : "No update saved yet. Open the run from the ••• menu.") : "";
   const err = chatError.has(sid) ? `<p class="err-msg">${esc(chatError.get(sid))}</p>` : "";
   const perms = ([NO_ACCESS, WINDOW_HIDDEN].includes(chatError.get(sid)) || ACCESS_RETRY.test(chatError.get(sid) || "")) ?`<div class="links"><button type="button" class="btn" data-act="perms" data-key="${sid}">Turn on full access</button></div>` : "";
   if (!list.length && !wait && !err) return "";
@@ -3215,7 +3227,7 @@ function renderNav(lists, w, rest = []){ // lists: the job shortlists on screen.
   const here = k => (current ? "jobs:" + current : statsView ? "apps" : page) === k;
   const own = rest.find(x => isOutreachRoutine(x.r)), people = outreachRows(), write = people.filter(stillNeeded).length;
   const out = own ? ["jobs:" + own.r.key, "Outreach", write, write ? wentWrong(own) : looksAt(own)] : people.length ? ["outreach", "Outreach", write] : null; // its routine's page when there is one
-  const inv = waitingItems(), days = streakLength(openedDays()), log = APPLICATIONS_CSV && canChat() && apps, order = tabOrder();
+  const inv = waitingItems(), days = streakLength(openedDays()), log = LOG_FILE && canChat() && apps, order = tabOrder();
   const jobs = [...lists.map(x => ["jobs:" + x.r.key, lists.length > 1 ? x.r.name : "Jobs", openToPick(viewOf(x)), wentWrong(x)]),
     lists.length && ["check", "Check and submit", w.forms + w.asks + w.signins], log && ["apps", "Applications", inv ? inv.items.length : 0],
     canChat() && ["resume", "Resume", resumeDraft().steps.length ? 1 : 0]].filter(Boolean);
@@ -3224,7 +3236,7 @@ function renderNav(lists, w, rest = []){ // lists: the job shortlists on screen.
   const section = (name, tabs) => tabs.length ? `<div class="navsec" role="group" aria-label="${name}">${inOrder(tabs, order).map(tab).join("")}</div>` : "";
   const gear = `<button type="button" class="gear" data-act="page" data-key="manage" aria-label="Settings" title="Settings"${here("manage") ? ` aria-current="page"` : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/></svg></button>`;
   if (navDrag && navDrag.on) return; // a tab is being moved: drawn again when it's let go
-  setHtml($("nav"), `<div class="brand">${MARK}Worklaude</div>
+  setHtml($("nav"), `<div class="brand">${MARK}${APP_NAME}</div>
     ${section("Jobs", jobs)}${section("Outreach", out ? [out] : [])}${section("Routines", others)}
     <div class="navfoot">${gear}<button type="button" class="navbtn streakline" data-act="page" data-key="${log ? "apps" : "manage"}">${days === 1 ? "1 day" : days + " days"} in a row</button></div>
     <span class="navtools">${gear}${document.querySelector(".themebtn.solo").outerHTML.replace(" solo", "")}</span>`); // a small window has the gear and the sun and moon here
@@ -3311,6 +3323,7 @@ function showScreen(detail){
 // Read straight from this computer when full access is already on. The computer that has the log also keeps a compressed
 // copy in the feed folder (in your Google Drive) so Worklaude on your other computers can show it; see "the log on other computers".
 const APPLICATIONS_CSV = "~/.worklaude/applications.csv"; // your application log: Apply adds a row for every job. Point it at your own CSV log if you keep one; "" turns this section off
+const LOG_FILE = hostSet("applicationsCsv", APPLICATIONS_CSV); // what the page reads: the app's chosen file, or the line above
 const NEEDS_COL = "needs_from_you"; // the log's column for "what the job needs from you"
 const BUCKETS = [["interview","Interview","var(--violet)"], ["oa","Online assessment","var(--green)"], ["ready","Ready to submit","var(--amber)"], ["waiting","No response","var(--idle)"], ["rejected","Rejected","var(--bad)"]];
 const ROLE_NAMES = {swe:"SWE", systems:"Systems", embedded:"Embedded", quant_dev:"Quant dev", ml:"ML"};
@@ -3346,11 +3359,11 @@ function bucketOf(x){
   return (st === "submitted" || st === "received" || x.applied_date) ? "waiting" : null;
 }
 async function loadApps(force){
-  if (!APPLICATIONS_CSV || !canChat() || access !== "granted" || (!force && Date.now() - appsReadAt < 3e4)) return;
+  if (!LOG_FILE || !canChat() || access !== "granted" || (!force && Date.now() - appsReadAt < 3e4)) return;
   appsReadAt = Date.now();
   let next;
   try {
-    next = {rows: toAppRows(await desk.fs.readFile(fsPath(APPLICATIONS_CSV), "utf8"))};
+    next = {rows: toAppRows(await desk.fs.readFile(fsPath(LOG_FILE), "utf8"))};
     logHere = true;
   } catch (e){ // a missing file is normal on a second computer (the copy from Drive is used) or before the first application
     const m = String(e && e.message || e);
@@ -3430,23 +3443,23 @@ const addNote = (x, what, day) => [x.notes, `${what} (marked in Worklaude ${day}
 const LOG_OPS = {
   add(json, day){ // a new application, from Apply on any computer; a row for the same job is updated instead
     const row = JSON.parse(json), same = x => x.company === row.company && !!row.job_url && x.job_url === row.job_url;
-    return {file: APPLICATIONS_CSV, add: row, match: same, done: `${row.company}: in your log.`,
+    return {file: LOG_FILE, add: row, match: same, done: `${row.company}: in your log.`,
       change: () => Object.fromEntries(["status", NEEDS_COL, "applied_date", "tailored_resume", "application_url"].filter(k => row[k]).map(k => [k, row[k]]))};
   },
   oa(company, kind, how, day){ // how: "done" | "missed"
     const what = kind === "interview" ? (how === "done" ? "Interview done" : "Interview missed") : (how === "done" ? "OA taken" : "OA missed");
-    return {file: APPLICATIONS_CSV, match: x => x.company === company && bucketOf(x) === kind && !!noteOf(x),
+    return {file: LOG_FILE, match: x => x.company === company && bucketOf(x) === kind && !!noteOf(x),
       change: x => ({[NEEDS_COL]: "None", notes: addNote(x, what, day)}), done: `${company}: ${what}.`};
   },
   form(company, url, how, day){ // how: "submitted" | "skipped"
-    return {file: APPLICATIONS_CSV, match: x => x.company === company && (x.job_url === url || x.application_url === url) && bucketOf(x) === "ready",
+    return {file: LOG_FILE, match: x => x.company === company && (x.job_url === url || x.application_url === url) && bucketOf(x) === "ready",
       change: x => how === "submitted"
         ? {status: "submitted", applied_date: x.applied_date || day, [NEEDS_COL]: "None", notes: addNote(x, "Submitted", day)}
         : {status: "skipped: chose not to submit (Worklaude)", [NEEDS_COL]: "None", notes: addNote(x, "Skipped", day)},
       done: `${company}: ${how}.`};
   },
   note(company, day){
-    return {file: APPLICATIONS_CSV, match: x => x.company === company && bucketOf(x) === "waiting" && !!noteOf(x) && !/submit/i.test(noteOf(x)),
+    return {file: LOG_FILE, match: x => x.company === company && bucketOf(x) === "waiting" && !!noteOf(x) && !/submit/i.test(noteOf(x)),
       change: x => ({[NEEDS_COL]: "None", notes: addNote(x, "Done", day)}), done: `${company}: done.`};
   },
   outreach(url, status, day){
@@ -3475,9 +3488,9 @@ function dismiss(id){
   lastDismissed = id; clearTimeout(undoTimer); undoTimer = setTimeout(() => { lastDismissed = null; render(); }, 6000); render();
 }
 function undismiss(id){ const d = dismissed(); if (id) d.delete(id); else d.clear(); lsSet("dismissed", d.size ? JSON.stringify([...d]) : null); lastDismissed = null; render(); }
-const OUTREACH_CSV = APPLICATIONS_CSV ? APPLICATIONS_CSV.replace(/[^/]*$/, "outreach.csv") : "";
-const OUTREACH_MD = APPLICATIONS_CSV ? APPLICATIONS_CSV.replace(/[^/]*$/, "outreach_messages.md") : "";
-const OUTREACH_PHOTOS = APPLICATIONS_CSV ? APPLICATIONS_CSV.replace(/[^/]*$/, "outreach_photos") : "";
+const OUTREACH_CSV = LOG_FILE ? LOG_FILE.replace(/[^/\\]*$/, "outreach.csv") : "";
+const OUTREACH_MD = LOG_FILE ? LOG_FILE.replace(/[^/\\]*$/, "outreach_messages.md") : "";
+const OUTREACH_PHOTOS = LOG_FILE ? LOG_FILE.replace(/[^/\\]*$/, "outreach_photos") : "";
 let outreach = null, outreachReadAt = 0, photos = {};
 const vanityOf = u => (/linkedin\.com\/in\/([A-Za-z0-9_%-]+)/.exec(String(u || "")) || [])[1] || "";
 const stillNeeded = x => /drafted/.test(x.status) && !dismissed().has("out|" + x.profile_url);
@@ -3545,7 +3558,7 @@ async function saveLogCopy(now){
   copyBusy = true;
   try {
     const files = {};
-    for (const [k, path] of [["log", APPLICATIONS_CSV], ["outreach", OUTREACH_CSV], ["messages", OUTREACH_MD]])
+    for (const [k, path] of [["log", LOG_FILE], ["outreach", OUTREACH_CSV], ["messages", OUTREACH_MD]])
       if (path && await desk.fs.exists(fsPath(path))) files[k] = await desk.fs.readFile(fsPath(path), "utf8");
     const body = JSON.stringify({files, applied: [...doneEdits()]}), h = (await sha256(body)).slice(0, 16);
     if (logCopyFiles.some(f => String(f.title).endsWith(`__${h}.json`))) return; // that copy is there already
@@ -3579,7 +3592,7 @@ function pendingEdits(){ try { const a = JSON.parse(lsGet("logedits") || "[]"); 
 function useLogCopy(){ // the copy, plus this computer's changes the other computer hasn't saved into it yet
   const all = pendingEdits(), pend = all.filter(e => !logCopy.applied.has(e.id) && Date.now() - Date.parse(e.at) < 30 * 864e5); // a month: given up on
   if (pend.length !== all.length) lsSet("logedits", pend.length ? JSON.stringify(pend) : null);
-  const f = {...logCopy.files}, keyOfPath = p => p === APPLICATIONS_CSV ? "log" : p === OUTREACH_CSV ? "outreach" : "";
+  const f = {...logCopy.files}, keyOfPath = p => p === LOG_FILE ? "log" : p === OUTREACH_CSV ? "outreach" : "";
   for (const e of pend){
     if (!isLogOp(e.op) || !Array.isArray(e.args)) continue;
     const spec = LOG_OPS[e.op](...e.args), k = keyOfPath(spec.file);
@@ -3601,7 +3614,7 @@ async function sendLogEdit(op, args){ // from a computer without the log: saved 
     const id = res && res.payload && res.payload.id;
     if (!id) throw new Error("Google Drive didn't save it");
     lsSet("logedits", JSON.stringify(pendingEdits().concat({id, op, args, at}).slice(-100)));
-    ok = true; if (spec) logNote = `${spec.done} Your log gets it the next time Worklaude is open on the computer that has it.`;
+    ok = true; if (spec) logNote = `${spec.done} Your log gets it the next time ${APP_NAME} is open on the computer that has it.`;
   } catch (e){ if (spec) logNote = "Not saved: " + String(e && e.message || e).replace(/^\w+: /, "").slice(0, 140); }
   logBusy = false;
   if (logCopy && logCopy.files) useLogCopy(); else render();
@@ -3633,7 +3646,7 @@ async function applyLogEdits(){ // on the computer with the log: make the change
   saveLogCopy(made > 0); // right away when changes from other computers were just made
 }
 function onLogFiles(list){ // every time the feed folder is listed
-  if (!APPLICATIONS_CSV) return;
+  if (!LOG_FILE) return;
   const t = f => String(f.title || ""), at = f => Date.parse(f.createdTime) || 0;
   logCopyFiles = list.filter(f => t(f).startsWith("logcopy__")).sort((a, b) => at(b) - at(a));
   logEditFiles = list.filter(f => t(f).startsWith("logedit__")).sort((a, b) => at(a) - at(b));
@@ -3700,11 +3713,11 @@ function applyFolds(){
 }
 const countOf = (rows, key) => rows.filter(x => x.bucket === key).length;
 function renderApps(){
-  const box = $("apps"), show = !!APPLICATIONS_CSV && canChat() && !!apps;
+  const box = $("apps"), show = !!LOG_FILE && canChat() && !!apps;
   box.hidden = !show;
   if (!show){ setHtml(box, ""); return; }
   if (apps.missing && logListed && !logCopyFiles.length){ setHtml(box, `<p class="label">Applications</p><div class="note"><p>No applications yet. Each job you apply to from a shortlist shows up here.</p></div>`); return; }
-  if (apps.missing){ setHtml(box, `<p class="label">Applications</p><div class="note"><p><b>Your application log isn't on this computer.</b> Open Worklaude once on the computer that has it (at ${esc(APPLICATIONS_CSV)}). It saves a copy to your Google Drive, and your applications show up here too.</p></div>`); return; }
+  if (apps.missing){ setHtml(box, `<p class="label">Applications</p><div class="note"><p><b>Your application log isn't on this computer.</b> Open ${APP_NAME} once on the computer that has it (at ${esc(LOG_FILE)}). It saves a copy to your Google Drive, and your applications show up here too.</p></div>`); return; }
   if (apps.error){ setHtml(box, `<p class="label">Applications</p><div class="note"><p>Couldn't read your application log (${esc(apps.error)}).</p></div>`); return; }
   const sent = apps.rows.filter(x => x.bucket !== "ready"), total = sent.length;
   const waiting = countOf(sent, "waiting"), rejected = countOf(sent, "rejected"), positive = sent.filter(x => x.bucket === "interview" || x.bucket === "oa");
@@ -3755,6 +3768,7 @@ function statsHtml(){ // the companies behind one line of the Applications list
 // --- welcome, quote, streak, companies --------------------------------------
 const USER_NAME = "";             // shown after "Welcome"; tap the name on the page to change it
 const NOTES_FILE = "";            // a file on this computer with this person's own notes about themselves, if they keep one: the setup form reads it along with the CV
+const NOTES_PATH = hostSet("notesFile", NOTES_FILE); // what the page reads: the app's chosen file, or the line above
 const LOGO_DOMAINS = {};       // company name -> website, for names whose website can't be guessed
 let editing = null;            // "name" | "dream" while that text box is open
 let showMonth = false;
@@ -3846,11 +3860,17 @@ function domainOf(company){
   return guess ? guess + ".com" : null;
 }
 // Logos: only the company's website name is sent to Google's icon service; the picture is kept on this computer.
-const CURL = () => isWin() ? "curl.exe" : OS === "linux" ? "curl" : "/usr/bin/curl";
+const CURL = () => HOST ? "curl" : isWin() ? "curl.exe" : OS === "linux" ? "curl" : "/usr/bin/curl";
 async function fetchLogo(domain){
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain) || logoBusy.has(domain) || !canChat() || access !== "granted") return;
   logoBusy.add(domain);
   try {
+    if (HOST){ // the app fetches the picture itself
+      const data = String(await HOST.logo(domain) || "");
+      if (/^[A-Za-z0-9+/=]{100,60000}$/.test(data)){ lsSet("logo:" + domain, data); render(); }
+      else lsSet("logo:" + domain, "none:" + dayKey(Date.now()));
+      logoBusy.delete(domain); return;
+    }
     const tmp = (await desk.os.tmpdir()) + (isWin() ? "\\" : "/") + "worklaude-logo-" + domain + ".png";
     await desk.childProcess.exec(`${CURL()} -sfL -m 10 -o "${tmp}" "https://www.google.com/s2/favicons?domain=${domain}&sz=128"`, {timeout: 15000});
     let data = "";
@@ -3867,7 +3887,7 @@ const KIT_VERSION = 22, KIT_REPO = "JaimeJr1/worklaude-kit", KIT_FILE_URL = `htt
 const UPDATE_MSG = `Publish the attached file as a new version of my existing Worklaude artifact, exactly as it is: use the file itself, don't retype or change it. Find it with list_artifacts (its title is Worklaude) and republish that one; don't make a new artifact. Declare the mcp capability for "Google Drive" with the tools search_files, read_file_content, create_file and trash_file, for "Gmail" with list_labels, and for "Google Calendar" with list_calendars, plus the desktop capability. Keep it pinned.`;
 let kitNew = null, updCopied = "", updGot = ""; // updGot: "" | "busy" | "ok" | "failed" (Get the update saved the new page in Downloads) // kitNew: {version, what, message} from GitHub, only when it's newer than this page
 async function checkKitVersion(){ // at most twice a day
-  if (!canChat() || access !== "granted") return;
+  if (HOST || !canChat() || access !== "granted") return; // the app updates itself
   let saved = null; try { saved = JSON.parse(lsGet("kitcheck") || "null"); } catch {}
   if (saved && saved.x && Date.now() - saved.at < 12*36e5) return setKitNew(saved.x);
   try {
@@ -3935,8 +3955,7 @@ async function loadQuote(){
   try { const saved = JSON.parse(lsGet("quote") || "null"); if (saved && saved.day === today){ quote = saved; return; } } catch {}
   if (!canChat() || access !== "granted" || (quote && quote.day === today)) return;
   try {
-    const r = await desk.childProcess.exec(`${CURL()} -sf -m 15 https://zenquotes.io/api/today`, {timeout: 20000});
-    const x = JSON.parse(r.stdout)[0];
+    const x = HOST ? ((await HOST.quote()) || [])[0] : JSON.parse((await desk.childProcess.exec(`${CURL()} -sf -m 15 https://zenquotes.io/api/today`, {timeout: 20000})).stdout)[0];
     if (x && x.q && x.a && x.a !== "zenquotes.io"){ quote = {day: today, q: String(x.q).slice(0, 240), a: String(x.a).slice(0, 60)}; lsSet("quote", JSON.stringify(quote)); render(); }
   } catch {}
 }
@@ -4043,7 +4062,7 @@ function render(){
     }
   }
   if (page === "check" && !lists.length) page = "manage";
-  if (page === "apps" && !(APPLICATIONS_CSV && canChat() && apps)) page = "manage";
+  if (page === "apps" && !(LOG_FILE && canChat() && apps)) page = "manage";
   if (page === "resume" && !canChat()) page = "manage";
   if (page === "outreach"){ // opened before its routine was in: the tab is the routine's page from then on
     const own = today.find(x => isOutreachRoutine(x.r));
@@ -4057,7 +4076,7 @@ function render(){
   const check = !stats && !shown && page === "check", resume = !stats && !shown && page === "resume", people = !stats && !shown && page === "outreach";
   showScreen(stats || !!shown || check || resume || people);
   document.querySelector("main").dataset.page = stats ? "apps" : check ? "check" : shown ? (isShortlist(shown.r) ? "jobs" : "routine") : people ? "routine" : page || "loading";
-  $("hello").textContent = page ? "Settings" : "Worklaude";
+  $("hello").textContent = page ? "Settings" : APP_NAME;
   renderManage(page === "manage" && !stats && !shown && (folderState === "ready" || routines.length > 0));
   sideChat = ""; jobPaneHtml = "";
   const screen = stats ? statsHtml() : shown ? detailHtml(shown) : check ? checkHtml(lists) : resume ? resumeHtml() : people ? outreachHtml() : null; // sets sideChat and jobPaneHtml
@@ -4116,7 +4135,7 @@ function setupMode(){
 }
 function driveHelp(){
   const code = problem && problem.code;
-  if (code === "no_mcp") return `<p>Open this page in the Claude desktop app or on claude.ai. It reads your Google Drive through your Claude connectors, which only work there.</p>`;
+  if (code === "no_mcp") return HOST ? `<p>${esc(APP_NAME)} couldn't start. Close it and open it again.</p>` : `<p>Open this page in the Claude desktop app or on claude.ai. It reads your Google Drive through your Claude connectors, which only work there.</p>`;
   if (CONSENT_CODES.includes(code)) return `<p>This page needs your OK to use your Google Drive.</p><button class="btn primary" type="button" data-act="allowdrive">Allow Google Drive</button>`;
   let msg = `Couldn't reach Google Drive (${esc(code || "no answer yet")}).`;
   if (code === "server_not_connected" || code === "server_not_found") msg = `Connect Google Drive to your Claude account: on claude.ai, open Settings → Connectors and add Google Drive. Then come back here.`;
@@ -4338,7 +4357,7 @@ async function ensureFolder(){
     if (!(res.payload && res.payload.id)) throw {code:"tool_error", message:"no folder id came back"};
     folderId = res.payload.id;
   }
-  folderState = "ready"; lsSet("hadFolder", "1"); startWatch();
+  folderState = "ready"; lsSet("hadFolder", "1"); rememberFolder(); startWatch();
 }
 async function findInFolder(title){
   const q = `parentId = '${folderId}' and title = '${title.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}' and trashed = false`;
@@ -4578,8 +4597,8 @@ async function useCvHere(){ // the CV this computer already has counts as picked
 async function fillSources(dir, sep){ // copies of what there is to read, in a folder of their own; the person's own words come first
   const f = wiz.f, names = [], ext = (name, d) => (/\.(pdf|txt|md)$/i.exec(name || "") || [, d])[1].toLowerCase(); let warn = "";
   try {
-    if (NOTES_FILE && await desk.fs.exists(fsPath(NOTES_FILE))){
-      await desk.fs.writeFile(dir + sep + "notes.md", String(await desk.fs.readFile(fsPath(NOTES_FILE), "utf8")).slice(0, 120000), "utf8"); names.push({what:"own notes about themselves", file:"notes.md"});
+    if (NOTES_PATH && await desk.fs.exists(fsPath(NOTES_PATH))){
+      await desk.fs.writeFile(dir + sep + "notes.md", String(await desk.fs.readFile(fsPath(NOTES_PATH), "utf8")).slice(0, 120000), "utf8"); names.push({what:"own notes about themselves", file:"notes.md"});
     }
   } catch {}
   try {
@@ -4680,10 +4699,10 @@ function autofillHtml(){
     : a.li === "nolink" ? "Your LinkedIn page wasn't read: Chrome didn't connect to Claude. Open Chrome, check that the Claude extension is signed in, then press Read them again."
     : a.li === "failed" ? "Your LinkedIn page wasn't read this time. Press Read them again to try once more." : "";
   const st = a && a.busy ? `<p class="sm">${a.busy === "linkedin" ? "Reading your LinkedIn page in Chrome… about a minute. Leave its tab alone." : "Reading your CV… about 20 seconds."}${a.n ? ` ${a.n} filled in so far.` : ""} You can keep going.</p>`
-    : a && a.wait ? `<p class="sm">${a.n ? `✓ Filled in ${a.n} from your saved answers. ` : ""}${accessOff() ? "" : "The rest fills itself in the installed Worklaude app with full access turned on."}</p>${accessOff() ? ACCESS_OFF : ""}`
+    : a && a.wait ? `<p class="sm">${a.n ? `✓ Filled in ${a.n} from your saved answers. ` : ""}${accessOff() ? "" : "The rest fills itself in the installed " + APP_NAME + " app with full access turned on."}</p>${accessOff() ? ACCESS_OFF : ""}`
     : a ? `${a.n || !a.nocv ? `<p class="sm">${a.n ? `✓ Filled in ${a.n}.` : "Nothing new to fill in was found."} ${a.left ? `${a.left} left for you, in the open groups below.` : "Nothing is left for you."} Change any answer you don't like.</p>` : ""}
       ${a.nocv ? `<p class="sm">There's no CV on this computer yet. Choose it under Your CV below and the form reads it.</p>` : ""}${liNote ? `<p class="sm">${liNote}</p>` : ""}${a.err ? `<p class="err-msg">${esc(a.err)}</p>` : ""}`
-    : accessOff() ? ACCESS_OFF : `<p class="sm">${!can ? "It works in the installed Worklaude app with full access turned on." : !wiz.af ? "Starting…" : `✓ Your files were read earlier. ${left ? `${left} left for you, in the groups below.` : "Nothing is left for you."} Change any answer you don't like.`}</p>`;
+    : accessOff() ? ACCESS_OFF : `<p class="sm">${!can ? "It works in the installed " + APP_NAME + " app with full access turned on." : !wiz.af ? "Starting…" : `✓ Your files were read earlier. ${left ? `${left} left for you, in the groups below.` : "Nothing is left for you."} Change any answer you don't like.`}</p>`;
   return `<div class="autofill"><b>This form fills itself</b>
     <p class="hint">From the answers you saved before, your CV and your LinkedIn page. You only change what you don't like.</p>${st}
     ${can && !(a && a.busy) ? `<div class="links"><button type="button" class="textbtn" data-wiz="autofill">Read them again</button></div>` : ""}</div>`;
@@ -4809,15 +4828,15 @@ const SCREENS = [
     if (app){ ask = startAsk(); main = cvFile || wiz.cv ? ["Next", "next"] : null; }
     else if (st === "installed"){
       const can = desk && desk.install && desk.install.open;
-      ask = `<p>It's installed on this computer. ${can ? "Open it and keep going there." : `Open Worklaude from ${isWin() ? "the Start menu" : "the Dock or Launchpad"} and keep going there.`}</p>`;
+      ask = `<p>It's installed on this computer. ${can ? "Open it and keep going there." : `Open ${APP_NAME} from ${isWin() ? "the Start menu" : "the Dock or Launchpad"} and keep going there.`}</p>`;
       main = can ? ["Open the app", "openapp"] : ["Check again", "recheckinstall"];
     } else if (st === "available"){
-      ask = `<p>It installs in one click and gets its own window and icon.</p>`; main = ["Install Worklaude", "install"];
+      ask = `<p>It installs in one click and gets its own window and icon.</p>`; main = ["Install " + APP_NAME, "install"];
     } else {
       ask = `<p>Open this page in the Claude desktop app (Mac or Windows). The install button shows up there.</p><p class="sm">Don't have the app? Get it free at <a href="https://claude.com/download" target="_blank" rel="noopener">claude.com/download</a>, sign in, then open this page again.</p>`;
       main = ["Check again", "recheckinstall"];
     }
-    return {first: true, html: `<div class="start"><div class="brand">${MARK}Worklaude</div>
+    return {first: true, html: `<div class="start"><div class="brand">${MARK}${APP_NAME}</div>
       <h1>Internships that fit you, with the forms filled in</h1>
       <p class="lead">Every day it finds open internships that match your CV. You pick, Claude fills in each form, and you press Submit.</p>
       ${ask}
@@ -5051,7 +5070,7 @@ function appLinkOf(web){
   return /^claude:\/\/claude\.ai\/code\/(session_[A-Za-z0-9]+|routines\/trig_[A-Za-z0-9]+)$/.test(u) ? u : "";
 }
 function claudeLink(web, label, cls, style, extra){
-  const app = appLinkOf(web), inApp = !!(desk && desk.childProcess);
+  const app = appLinkOf(web), inApp = !!HOST || !!(desk && desk.childProcess);
   const st = style ? ` style="${style}"` : "", x = extra || "";
   if (inApp && app) return `<button type="button" class="${cls}" data-app="${esc(app)}"${st}${x}>${label}</button>`;
   return `<a class="${cls}" href="${esc(web)}" target="_blank" rel="noopener"${st}${x}>${label}</a>`;
@@ -5095,7 +5114,7 @@ function jobRow(v, it, done, no, asked, w){
     : other ? ` <span class="asked" title="${esc(claimWhy(other))}">${esc(claimTag(other))}</span>`
     : asked.has(it.n) && !jobGone(it) ? ` <span class="asked">${!fillsHere(v.r) && v.r.action === "cover_letters" ? "Drafting letter" : "Applying"}</span>` : it.status === "skipped" ? ` <span class="asked" style="color:var(--faint)">Crossed off</span>`
     : isShortlist(v.r) && jobGone(it) ? ` <span class="asked" style="color:var(--faint)">Closed</span>`
-    : uncheckedHere(v, it, done, asked) ? ` <span class="asked" style="color:var(--faint)" title="Worklaude couldn't read this job's page to see if it's still open">Not checked</span>`
+    : uncheckedHere(v, it, done, asked) ? ` <span class="asked" style="color:var(--faint)" title="${APP_NAME} couldn't read this job's page to see if it's still open">Not checked</span>`
     : w && !w.known.includes(it.key) ? ` <span class="newtag">New</span>` : "";
   const off = it.status === "skipped" && !done.has(it.n), mine = numsIn("applied", id).has(it.n);
   const mark = done.has(it.n) ? (mine ? `<button type="button" class="tickdone" data-act="unapply" data-key="${esc(id)}" data-n="${it.n}" data-sid="${v.sid || ""}" aria-label="Applied to ${esc(it.company)}. Tap to undo">✓</button>` : `<span class="tickdone" aria-hidden="true">✓</span>`) : "";
@@ -5324,7 +5343,7 @@ function jobPane(v, it, done, no, asked){
       : `Sign in to ${who} in the Chrome tab, then press I signed in`;
     ask = `<div class="ask signin"><p class="q">${line}</p>${canChat()
       ? `<button type="button" class="cta" data-act="signedin" data-key="${esc(id)}" data-n="${it.n}" ${busy || lined ? "disabled" : ""}>${busy ? "Filling in Chrome…" : lined ? "Next in line" : s.wait === "check" ? "I did it" : s.wait === "failed" ? "Try again" : "I signed in"}</button>`
-      : `<p class="sm">Open the installed Worklaude app to continue.</p>`}</div>`;
+      : `<p class="sm">Open the installed ${APP_NAME} app to continue.</p>`}</div>`;
   } else if (it.questions && fillsHere(v.r) && !done.has(it.n) && !no.has(it.n)){ // Apply here needs these for this job; typed answers are saved
     const sent = answerSent(v.r, id, it.n), lined = linedUp(id, it.n), one = it.questions.length === 1, k = `${id}:${it.n}`;
     const field = (q, i) => {
@@ -5334,13 +5353,13 @@ function jobPane(v, it, done, no, asked){
     };
     ask = `<div class="ask"><p class="q"><b>Claude needs ${one ? "this" : "these"} to apply:</b></p>${sent ? `<p class="sm">${lined ? `Got it ✓ Claude uses ${one ? "it" : "them"} right after the job it's on.` : `Using ${one ? "it" : "them"} now ✓`} Typed answers are saved, so they're never asked again.</p>` : canChat()
       ? `${it.questions.map(field).join("")}${askNote.has(k) ? `<p class="err-msg">${esc(askNote.get(k))}</p>` : ""}<button type="button" class="btn" data-act="answer" data-key="${esc(id)}" data-n="${it.n}">Apply with ${one ? "this" : "these"}</button>${filling.size ? `<p class="sm">Claude is on another job. Answer now: it's used as soon as that one ends.</p>` : ""}`
-      : `<p class="sm">Open the installed Worklaude app to answer ${it.questions.length === 1 ? "it" : "them"}.</p>`}</div>`;
+      : `<p class="sm">Open the installed ${APP_NAME} app to answer ${it.questions.length === 1 ? "it" : "them"}.</p>`}</div>`;
   } else if (it.question && !done.has(it.n) && !no.has(it.n)){ // the run needs one thing for this job; the answer is saved so it's never asked again
     const here = fillsHere(v.r), sent = answerSent(v.r, id, it.n), lined = linedUp(id, it.n), busy = !here && ((!!v.sid && sending.has(v.sid)) || filling.size > 0), dk = `ans:${id}:${it.n}`, known = savedAnswer(it.question);
     if (known && !drafts.has(dk)) drafts.set(dk, known.a);
     ask = `<div class="ask"><p class="q">Claude needs: ${esc(it.question)}</p>${sent ? `<p class="sm">${lined ? "Got it ✓ Claude uses it right after the job it's on. Saved, so it's never asked again." : here ? "Using it now ✓ Saved, so it's never asked again." : "Sent ✓ Saved, so no routine asks for it again."}</p>` : (v.sid || here) && canChat()
       ? `<textarea data-draft="${esc(dk)}" maxlength="600" placeholder="Type it once; it's saved for next time" aria-label="${esc(it.question)} (for ${esc(it.company)})">${esc(drafts.get(dk) || "")}</textarea>${known ? `<p class="sm">Filled in from your saved answers.</p>` : ""}<button type="button" class="btn" data-act="answer" data-key="${esc(id)}" data-n="${it.n}" ${busy ? "disabled" : ""}>${busy ? (filling.size ? "Wait…" : "Sending…") : fillsHere(v.r) ? "Fill it in" : "Send"}</button>`
-      : `<p class="sm">Open the installed Worklaude app to answer it.</p>`}</div>`;
+      : `<p class="sm">Open the installed ${APP_NAME} app to answer it.</p>`}</div>`;
   }
   const site = fillsHere(v.r) && !done.has(n) ? signinSite(it) : "", x = it.url && linksMap()[it.url];
   const fx = factsOf(it), bits = noteBits(it, fx);
@@ -5369,7 +5388,7 @@ function jobsHtml(v){
   const open = v.items.filter(it => !done.has(it.n) && !gone.includes(it) && !(isShortlist(v.r) && needsYou(v, it, done, no))), shut = v.items.filter(it => done.has(it.n));
   const checking = isShortlist(v.r) && v.items.some(it => it.url && linkBusy.has(it.url));
   const unchecked = open.filter(it => uncheckedHere(v, it, done, asked)).length;
-  const linkNote = gone.length || checking || unchecked ? `<p class="sm">${checking ? "Checking that each job is still open… " : ""}${gone.length ? `${gone.length} closed job${gone.length === 1 ? "" : "s"} hidden: ${gone.length === 1 ? "its link no longer works" : "their links no longer work"}. ` : ""}${unchecked ? `${unchecked === 1 ? "1 job" : unchecked + " jobs"} marked Not checked: Worklaude couldn't read ${unchecked === 1 ? "its page" : "their pages"}, so open ${unchecked === 1 ? "it" : "them"} before you apply.` : ""}</p>` : "";
+  const linkNote = gone.length || checking || unchecked ? `<p class="sm">${checking ? "Checking that each job is still open… " : ""}${gone.length ? `${gone.length} closed job${gone.length === 1 ? "" : "s"} hidden: ${gone.length === 1 ? "its link no longer works" : "their links no longer work"}. ` : ""}${unchecked ? `${unchecked === 1 ? "1 job" : unchecked + " jobs"} marked Not checked: ${APP_NAME} couldn't read ${unchecked === 1 ? "its page" : "their pages"}, so open ${unchecked === 1 ? "it" : "them"} before you apply.` : ""}</p>` : "";
   let wait = "";
   if (w){
     const arrived = v.items.filter(it => !w.known.includes(it.key)).length, left = Math.max(0, w.k - arrived);
@@ -5480,7 +5499,7 @@ function coverOf(v){
 function coverHtml(c){
   if (!c) return "";
   const n = x => Number(x).toLocaleString("en-US"), t = c.thin, k = c.careers;
-  const head = t.fit === 0 ? "No internships in this field are posted where Worklaude can read them right now." : `Few internships in this field are posted where Worklaude can read them${t.fit ? `: ${n(t.fit)} found` : ""}.`;
+  const head = t.fit === 0 ? "No internships in this field are posted where " + APP_NAME + " can read them right now." : `Few internships in this field are posted where ${APP_NAME} can read them${t.fit ? `: ${n(t.fit)} found` : ""}.`;
   const did = [t.seen ? `${n(t.seen)} postings` : "", k ? `the careers site${k === 1 ? " of 1 employer" : `s of ${k} employers`}` : ""].filter(Boolean);
   return `<div class="note cover"><p><b>${head}</b></p>${did.length ? `<p>It looked through ${did.join(" and ")}.</p>` : ""}</div>`;
 }
@@ -5633,6 +5652,39 @@ function detailHtml(x){
 }
 
 // --- manage panel ------------------------------------------------------------
+// The app's own settings: the two files that used to be edited in the page, and the switch. After a change the app reloads the page.
+function hostSettingsHtml(){
+  if (!HOST) return "";
+  const file = (kind, title, now, normal, note) => `<div class="rrow"><div class="txt"><b>${title}</b><p class="sm">${now && now !== normal ? esc(now) : normal ? "The normal one: " + esc(normal) : "None chosen"}</p>${note ? `<p class="sm">${note}</p>` : ""}</div>
+    <div class="links"><button class="btn" type="button" data-host="choose:${kind}">Choose file</button>${now && now !== normal ? `<button class="btn" type="button" data-host="clear:${kind}">Use the normal one</button>` : ""}</div></div>`;
+  return `<h2>Your files</h2>
+    ${file("log", "Your application log", LOG_FILE, APPLICATIONS_CSV, "Apply adds a row for every job. Outreach files are looked for next to it.")}
+    ${file("notes", "Notes about you", NOTES_PATH, NOTES_FILE, "A file with your own notes about yourself. The setup form reads it along with your CV.")}
+    <div class="rrow"><div class="txt"><b>Apply on lists from routines you made yourself</b><p class="sm">Off: only job shortlists tailor your resume and fill forms here. On: any routine with a job list does.</p></div>
+      <div class="links"><label class="sm"><input type="checkbox" id="s-picks" data-host-picks${PICKS_OPEN ? " checked" : ""}> ${PICKS_OPEN ? "On" : "Off"}</label></div></div>
+    <p class="err-msg" id="hosterr" hidden></p>`;
+}
+if (HOST){
+  document.addEventListener("click", async ev => {
+    const b = ev.target.closest && ev.target.closest("[data-host]"); if (!b) return;
+    const [what, kind] = b.dataset.host.split(":"), e = $("hosterr");
+    try { if (what === "choose") await HOST.chooseFile(kind); else await HOST.clearFile(kind); }
+    catch (err){ if (e){ e.textContent = "Didn't change: " + String(err && err.message || err).slice(0, 160); e.hidden = false; } }
+  });
+  document.addEventListener("change", async ev => {
+    const c = ev.target; if (!c || !c.hasAttribute || !c.hasAttribute("data-host-picks")) return;
+    const e = $("hosterr");
+    try { await HOST.setOpenChrome(c.checked); }
+    catch (err){ c.checked = !c.checked; if (e){ e.textContent = "Didn't change: " + String(err && err.message || err).slice(0, 160); e.hidden = false; } }
+  });
+  // Links open in the normal browser, after the app has checked the address; the window itself never navigates
+  document.addEventListener("click", ev => {
+    const a = ev.target.closest && ev.target.closest("a[href]"); if (!a) return;
+    const h = a.getAttribute("href") || ""; if (!/^[a-z][a-z0-9+.-]*:/i.test(h)) return;
+    ev.preventDefault();
+    if (/^https:/i.test(h)) Promise.resolve().then(() => HOST.openLink(h)).catch(() => {});
+  }, true);
+}
 function renderManage(open){
   const p = $("manage");
   p.hidden = !(open || formState);
@@ -5679,6 +5731,7 @@ function renderManage(open){
     ${answers.length ? `<h2>Your saved answers</h2><p class="sm">Routines read these before they start, so they never ask the same thing twice.</p>
       ${answers.map((x, i) => `<div class="rrow"><div class="txt"><b>${esc(x.q)}</b><p class="sm">${esc(x.a)}</p></div><div class="links"><button class="btn danger" type="button" data-act="forget" data-key="${i}">Remove</button></div></div>`).join("")}` : ""}
     ${oldCopiesHtml()}
+    ${hostSettingsHtml()}
     <div class="links"><button class="btn primary" type="button" data-act="add">Add a routine</button>${setupMode() === null && setupSteps().count < 4 ? `<button class="btn" type="button" data-act="showsetup">Setup checklist</button>` : ""}</div>
     <p class="err-msg" id="manageerr" hidden></p>`);
 }
@@ -5716,6 +5769,12 @@ document.addEventListener("click", async ev => {
   const a = ev.target.closest && ev.target.closest("button[data-app]");
   if (!a) return;
   ev.preventDefault(); ev.stopImmediatePropagation();
+  if (HOST){ // the app has no Claude desktop app to hand it to: the same page opens on claude.ai, checked by the app
+    if (!APP_LINK_RE.test(a.dataset.app)){ appNote(a, "Couldn't open this link."); return; }
+    try { await HOST.openLink("https://claude.ai/" + a.dataset.app.slice("claude://claude.ai/".length)); appNote(a, "Opened in your browser."); }
+    catch (err){ appNote(a, "Couldn't open it (" + String(err && err.message || err).slice(0, 120) + ")."); }
+    return;
+  }
   if (!desk || !desk.childProcess || !APP_LINK_RE.test(a.dataset.app)){ appNote(a, "Couldn't open this in the Claude app here."); return; }
   try {
     const link = a.dataset.app; // checked against APP_LINK_RE above: no quotes or spaces in it
@@ -5894,7 +5953,7 @@ async function createFolder(btn){
     const res = await mcp.callTool(DRIVE, "create_file", {title:FOLDER_NAME, contentMimeType:"application/vnd.google-apps.folder"});
     const p = res.payload || {};
     if (!p.id) throw {code:"tool_error", message:"no folder id returned"};
-    folderId = p.id; folderState = "ready"; files = []; replyFiles = []; configFiles = []; routines = []; lastFetch = Date.now();
+    folderId = p.id; rememberFolder(); folderState = "ready"; files = []; replyFiles = []; configFiles = []; routines = []; lastFetch = Date.now();
     formState = {editing:null};
     startWatch(); render();
   } catch (e){
@@ -5945,7 +6004,7 @@ async function saveRoutine(ev){
     const sig = schedSig(cfg.days, times, tz), trig = /\/routines\/(trig_[A-Za-z0-9]+)$/.exec(url);
     if (old && trig && sig !== schedSig(old.days, old.times, old.tz) && schedAck !== key + "|" + sig){
       const cron = cronFrom(cfg.days, times, tz), noReach = why => { schedAck = key + "|" + sig;
-        return `The schedule on claude.ai was not changed, because ${why}. Nothing was saved. Change it on the routine's page on claude.ai${canChat() ? `, or turn on full access (${WHERE_PERMS()}) and press Save again` : ", or use the Worklaude app with full access"}. If you already changed it there, press Save again to save this schedule here only.`; };
+        return `The schedule on claude.ai was not changed, because ${why}. Nothing was saved. Change it on the routine's page on claude.ai${canChat() ? `, or turn on full access (${WHERE_PERMS()}) and press Save again` : ", or use the " + APP_NAME + " app with full access"}. If you already changed it there, press Save again to save this schedule here only.`; };
       let msg = "";
       if (!cron) msg = "One routine can't run at times with different minutes, like 08:00 and 19:30. Use the same minutes, like 08:00 and 19:00. The schedule was not changed and nothing was saved.";
       else if (!canChat()) msg = noReach("this page can't reach Claude Code here");
@@ -6011,6 +6070,7 @@ function showProblem(err){
   else if (code === "selection_required") html = `You have more than one Google Drive connection. Choose one in the prompt claude.ai shows, then reload.`;
   else if (code === "approval_required" || code === "not_in_manifest" || code === "consent_required") html = `This page needs your OK to read your Google Drive. <button class="btn" type="button" id="allow">Allow Google Drive</button>`;
   else if (code === "blocked_by_policy") html = `Your organization's settings block Google Drive here.`;
+  else if (HOST && code === "server_unavailable" && lastFetch) html = `Offline. Showing what was here at ${esc(fmtTime(lastFetch))}.`; // the jobs stay; this refreshes on its own
   else if (code === "server_unavailable" || code === "rate_limited") html = `Google Drive isn't answering right now. This refreshes on its own.`;
   else html = `Couldn't read your feed (${esc(code || "unknown error")}). Try reloading the page.`;
   $("notice").innerHTML = `<div class="note err"><p>${html}</p></div>`;
@@ -6024,6 +6084,7 @@ function showProblem(err){
 function clearProblem(){ if (problem){ problem = null; $("notice").innerHTML = ""; } }
 
 // --- data loading ---------------------------------------------------------------
+const rememberFolder = () => { if (HOST && folderId) lsSet("folderId", folderId); }; // the app opens with the kept list before Drive answers
 async function findFolder(){ // "Worklaude", or a folder from before the rename
   for (const name of [FOLDER_NAME, OLD_FOLDER_NAME]){
     const res = await mcp.callTool(DRIVE, "search_files", {query:`title = '${name}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and owner = 'me'`, excludeContentSnippets:true, pageSize:10}, {cache:false});
@@ -6050,6 +6111,7 @@ function onList(result){
   for (const f of replyFiles) if (loadChat(replySidOf(f.title)).length) readEntry(f);
   lastFetch = (result.cache && result.cache.storedAt) || Date.now();
   clearProblem();
+  if (HOST && result.cache && result.cache.offline) showProblem({code:"server_unavailable"}); // the kept copy, no internet: "Offline. Showing what was here at ..."
   for (const f of configFiles) if (!configs.has(f.id)) readConfig(f);
   rebuildRoutines();
   for (const r of routines){ const f = latestFor(r.key); if (f) readEntry(f); }
@@ -6141,6 +6203,14 @@ function askDrive(perms, st){
   render();
 }
 let watchdog = null, bootRun = 0;
+async function checkFolder(run){ // in the background: is the remembered folder still the one Drive means? Offline or failing: keep what is shown
+  try {
+    const id = await findFolder();
+    if (run !== bootRun || id === folderId) return;
+    folderId = id; lsSet("folderId", id); folderState = id ? "ready" : "missing"; unwatch && unwatch(); unwatch = null; files = []; replyFiles = []; configFiles = []; routines = []; entries.clear();
+    startWatch(); render();
+  } catch {}
+}
 async function boot2(){
   const run = ++bootRun; // a newer boot (after Allow) wins over a call that was stuck
   clearTimeout(watchdog);
@@ -6150,13 +6220,20 @@ async function boot2(){
     const perms = window.claude && window.claude.use ? await window.claude.use("permissions").catch(() => null) : null;
     askDrive(perms, "prompt");
   }, 20000);
+  const kept = HOST ? lsGet("folderId") : null;
+  if (kept && !folderId){ // the kept list shows at once; Drive then says what is new, or that there is no internet
+    folderId = kept; folderState = "ready"; clearTimeout(watchdog);
+    stage = "reading results"; footer(); startWatch(); render();
+    checkFolder(run);
+    return;
+  }
   try {
     stage = "finding your Worklaude folder"; footer();
     const id = await findFolder();
     if (run !== bootRun) return;
     folderId = id;
     folderState = folderId ? "ready" : "missing";
-    if (folderId) lsSet("hadFolder", "1");
+    if (folderId){ lsSet("hadFolder", "1"); rememberFolder(); }
     clearTimeout(watchdog);
     if (folderId){ stage = "reading results"; footer(); await refresh(); startWatch(); }
     if (run !== bootRun) return;
@@ -6169,7 +6246,8 @@ async function boot2(){
   stage = "connecting"; footer();
   mcp = window.claude && window.claude.use ? await withTimeout(window.claude.use("mcp").catch(() => null), 12000, null) : null;
   if (!mcp){
-    $("notice").innerHTML = `<div class="note err"><p>Open this page on claude.ai to see your routines. It reads your Google Drive through your Claude connectors, which only work there.</p></div>`;
+    $("notice").innerHTML = HOST ? `<div class="note err"><p>${esc(APP_NAME)} couldn't start. Close it and open it again.</p></div>`
+      : `<div class="note err"><p>Open this page on claude.ai to see your routines. It reads your Google Drive through your Claude connectors, which only work there.</p></div>`;
     problem = {code:"no_mcp"}; render(); return;
   }
   await driveGate();
@@ -6188,18 +6266,19 @@ function drawIcon(){
   g.fillStyle = "#4fcf93"; g.beginPath(); g.arc(128, 128, 16, 0, 2*Math.PI); g.fill();
   return c.toDataURL("image/png");
 }
-OS = /Windows/i.test(navigator.userAgent) ? "win32" : /Linux/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent) ? "linux" : "darwin";
+if (HOST){ document.title = APP_NAME; const nav = $("nav"); if (nav) nav.setAttribute("aria-label", APP_NAME); }
+OS = (HOST && HOST.platform) || (/Windows/i.test(navigator.userAgent) ? "win32" : /Linux/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent) ? "linux" : "darwin");
 (async function desktopSetup(){
   desk = window.claude && window.claude.use ? await window.claude.use("desktop").catch(() => null) : null;
   if (!desk) return;
   if (desk.os && desk.os.platform){ OS = await desk.os.platform().catch(() => OS) || OS; WINDOW_HIDDEN = hiddenMsg(); render(); }
   if (desk.os && desk.os.homedir) HOME = String(await desk.os.homedir().catch(() => "") || "").replace(/[\\/]+$/, "");
-  if (desk.app){ // running as the installed app
+  if (desk.app || HOST){ // running as the installed app
     installState = "app";
     pollSoon();
     checkAccess();
     widenOnce();
-    desk.app.dock.setIcon(drawIcon()).catch(() => {});
+    if (desk.app) desk.app.dock.setIcon(drawIcon()).catch(() => {});
     render();
     return;
   }

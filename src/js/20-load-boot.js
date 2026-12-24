@@ -8,6 +8,7 @@ function showProblem(err){
   else if (code === "selection_required") html = `You have more than one Google Drive connection. Choose one in the prompt claude.ai shows, then reload.`;
   else if (code === "approval_required" || code === "not_in_manifest" || code === "consent_required") html = `This page needs your OK to read your Google Drive. <button class="btn" type="button" id="allow">Allow Google Drive</button>`;
   else if (code === "blocked_by_policy") html = `Your organization's settings block Google Drive here.`;
+  else if (HOST && code === "server_unavailable" && lastFetch) html = `Offline. Showing what was here at ${esc(fmtTime(lastFetch))}.`; // the jobs stay; this refreshes on its own
   else if (code === "server_unavailable" || code === "rate_limited") html = `Google Drive isn't answering right now. This refreshes on its own.`;
   else html = `Couldn't read your feed (${esc(code || "unknown error")}). Try reloading the page.`;
   $("notice").innerHTML = `<div class="note err"><p>${html}</p></div>`;
@@ -21,6 +22,7 @@ function showProblem(err){
 function clearProblem(){ if (problem){ problem = null; $("notice").innerHTML = ""; } }
 
 // --- data loading ---------------------------------------------------------------
+const rememberFolder = () => { if (HOST && folderId) lsSet("folderId", folderId); }; // the app opens with the kept list before Drive answers
 async function findFolder(){ // "Worklaude", or a folder from before the rename
   for (const name of [FOLDER_NAME, OLD_FOLDER_NAME]){
     const res = await mcp.callTool(DRIVE, "search_files", {query:`title = '${name}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and owner = 'me'`, excludeContentSnippets:true, pageSize:10}, {cache:false});
@@ -47,6 +49,7 @@ function onList(result){
   for (const f of replyFiles) if (loadChat(replySidOf(f.title)).length) readEntry(f);
   lastFetch = (result.cache && result.cache.storedAt) || Date.now();
   clearProblem();
+  if (HOST && result.cache && result.cache.offline) showProblem({code:"server_unavailable"}); // the kept copy, no internet: "Offline. Showing what was here at ..."
   for (const f of configFiles) if (!configs.has(f.id)) readConfig(f);
   rebuildRoutines();
   for (const r of routines){ const f = latestFor(r.key); if (f) readEntry(f); }
@@ -138,6 +141,14 @@ function askDrive(perms, st){
   render();
 }
 let watchdog = null, bootRun = 0;
+async function checkFolder(run){ // in the background: is the remembered folder still the one Drive means? Offline or failing: keep what is shown
+  try {
+    const id = await findFolder();
+    if (run !== bootRun || id === folderId) return;
+    folderId = id; lsSet("folderId", id); folderState = id ? "ready" : "missing"; unwatch && unwatch(); unwatch = null; files = []; replyFiles = []; configFiles = []; routines = []; entries.clear();
+    startWatch(); render();
+  } catch {}
+}
 async function boot2(){
   const run = ++bootRun; // a newer boot (after Allow) wins over a call that was stuck
   clearTimeout(watchdog);
@@ -147,13 +158,20 @@ async function boot2(){
     const perms = window.claude && window.claude.use ? await window.claude.use("permissions").catch(() => null) : null;
     askDrive(perms, "prompt");
   }, 20000);
+  const kept = HOST ? lsGet("folderId") : null;
+  if (kept && !folderId){ // the kept list shows at once; Drive then says what is new, or that there is no internet
+    folderId = kept; folderState = "ready"; clearTimeout(watchdog);
+    stage = "reading results"; footer(); startWatch(); render();
+    checkFolder(run);
+    return;
+  }
   try {
     stage = "finding your Worklaude folder"; footer();
     const id = await findFolder();
     if (run !== bootRun) return;
     folderId = id;
     folderState = folderId ? "ready" : "missing";
-    if (folderId) lsSet("hadFolder", "1");
+    if (folderId){ lsSet("hadFolder", "1"); rememberFolder(); }
     clearTimeout(watchdog);
     if (folderId){ stage = "reading results"; footer(); await refresh(); startWatch(); }
     if (run !== bootRun) return;
@@ -166,7 +184,8 @@ async function boot2(){
   stage = "connecting"; footer();
   mcp = window.claude && window.claude.use ? await withTimeout(window.claude.use("mcp").catch(() => null), 12000, null) : null;
   if (!mcp){
-    $("notice").innerHTML = `<div class="note err"><p>Open this page on claude.ai to see your routines. It reads your Google Drive through your Claude connectors, which only work there.</p></div>`;
+    $("notice").innerHTML = HOST ? `<div class="note err"><p>${esc(APP_NAME)} couldn't start. Close it and open it again.</p></div>`
+      : `<div class="note err"><p>Open this page on claude.ai to see your routines. It reads your Google Drive through your Claude connectors, which only work there.</p></div>`;
     problem = {code:"no_mcp"}; render(); return;
   }
   await driveGate();
@@ -185,18 +204,19 @@ function drawIcon(){
   g.fillStyle = "#4fcf93"; g.beginPath(); g.arc(128, 128, 16, 0, 2*Math.PI); g.fill();
   return c.toDataURL("image/png");
 }
-OS = /Windows/i.test(navigator.userAgent) ? "win32" : /Linux/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent) ? "linux" : "darwin";
+if (HOST){ document.title = APP_NAME; const nav = $("nav"); if (nav) nav.setAttribute("aria-label", APP_NAME); }
+OS = (HOST && HOST.platform) || (/Windows/i.test(navigator.userAgent) ? "win32" : /Linux/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent) ? "linux" : "darwin");
 (async function desktopSetup(){
   desk = window.claude && window.claude.use ? await window.claude.use("desktop").catch(() => null) : null;
   if (!desk) return;
   if (desk.os && desk.os.platform){ OS = await desk.os.platform().catch(() => OS) || OS; WINDOW_HIDDEN = hiddenMsg(); render(); }
   if (desk.os && desk.os.homedir) HOME = String(await desk.os.homedir().catch(() => "") || "").replace(/[\\/]+$/, "");
-  if (desk.app){ // running as the installed app
+  if (desk.app || HOST){ // running as the installed app
     installState = "app";
     pollSoon();
     checkAccess();
     widenOnce();
-    desk.app.dock.setIcon(drawIcon()).catch(() => {});
+    if (desk.app) desk.app.dock.setIcon(drawIcon()).catch(() => {});
     render();
     return;
   }

@@ -268,6 +268,16 @@ for (const [name, size] of [["a wide window", {width: 1300, height: 900}], ["a n
   }, size);
 }
 
+await check("the heading's line under Settings never makes the narrow window wider, whatever it says", used(), async p => {
+  await loaded(p);
+  await p.run(`[...document.querySelectorAll('#nav [data-act="page"]')].find(b => b.dataset.key === "manage").click()`); await sleep(150);
+  for (const s of ["12 routines done today, 12 need a look. 12 more later today.", "One routine with a very long name is done today, nothing failed. 3 more later today.", "Thisisonelongwordwithnospacesinitatallsothatitcannotbreakanywhere123456"]){
+    await p.run(`document.querySelector("#summary").textContent = ${JSON.stringify(s)}`); await sleep(50);
+    const over = await p.run(`document.documentElement.scrollWidth - innerWidth`);
+    must(over <= 1, `the heading is ${over} pixels too wide with: ${s}`);
+  }
+}, {width: 420, height: 800});
+
 const openEdit = async (p, key) => { // Settings, then Edit next to the routine
   await loaded(p);
   await p.run(`[...document.querySelectorAll('#nav [data-act="page"]')].find(b => b.dataset.key === "manage").click()`);

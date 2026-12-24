@@ -56,7 +56,7 @@ function chatHtml(sid){ // no chat box: only what happened after a button press,
   if (!canChat()) return "";
   const list = thread(sid);
   const busy = sending.has(sid), since = waitingSince(sid), min = chatMin();
-  const wait = fillingKey === sid ? `${FILL_WAIT[fillPhase] || "Applying on this computer."} Keep Worklaude open. If Chrome asks to let Claude use a site, choose Allow.${upNext.length ? ` Next in line: the ${upNext.length === 1 ? "job" : upNext.length + " jobs"} you answered or signed in for.` : ""}` : busy ? "Sending…" : since ? (Date.now() - since < REPLY_WAIT ? "Waiting for Claude…" : "No update saved yet. Open the run from the ••• menu.") : "";
+  const wait = fillingKey === sid ? `${FILL_WAIT[fillPhase] || "Applying on this computer."} Keep ${APP_NAME} open. If Chrome asks to let Claude use a site, choose Allow.${upNext.length ? ` Next in line: the ${upNext.length === 1 ? "job" : upNext.length + " jobs"} you answered or signed in for.` : ""}` : busy ? "Sending…" : since ? (Date.now() - since < REPLY_WAIT ? "Waiting for Claude…" : "No update saved yet. Open the run from the ••• menu.") : "";
   const err = chatError.has(sid) ? `<p class="err-msg">${esc(chatError.get(sid))}</p>` : "";
   const perms = ([NO_ACCESS, WINDOW_HIDDEN].includes(chatError.get(sid)) || ACCESS_RETRY.test(chatError.get(sid) || "")) ?`<div class="links"><button type="button" class="btn" data-act="perms" data-key="${sid}">Turn on full access</button></div>` : "";
   if (!list.length && !wait && !err) return "";
@@ -134,7 +134,7 @@ function renderNav(lists, w, rest = []){ // lists: the job shortlists on screen.
   const here = k => (current ? "jobs:" + current : statsView ? "apps" : page) === k;
   const own = rest.find(x => isOutreachRoutine(x.r)), people = outreachRows(), write = people.filter(stillNeeded).length;
   const out = own ? ["jobs:" + own.r.key, "Outreach", write, write ? wentWrong(own) : looksAt(own)] : people.length ? ["outreach", "Outreach", write] : null; // its routine's page when there is one
-  const inv = waitingItems(), days = streakLength(openedDays()), log = APPLICATIONS_CSV && canChat() && apps, order = tabOrder();
+  const inv = waitingItems(), days = streakLength(openedDays()), log = LOG_FILE && canChat() && apps, order = tabOrder();
   const jobs = [...lists.map(x => ["jobs:" + x.r.key, lists.length > 1 ? x.r.name : "Jobs", openToPick(viewOf(x)), wentWrong(x)]),
     lists.length && ["check", "Check and submit", w.forms + w.asks + w.signins], log && ["apps", "Applications", inv ? inv.items.length : 0],
     canChat() && ["resume", "Resume", resumeDraft().steps.length ? 1 : 0]].filter(Boolean);
@@ -143,7 +143,7 @@ function renderNav(lists, w, rest = []){ // lists: the job shortlists on screen.
   const section = (name, tabs) => tabs.length ? `<div class="navsec" role="group" aria-label="${name}">${inOrder(tabs, order).map(tab).join("")}</div>` : "";
   const gear = `<button type="button" class="gear" data-act="page" data-key="manage" aria-label="Settings" title="Settings"${here("manage") ? ` aria-current="page"` : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/></svg></button>`;
   if (navDrag && navDrag.on) return; // a tab is being moved: drawn again when it's let go
-  setHtml($("nav"), `<div class="brand">${MARK}Worklaude</div>
+  setHtml($("nav"), `<div class="brand">${MARK}${APP_NAME}</div>
     ${section("Jobs", jobs)}${section("Outreach", out ? [out] : [])}${section("Routines", others)}
     <div class="navfoot">${gear}<button type="button" class="navbtn streakline" data-act="page" data-key="${log ? "apps" : "manage"}">${days === 1 ? "1 day" : days + " days"} in a row</button></div>
     <span class="navtools">${gear}${document.querySelector(".themebtn.solo").outerHTML.replace(" solo", "")}</span>`); // a small window has the gear and the sun and moon here

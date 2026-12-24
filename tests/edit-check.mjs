@@ -8,7 +8,7 @@ import { readPage, piece as pieceOf } from "./piece.mjs";
 const page = readPage();
 const piece = start => pieceOf(page, start);
 const PIECES = ["function parseTimes(s){", "function validTz(tz)", "const noAccess = ", "function writeErrorText(e, what){", "function cronFrom(", "let schedAck = ", "const schedSig = ", "async function saveRoutine(ev){"];
-const LOGIC = `let formState = null;\n${PIECES.map(piece).join("\n")}\nreturn {saveRoutine, ack: () => schedAck, setAck: v => { schedAck = v; }, state: () => formState, setState: v => { formState = v; }};`;
+const LOGIC = `let formState = null; const APP_NAME = "Worklaude";\n${PIECES.map(piece).join("\n")}\nreturn {saveRoutine, ack: () => schedAck, setAck: v => { schedAck = v; }, state: () => formState, setState: v => { formState = v; }};`;
 
 const OLD = {key:"job-shortlist", name:"Daily job shortlist", icon:"bell", tint:"blue", tz:"America/New_York", days:[1,2,3,4,5], times:[[8,0]],
   url:"https://claude.ai/code/routines/trig_abc123", cta:null, feedBlock:true, action:"fill"};

@@ -1,6 +1,10 @@
 const DRIVE = "Google Drive";
 const FOLDER_NAME = "Worklaude", OLD_FOLDER_NAME = "Routine feed"; // the folder's name before the rename; still found
+const HOST = window.wlHost || null; // set only by the desktop app: where this is read, the app differs; everywhere else the page is the same
+const APP_NAME = HOST ? HOST.name : "Worklaude"; // what a person reads. The Drive folder, the routines' prompts and the text that finds older routines keep "Worklaude"
+const hostSet = (k, d) => HOST && HOST.settings && typeof HOST.settings[k] === typeof d ? HOST.settings[k] : d; // the app's three settings, there at once
 const OPEN_CHROME_ON_PICKS = false; // set true to make Apply on any routine with a job list (not only job shortlists) work like the shortlist: tailor and fill on the computer you press it on
+const PICKS_OPEN = hostSet("openChromeOnPicks", OPEN_CHROME_ON_PICKS); // what the page reads: the app's switch, or the line above
 // Prompt templates, copied exactly from starter-routines.md and feed-block.txt (the setup screens fill the <<...>> parts
 // and {{FOLDER_ID}} / {{KEY}} by plain text replacement, so no AI writes the prompts).
 const FEED_BLOCK = `FINAL STEP — WRITE TO WORKLAUDE (always do this, last, even if an earlier step said to stop, stop silently, or the run failed or found nothing)

@@ -1,0 +1,12 @@
+{
+  "name": "workamigo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "description": "Your daily job list, found by your own Claude",
+  "author": "Workamigo",
+  "license": "MIT",
+  "scripts": {"start": "electron ."},
+  "devDependencies": {"electron": "45.8.2"}
+}

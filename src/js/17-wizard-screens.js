@@ -54,15 +54,15 @@ const SCREENS = [
     if (app){ ask = startAsk(); main = cvFile || wiz.cv ? ["Next", "next"] : null; }
     else if (st === "installed"){
       const can = desk && desk.install && desk.install.open;
-      ask = `<p>It's installed on this computer. ${can ? "Open it and keep going there." : `Open Worklaude from ${isWin() ? "the Start menu" : "the Dock or Launchpad"} and keep going there.`}</p>`;
+      ask = `<p>It's installed on this computer. ${can ? "Open it and keep going there." : `Open ${APP_NAME} from ${isWin() ? "the Start menu" : "the Dock or Launchpad"} and keep going there.`}</p>`;
       main = can ? ["Open the app", "openapp"] : ["Check again", "recheckinstall"];
     } else if (st === "available"){
-      ask = `<p>It installs in one click and gets its own window and icon.</p>`; main = ["Install Worklaude", "install"];
+      ask = `<p>It installs in one click and gets its own window and icon.</p>`; main = ["Install " + APP_NAME, "install"];
     } else {
       ask = `<p>Open this page in the Claude desktop app (Mac or Windows). The install button shows up there.</p><p class="sm">Don't have the app? Get it free at <a href="https://claude.com/download" target="_blank" rel="noopener">claude.com/download</a>, sign in, then open this page again.</p>`;
       main = ["Check again", "recheckinstall"];
     }
-    return {first: true, html: `<div class="start"><div class="brand">${MARK}Worklaude</div>
+    return {first: true, html: `<div class="start"><div class="brand">${MARK}${APP_NAME}</div>
       <h1>Internships that fit you, with the forms filled in</h1>
       <p class="lead">Every day it finds open internships that match your CV. You pick, Claude fills in each form, and you press Submit.</p>
       ${ask}

@@ -73,7 +73,7 @@ async function tellResume(text){
   const d = resumeDraft(); d.chat.push({me: text}); saveDraft(d); drafts.delete("resume"); resumeWork = "ask"; resumeErr = ""; render(); talkDown();
   try {
     const bin = await findClaude(), {dir, sep} = await workDir(), was = resumeStep(d), limit = resumeSaved.pages || 1, file = dir + sep + "resume-draft";
-    let notes = ""; try { if (NOTES_FILE && await desk.fs.exists(fsPath(NOTES_FILE))) notes = String(await desk.fs.readFile(fsPath(NOTES_FILE), "utf8")).slice(0, 60000); } catch {}
+    let notes = ""; try { if (NOTES_PATH && await desk.fs.exists(fsPath(NOTES_PATH))) notes = String(await desk.fs.readFile(fsPath(NOTES_PATH), "utf8")).slice(0, 60000); } catch {}
     let got = null, now = was.html, pages = was.pages, fix = "";
     for (let i = 0; i < 3; i++){ // a second look when a line wasn't found, or when it no longer fits
       got = await askResume(bin, dir, was.html, limit, notes, d.chat, fix);
@@ -211,7 +211,7 @@ function chromeSteps(kind){
   if (kind === "nocv") return `${wrow("err", "Pick your CV, as a PDF", cvErr ? esc(cvErr) : "Claude tailors it for each job. It stays on this computer, in a .worklaude folder in your home folder. In Word: File, Save As, PDF.")}
     <div class="links">${CV_PICK()}</div>`;
   if (kind === "resume"){
-    if (resumeMaking === "busy" || resumeMaking === null && !(chromeHere && chromeHere.made)) return wrow("busy", "Making an editable copy of your CV", "So Claude can tailor it for each job. About 2 minutes: you can keep using Worklaude.");
+    if (resumeMaking === "busy" || resumeMaking === null && !(chromeHere && chromeHere.made)) return wrow("busy", "Making an editable copy of your CV", "So Claude can tailor it for each job. About 2 minutes: you can keep using " + APP_NAME + ".");
     if (chromeHere && chromeHere.made) return `${wrow("err", "Check the copy Claude made of your CV", "Each job gets a tailored version of it, so it should look like yours. Press Open it.")}
       <div class="links"><button type="button" class="btn" data-wiz="resumeopen">Open it</button><button type="button" class="btn primary" data-wiz="resumeok">Looks right</button><button type="button" class="btn" data-wiz="resumeasis">Use my CV as it is</button></div>`;
     return `${wrow("err", "The copy of your CV wasn't made", esc(resumeMaking || ""))}
@@ -233,7 +233,7 @@ function renderAccess(){
   const cc = today && !need && access === "granted" && ccHere && ccHere.err ? ccHere : null;
   const ch = today && !need && !cc && access === "granted" && chromeHere && chromeHere.err ? chromeHere : null;
   box.hidden = !need && !cc && !ch;
-  setHtml(box, need ? `<div class="note"><p><b>Messaging is off.</b> Press Turn on full access, then Allow. It lets the page run programs and change files on this computer.${OS === "darwin" ? " In full screen Claude can't show the box: use the menu bar instead, Worklaude, then Permissions." : ""}</p>${PERMS_BTN}</div>`
+  setHtml(box, need ? `<div class="note"><p><b>Messaging is off.</b> Press Turn on full access, then Allow. It lets the page run programs and change files on this computer.${OS === "darwin" ? ` In full screen Claude can't show the box: use the menu bar instead, ${APP_NAME}, then Permissions.` : ""}</p>${PERMS_BTN}</div>`
     : cc ? `<div class="note"><p><b>Set up Claude Code on this computer.</b> Apply, Run it now and sending your picks use it. It's the same Claude account, nothing new to pay for.</p>
       ${ccSteps(cc.err, cc.bin, cc.api)}<div class="links"><button type="button" class="btn primary" data-wiz="cchere">Check again</button></div></div>`
     : ch ? `<div class="note"><p><b>Set up applying on this computer.</b> Apply tailors your resume for each job and fills in each application in Chrome here, with Claude's Chrome extension. It never submits: you check each form and press Submit yourself.</p>

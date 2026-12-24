@@ -1,0 +1,35 @@
+name: App
+# The downloadable app, on Windows: its own tests, and the real window opened and used with stand-ins for Claude Code and
+# Google Drive. Nobody is signed in here. The same tests run on the owner's Mac, in tests/all.mjs.
+on:
+  push:
+    branches: [app-design]
+    paths: ["app/**", "src/**", "build.mjs", ".github/workflows/app.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash # with pipefail: a failing test behind grep still fails the step
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix app --no-audit --no-fund
+      - run: node build.mjs --check
+      - run: node app/test/computer-test.mjs | grep -v '^ok'
+      - run: node app/test/drive-test.mjs | grep -v '^ok'
+        if: always()
+      - run: node app/test/app-test.mjs
+        if: always()
+      - run: node app/test/page-test.mjs
+        if: always() && matrix.os == 'windows-latest'

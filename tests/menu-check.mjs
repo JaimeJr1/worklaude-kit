@@ -5,7 +5,7 @@ import { readPage, piece as pieceOf } from "./piece.mjs";
 const page = readPage();
 const piece = start => pieceOf(page, start);
 const W = {people: [], order: null, chat: true}, nav = {}, solo = {outerHTML: ""};
-const P = new Function("nav", "solo", "W", `const esc = s => String(s), MARK = "", APPLICATIONS_CSV = "x", apps = {}, canChat = () => W.chat, statsView = null, navDrag = null, drawn = new Map(), document = {querySelector: () => solo},
+const P = new Function("nav", "solo", "W", `const esc = s => String(s), MARK = "", APP_NAME = "Worklaude", LOG_FILE = "x", apps = {}, canChat = () => W.chat, statsView = null, navDrag = null, drawn = new Map(), document = {querySelector: () => solo},
 STATUS_LABEL = {failed: "Failed", missed: "Didn't run", running: "Running"}, viewOf = x => ({r: x.r, status: x.status, headline: x.head || "", when: "", needsYou: !!x.needs}), openToPick = () => 6, waitingItems = () => null, streakLength = () => 3, openedDays = () => [], resumeDraft = () => ({steps: []}),
 lsGet = k => k === "tabs" && W.order ? JSON.stringify(W.order) : null, isOutreachRoutine = r => /outreach/i.test(r.name), outreachRows = () => W.people, stillNeeded = x => x === "drafted", fmtWhen = () => "", $ = () => nav, setHtml = (el, h) => { el.html = h; };
 let current = null, page = "manage";

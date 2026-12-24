@@ -64,7 +64,7 @@ const makeDesk = (home = os.homedir()) => ({
 // --- the page's code ------------------------------------------------------------------------------------------------
 const store = new Map();
 const src = [
-  'let OS = "darwin";',
+  'let OS = "darwin"; const HOST = null, APP_NAME = "Worklaude";',
   piece("const CLAUDE_PATHS = "), piece("const CLAUDE_PATHS_WIN = "), piece("const isWin = "),
   piece("async function findClaude(){"), piece("const WIN_CMD_MAX = "), piece("const tooLongForWin = "),
   piece("function remoteTrigger(bin, args){"), piece("function runClaude(bin, args, opts, ms = 90000){"),

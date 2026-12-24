@@ -1,0 +1,257 @@
+// What the page may ask the computer to do. Pure checks: each takes what the page gave and returns the CHECKED value
+// (callers use that, never the original) or throws WlError("not_allowed"). Lists of what is allowed, never of what is
+// forbidden; anything not on a list is refused. Messages never repeat what was given (it may be a stranger's text).
+import fs from "node:fs";
+import path from "node:path";
+import {WlError} from "./common.mjs";
+
+const no = m => { throw new WlError("not_allowed", m || "That isn't allowed."); };
+const str = v => typeof v === "string";
+const CTRL = /[\u0000-\u001f\u007f]/;
+
+// ---- claude -------------------------------------------------------------------------------------------------------
+const SID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/; // never starts with - (would read as a flag)
+const oneOf = (...l) => v => l.includes(v);
+const EDIT = /^Edit\(\.\/[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*(?:\/\*\*)?\)$/; // inside the run's folder, never the folder as a whole
+const ALLOW_TOOLS = new Set(["mcp__claude-in-chrome", "Read(./**)", "WebSearch", "Skill"]);
+const DENY_TOOLS = new Set(["Bash", "NotebookEdit", "WebFetch", "WebSearch", "RemoteTrigger", "Skill", "Task", "Agent", "PowerShell", "Read", "Write", "Edit", "Glob", "Grep", "mcp__claude-in-chrome"]);
+const list = (ok, max) => v => { const l = v.split(","); return l.length <= max && l.every(ok); };
+const FLAGS = new Map([ // flag -> null (no value) or a check of the value that follows it as its own argument
+  ["--chrome", null], ["--verbose", null], ["--strict-mcp-config", null],
+  ["--resume", v => SID.test(v)], ["--cloud", v => SID.test(v)],
+  ["--model", oneOf("sonnet", "haiku")], ["--output-format", oneOf("json", "stream-json")],
+  ["--max-turns", v => /^[1-9]\d?$/.test(v)], ["--permission-mode", oneOf("dontAsk")],
+  ["--allowedTools", list(t => ALLOW_TOOLS.has(t) || EDIT.test(t), 8)],
+  ["--disallowedTools", list(t => DENY_TOOLS.has(t), 20)],
+]);
+// Shapes: `auth status`, `mcp serve`, or `-p <flags> -- <one text>`. Flags once each, values exact, no --flag=value
+// (the one exception is the literal `--tools=`), and the text is always the single argument after `--`.
+export function claudeArgs(args){
+  if (!Array.isArray(args) || args.length > 40 || args.some(a => !str(a) || a.includes("\0"))) no("Claude Code can't be started like that.");
+  if (args.length === 2 && args[0] === "auth" && args[1] === "status") return ["auth", "status"];
+  if (args.length === 2 && args[0] === "mcp" && args[1] === "serve") return ["mcp", "serve"];
+  if (args[0] !== "-p") no("Claude Code can't be started like that.");
+  const out = ["-p", "--setting-sources", "user"], seen = new Set(); let i = 1; // files in the run's folder are never a source of settings
+  for (; i < args.length && args[i] !== "--"; i++){
+    const a = args[i];
+    if (seen.has(a)) no("An option was given twice.");
+    if (a === "--tools="){ seen.add(a); out.push(a); continue; }
+    const check = FLAGS.get(a);
+    if (check === undefined) no("That option isn't allowed.");
+    seen.add(a); out.push(a);
+    if (check){ const v = args[++i]; if (!str(v) || !check(v)) no("That option's value isn't allowed."); out.push(v); }
+  }
+  if (args[i] !== "--" || args.length !== i + 2) no("The message has to follow -- as one piece of text.");
+  if (!seen.has("--tools=") && !seen.has("--cloud")){ // the person's own settings may allow Bash and PowerShell everywhere: switch them off here
+    const at = out.indexOf("--disallowedTools");
+    if (at < 0) out.push("--disallowedTools", "Bash,PowerShell");
+    else { const have = out[at + 1].split(","); out[at + 1] = [...have, ...["Bash", "PowerShell"].filter(t => !have.includes(t))].join(","); }
+  }
+  return [...out, "--", args[i + 1]];
+}
+
+// ---- the lines written to `claude mcp serve` -----------------------------------------------------------------------
+// That server offers every Claude Code tool to whoever writes to it, so each line is parsed strictly (duplicate keys
+// and anything but one object are refused), checked against what the page sends today, and written again from the
+// parsed value.
+const LIT = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y, STR = /"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/y;
+function parseStrict(s){
+  let i = 0;
+  const bad = () => no("That message isn't allowed.");
+  const ws = () => { while (i < s.length && " \t\n\r".includes(s[i])) i++; };
+  const value = d => {
+    if (d > 20) bad();
+    ws(); const c = s[i];
+    if (c === "{"){
+      i++; const o = Object.create(null); ws();
+      if (s[i] === "}"){ i++; return o; }
+      for (;;){
+        ws(); if (s[i] !== '"') bad();
+        const k = string(); if (k === "__proto__" || k in o) bad();
+        ws(); if (s[i++] !== ":") bad();
+        o[k] = value(d + 1); ws();
+        if (s[i] === ","){ i++; continue; }
+        if (s[i++] === "}") return o;
+        bad();
+      }
+    }
+    if (c === "["){
+      i++; const a = []; ws();
+      if (s[i] === "]"){ i++; return a; }
+      for (;;){ a.push(value(d + 1)); ws(); if (s[i] === ","){ i++; continue; } if (s[i++] === "]") return a; bad(); }
+    }
+    if (c === '"') return string();
+    LIT.lastIndex = i; const m = LIT.exec(s);
+    if (!m) bad();
+    i += m[0].length; return JSON.parse(m[0]);
+  };
+  const string = () => {
+    STR.lastIndex = i; const m = STR.exec(s);
+    if (!m) bad();
+    i += m[0].length; return JSON.parse(m[0]);
+  };
+  const v = value(0); ws(); if (i !== s.length) bad(); return v;
+}
+const plain = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const only = (o, keys) => plain(o) && Object.keys(o).every(k => keys.includes(k));
+const ACTIONS = ["list", "get", "create", "update", "run", "list_runs"]; // list_runs: src/js/08-runs.js sends {action, trigger_id}
+const TRIG = /^trig_[A-Za-z0-9]{1,64}$/;
+const NAME = /^[A-Za-z0-9._ -]{1,64}$/;
+export function mcpLine(line){
+  if (!str(line) || line.length > 2e6 || CTRL.test(line.replace(/[\t\r\n]/g, ""))) no("That message isn't allowed.");
+  let m; try { m = parseStrict(line); } catch { no("That message isn't allowed."); }
+  if (!only(m, ["jsonrpc", "id", "method", "params"]) || m.jsonrpc !== "2.0") no("That message isn't allowed.");
+  const idOk = Number.isSafeInteger(m.id) && m.id >= 0;
+  if (m.method === "notifications/initialized"){
+    if ("id" in m || (m.params !== undefined && !(only(m.params, []) ))) no("That message isn't allowed.");
+    return JSON.stringify({jsonrpc: "2.0", method: "notifications/initialized"});
+  }
+  if (!idOk) no("That message isn't allowed.");
+  if (m.method === "initialize"){
+    const p = m.params;
+    if (!only(p, ["protocolVersion", "capabilities", "clientInfo"]) || !/^\d{4}-\d{2}-\d{2}$/.test(p.protocolVersion) || !only(p.capabilities, [])
+      || !only(p.clientInfo, ["name", "version"]) || !NAME.test(p.clientInfo.name) || !NAME.test(p.clientInfo.version)) no("That message isn't allowed.");
+    return JSON.stringify({jsonrpc: "2.0", id: m.id, method: "initialize", params: {protocolVersion: p.protocolVersion, capabilities: {}, clientInfo: {name: p.clientInfo.name, version: p.clientInfo.version}}});
+  }
+  if (m.method === "tools/call"){
+    const p = m.params;
+    if (!only(p, ["name", "arguments"]) || p.name !== "RemoteTrigger" || !only(p.arguments, ["action", "trigger_id", "body"])) no("That message isn't allowed.");
+    const a = p.arguments, act = a.action, needId = ["get", "update", "run", "list_runs"].includes(act), needBody = act === "create" || act === "update";
+    if (!ACTIONS.includes(act)) no("That message isn't allowed.");
+    if (needId !== ("trigger_id" in a) || (needId && !(str(a.trigger_id) && TRIG.test(a.trigger_id)))) no("That message isn't allowed.");
+    if (needBody !== ("body" in a) || (needBody && !plain(a.body))) no("That message isn't allowed.");
+    const arguments_ = {action: act}; if (needId) arguments_.trigger_id = a.trigger_id; if (needBody) arguments_.body = a.body;
+    return JSON.stringify({jsonrpc: "2.0", id: m.id, method: "tools/call", params: {name: "RemoteTrigger", arguments: arguments_}});
+  }
+  return no("That message isn't allowed.");
+}
+
+// ---- addresses ----------------------------------------------------------------------------------------------------
+// A public web address on the default port, no login in it, and a real DNS name: no IP in any spelling (the URL
+// parser turns 2130706433 or 0x7f.1 into dotted form, which has a numeric last label), no single-word or home-network name.
+function parseHttps(raw, strict){
+  if (!str(raw) || !raw || raw.length > 4096 || /[\s\u0000-\u001f\u007f\\]/.test(raw) || (strict && /["'<>`^{|}]/.test(raw))) no("That address isn't allowed.");
+  if (!/^https:\/\/[^/?#@]+(?:[/?#]|$)/i.test(raw)) no("That address isn't allowed."); // https only; "@" before the first "/" would be a login
+  let u; try { u = new URL(raw); } catch { no("That address isn't allowed."); }
+  const h = u.hostname;
+  if (u.protocol !== "https:" || u.username || u.password || u.port || !h || h.length > 253) no("That address isn't allowed.");
+  const labels = h.split(".");
+  if (labels.length < 2 || !labels.every(l => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(l)) || !/[a-z]/.test(labels.at(-1)) || /\d+\.\d+\.\d+\.\d+/.test(h)
+    || /(^|\.)(localhost|local|localdomain|internal|lan|home|corp|intranet|private|arpa|onion)$/.test(h)) no("That address isn't allowed.");
+  return u;
+}
+export const link = raw => parseHttps(raw, true).href;
+export const chromeLink = raw => raw === "" ? "" : link(raw);
+export const logoDomain = d => (str(d) && d.length <= 253 && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)) ? d : no("That isn't a domain.");
+
+// The only curl the page runs (src/js/04-job-links.js): one https address, nothing else.
+const CURL_FIXED = ["-sL", "-m", "15", "--max-redirs", "6", "--proto", "=https", "--proto-redir", "=https", "-A", "Mozilla/5.0", "-w", "\\n%{http_code} %{url_effective}"];
+export function curlArgs(args){
+  if (!Array.isArray(args) || args.length !== CURL_FIXED.length + 1 || CURL_FIXED.some((x, i) => args[i] !== x)) no("That check isn't allowed.");
+  return [...CURL_FIXED, parseHttps(args[CURL_FIXED.length], false).href];
+}
+
+// ---- files --------------------------------------------------------------------------------------------------------
+const win = () => process.platform === "win32";
+const fold = p => win() ? p.toLowerCase() : p;
+const within = (p, base) => fold(p) === fold(base) || fold(p).startsWith(fold(base.endsWith(path.sep) ? base : base + path.sep));
+// The real location: links followed for the part that exists, the rest added on. A link that leads nowhere is refused.
+function real(p){
+  let cur = p; const rest = [];
+  for (;;){
+    try { const r = fs.realpathSync.native(cur); return rest.length ? path.join(r, ...rest.reverse()) : r; }
+    catch (e){
+      if (e && e.code !== "ENOENT") no("That place isn't allowed.");
+      let there = false; try { fs.lstatSync(cur); there = true; } catch {}
+      if (there) no("That place isn't allowed."); // a link with nothing at its end
+      const up = path.dirname(cur); if (up === cur) no("That place isn't allowed.");
+      rest.push(path.basename(cur)); cur = up;
+    }
+  }
+}
+const OPEN_EXT = new Set(["pdf", "html", "txt", "csv", "md", "json", "doc", "docx", "png", "jpg"]);
+const RUNNABLE = new Set(["app", "command", "exe", "bat", "cmd", "com", "lnk", "scr", "msi", "js", "jse", "vbs", "vbe", "wsf", "ps1", "sh", "jar", "url", "pif", "reg", "dll", "py", "dmg", "pkg", "appref-ms", "scpt", "workflow", "action", "terminal"]);
+const HOWS = new Set(["read", "write", "list", "exists", "mkdir", "rm", "open", "cwd"]);
+const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i;
+// how: read | write | list | exists | mkdir | rm | open | cwd. Returns the real path to use.
+export function filePath(p, how, {home, tmp, settings} = {}){
+  if (!HOWS.has(how) || !str(p) || !p || p.length > 4096 || CTRL.test(p)) no("That place isn't allowed.");
+  let x = p;
+  if (x[0] === "~"){ if (!/^~[\\/]/.test(x) || !home) no("That place isn't allowed."); x = home + path.sep + x.slice(2); }
+  if (/^[\\/]{2}/.test(x) || (!win() && x.includes("\\")) || x.split(/[\\/]/).includes("..")) no("That place isn't allowed."); // network paths, links up the tree
+  if (win() && (/:/.test(x.replace(/^[A-Za-z]:/, "")) || x.split(/[\\/]/).some(s => /[ .]$/.test(s) || RESERVED.test(s)))) no("That place isn't allowed.");
+  if (!path.isAbsolute(x)) no("That place isn't allowed.");
+  const r = real(path.resolve(x)), name = path.basename(r);
+  const homeBase = home ? real(path.join(home, ".worklaude")) : "";
+  let ok = false, canRm = true, canWrite = true;
+  let inside = ""; // the allowed folder this path is in, when it is one of the two
+  if (homeBase && within(r, homeBase)){ ok = true; inside = homeBase; if (fold(r) === fold(homeBase)) canRm = false; }
+  if (!ok && tmp){
+    const tb = real(tmp);
+    if (fold(r) !== fold(tb) && within(r, tb) && fold(r.slice(tb.length + 1)).split(path.sep)[0].startsWith("worklaude-")){ ok = true; inside = path.join(tb, r.slice(tb.length + 1).split(path.sep)[0]); }
+  }
+  if (!ok && settings){ // what the person picked, and its neighbours
+    const s = settings.get() || {}; const own = f => { // a picked path, expanded and real
+      if (!str(f) || !f) return null;
+      let y = f; if (y[0] === "~"){ if (!/^~[\\/]/.test(y) || !home) return null; y = home + path.sep + y.slice(2); }
+      return path.isAbsolute(y) && !CTRL.test(y) && !y.split(/[\\/]/).includes("..") ? path.resolve(y) : null;
+    };
+    const log = own(s.applicationsCsv), notes = own(s.notesFile);
+    if (notes && fold(r) === fold(real(notes))) { ok = true; canWrite = false; canRm = false; }
+    if (!ok && log){
+      const dir = real(path.dirname(log)), base = path.basename(log), at = n => path.join(dir, n);
+      const exact = [real(log), at("outreach.csv"), at("outreach_messages.md"), at("job_dislikes.md")];
+      const backup = /\.csv$/i.test(base) ? new RegExp("^" + base.slice(0, -4).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\.backup-\\d{4}-\\d{2}-\\d{2}-feed\\.csv$") : null;
+      const photos = at("outreach_photos");
+      if (exact.some(e => fold(e) === fold(r)) || (backup && fold(path.dirname(r)) === fold(dir) && backup.test(name))){ ok = true; canRm = false; }
+      else if (fold(r) === fold(photos)){ if (!["list", "exists", "mkdir"].includes(how)) no("That place isn't allowed."); ok = true; }
+      else if (fold(path.dirname(r)) === fold(photos) && /^[^\\/]+\.jpe?g$/i.test(name) && !/^\./.test(name)) ok = true;
+      else if (fold(r) === fold(dir)){ if (how !== "mkdir") no("That place isn't allowed."); ok = true; } // the log's own folder: only made if it is gone
+    }
+  }
+  if (!ok) no("That place isn't allowed.");
+  if (inside && (how === "write" || how === "mkdir" || how === "rm")){ // Claude Code reads settings, hooks and instructions from such names in its folder
+    for (const part of r.slice(inside.length).split(/[\\/]/).filter(Boolean)){
+      const l = part.toLowerCase();
+      if (l.startsWith(".") || ["claude.md", "claude.local.md", "agents.md"].includes(l) || (win() && /~\d/.test(part))) no("That name isn't allowed.");
+    }
+  }
+  if (how === "rm" && !canRm) no("That can't be removed.");
+  if ((how === "write" || how === "mkdir" || how === "rm") && !canWrite) no("That place can't be changed.");
+  if (how === "open"){
+    const parts = name.split("."), ext = parts.length > 1 ? parts.at(-1).toLowerCase() : "";
+    let st; try { st = fs.statSync(r); } catch { no("That file isn't allowed."); }
+    if (!st.isFile() || !parts[0] || !OPEN_EXT.has(ext) || /[ .]$/.test(name) || parts.slice(1).some(s => RUNNABLE.has(s.toLowerCase()))) no("That file isn't allowed.");
+  }
+  if (how === "cwd"){
+    let st; try { st = fs.statSync(r); } catch { no("That place isn't allowed."); } if (!st.isDirectory()) no("That place isn't allowed.");
+    for (let d = r; inside && within(d, inside); d = path.dirname(d)){ // Claude Code would obey these files, so it doesn't start beside them
+      let names = []; try { names = fs.readdirSync(d); } catch {}
+      const bad = names.find(n => [".claude", ".mcp.json", "claude.md", "claude.local.md", "agents.md"].includes(n.toLowerCase()));
+      if (bad) throw new WlError("unsafe_folder", `Claude Code can't start in a folder that holds "${bad}". Remove it, then try again.`);
+      if (fold(d) === fold(inside)) break;
+    }
+  }
+  return r;
+}
+
+// ---- Chrome: only the PDF print the page runs (toPdf in src/js/06-upgrade-chrome.js) --------------------------------
+export function chromeArgs(args, home){
+  const ctx = {home};
+  if (!home || !Array.isArray(args) || args.length !== 8 || args.some(a => !str(a) || a.includes("\0"))) no("Chrome can't be started like that.");
+  ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check"].forEach((f, i) => { if (args[i] !== f) no("Chrome can't be started like that."); });
+  const [pre1, pre2, pre3] = ["--user-data-dir=", "--print-to-pdf=", "file://"];
+  if (!args[4].startsWith(pre1) || args[5] !== "--no-pdf-header-footer" || !args[6].startsWith(pre2) || !args[7].startsWith(pre3)) no("Chrome can't be started like that.");
+  const profile = real(path.join(home, ".worklaude", "chrome-pdf")), given = args[4].slice(pre1.length);
+  if (!path.isAbsolute(given) || given.split(/[\\/]/).includes("..") || fold(real(path.resolve(given))) !== fold(profile)) no("Chrome can't be started like that.");
+  const pdf = filePath(args[6].slice(pre2.length), "write", ctx);
+  if (!/\.pdf$/i.test(pdf)) no("Chrome can't be started like that.");
+  let u = args[7].slice(pre3.length);
+  if (/[?#]/.test(u)) no("Chrome can't be started like that.");
+  try { u = decodeURI(u); } catch { no("Chrome can't be started like that."); }
+  if (/^\/[A-Za-z]:\//.test(u)) u = u.slice(1);
+  const html = filePath(u, "read", ctx);
+  if (!/\.html$/i.test(html)) no("Chrome can't be started like that.");
+  const f = html.replace(/\\/g, "/");
+  return [...args.slice(0, 4), pre1 + profile, "--no-pdf-header-footer", pre2 + pdf, "file://" + (f.startsWith("/") ? "" : "/") + encodeURI(f)];
+}

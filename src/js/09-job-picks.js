@@ -81,7 +81,7 @@ function putBack(id){
   if (old.length){ lsSet("swapwait:" + id, JSON.stringify({...w, known: w.known.concat(old)})); render(); } // while new jobs are being found, a job put back is not counted as one that came in
   syncPause();
 }
-const dislikesPath = () => APPLICATIONS_CSV ? APPLICATIONS_CSV.replace(/[^/]*$/, "job_dislikes.md") : ""; // read when used: APPLICATIONS_CSV is set further down
+const dislikesPath = () => LOG_FILE ? LOG_FILE.replace(/[^/\\]*$/, "job_dislikes.md") : ""; // read when used: LOG_FILE is set further down
 async function addDislikes(add){ // appends lines to job_dislikes.md next to the log
   const JOB_DISLIKES = fsPath(dislikesPath());
   await desk.fs.mkdir(JOB_DISLIKES.replace(/[\\/][^\\/]*$/, ""), {recursive:true}).catch(() => {});

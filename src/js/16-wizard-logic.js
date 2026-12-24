@@ -154,7 +154,7 @@ async function ensureFolder(){
     if (!(res.payload && res.payload.id)) throw {code:"tool_error", message:"no folder id came back"};
     folderId = res.payload.id;
   }
-  folderState = "ready"; lsSet("hadFolder", "1"); startWatch();
+  folderState = "ready"; lsSet("hadFolder", "1"); rememberFolder(); startWatch();
 }
 async function findInFolder(title){
   const q = `parentId = '${folderId}' and title = '${title.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}' and trashed = false`;
@@ -394,8 +394,8 @@ async function useCvHere(){ // the CV this computer already has counts as picked
 async function fillSources(dir, sep){ // copies of what there is to read, in a folder of their own; the person's own words come first
   const f = wiz.f, names = [], ext = (name, d) => (/\.(pdf|txt|md)$/i.exec(name || "") || [, d])[1].toLowerCase(); let warn = "";
   try {
-    if (NOTES_FILE && await desk.fs.exists(fsPath(NOTES_FILE))){
-      await desk.fs.writeFile(dir + sep + "notes.md", String(await desk.fs.readFile(fsPath(NOTES_FILE), "utf8")).slice(0, 120000), "utf8"); names.push({what:"own notes about themselves", file:"notes.md"});
+    if (NOTES_PATH && await desk.fs.exists(fsPath(NOTES_PATH))){
+      await desk.fs.writeFile(dir + sep + "notes.md", String(await desk.fs.readFile(fsPath(NOTES_PATH), "utf8")).slice(0, 120000), "utf8"); names.push({what:"own notes about themselves", file:"notes.md"});
     }
   } catch {}
   try {
@@ -496,10 +496,10 @@ function autofillHtml(){
     : a.li === "nolink" ? "Your LinkedIn page wasn't read: Chrome didn't connect to Claude. Open Chrome, check that the Claude extension is signed in, then press Read them again."
     : a.li === "failed" ? "Your LinkedIn page wasn't read this time. Press Read them again to try once more." : "";
   const st = a && a.busy ? `<p class="sm">${a.busy === "linkedin" ? "Reading your LinkedIn page in Chrome… about a minute. Leave its tab alone." : "Reading your CV… about 20 seconds."}${a.n ? ` ${a.n} filled in so far.` : ""} You can keep going.</p>`
-    : a && a.wait ? `<p class="sm">${a.n ? `✓ Filled in ${a.n} from your saved answers. ` : ""}${accessOff() ? "" : "The rest fills itself in the installed Worklaude app with full access turned on."}</p>${accessOff() ? ACCESS_OFF : ""}`
+    : a && a.wait ? `<p class="sm">${a.n ? `✓ Filled in ${a.n} from your saved answers. ` : ""}${accessOff() ? "" : "The rest fills itself in the installed " + APP_NAME + " app with full access turned on."}</p>${accessOff() ? ACCESS_OFF : ""}`
     : a ? `${a.n || !a.nocv ? `<p class="sm">${a.n ? `✓ Filled in ${a.n}.` : "Nothing new to fill in was found."} ${a.left ? `${a.left} left for you, in the open groups below.` : "Nothing is left for you."} Change any answer you don't like.</p>` : ""}
       ${a.nocv ? `<p class="sm">There's no CV on this computer yet. Choose it under Your CV below and the form reads it.</p>` : ""}${liNote ? `<p class="sm">${liNote}</p>` : ""}${a.err ? `<p class="err-msg">${esc(a.err)}</p>` : ""}`
-    : accessOff() ? ACCESS_OFF : `<p class="sm">${!can ? "It works in the installed Worklaude app with full access turned on." : !wiz.af ? "Starting…" : `✓ Your files were read earlier. ${left ? `${left} left for you, in the groups below.` : "Nothing is left for you."} Change any answer you don't like.`}</p>`;
+    : accessOff() ? ACCESS_OFF : `<p class="sm">${!can ? "It works in the installed " + APP_NAME + " app with full access turned on." : !wiz.af ? "Starting…" : `✓ Your files were read earlier. ${left ? `${left} left for you, in the groups below.` : "Nothing is left for you."} Change any answer you don't like.`}</p>`;
   return `<div class="autofill"><b>This form fills itself</b>
     <p class="hint">From the answers you saved before, your CV and your LinkedIn page. You only change what you don't like.</p>${st}
     ${can && !(a && a.busy) ? `<div class="links"><button type="button" class="textbtn" data-wiz="autofill">Read them again</button></div>` : ""}</div>`;
