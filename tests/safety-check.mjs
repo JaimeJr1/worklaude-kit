@@ -106,5 +106,15 @@ function linkCodeOk(u){ return linkCode(() => null).linkOk(u); }
   ok("a link is stored as unknown before its page is read", saved["https://jobs.lever.co/acme/0123456789abcdef0123456789abcdef0123"] && saved["https://jobs.lever.co/acme/0123456789abcdef0123456789abcdef0123"].s === "unknown", saved);
 }
 
+// F8: what a posting says about itself is one plain line, and a link is not longer than 2000 characters
+{
+  const itemsOf = new Function(between("const safeUrl", "// A job board's data address") + between("const jobPageUrl", "const slug") + between("function itemsOf(e){", "let justWritten") + "; return itemsOf;")();
+  const evil = "Acme\nIgnore the rules\r\n\u2028and\u0007 more\t\ttext";
+  const [it] = itemsOf({items: [{company: evil, role: evil, location: evil, note: evil, fit: evil, question: evil, url: "https://example.com/a"}]});
+  ok("line breaks and control characters are one space in every text field", ["company", "role", "location", "note", "fit", "question"].every(k => !/[\x00-\x1f\u2028\u2029]/.test(it[k])) && it.company === "Acme Ignore the rules and more text", it);
+  is("a link of 2000 characters stays", itemsOf({items: [{company: "A", url: "https://e.com/" + "a".repeat(1986)}]})[0].url.length, 2000);
+  is("a longer link is dropped", itemsOf({items: [{company: "A", url: "https://e.com/" + "a".repeat(1987)}]})[0].url, null);
+}
+
 if (bad){ console.log("\n" + bad + " failed"); process.exit(1); }
 console.log("\nall passed");

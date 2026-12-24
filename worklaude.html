@@ -1019,17 +1019,18 @@ const showAll = new Set();    // result-file ids whose full job list is showing
 const JOBS_SHOWN = 5;
 function picksFor(id){ try { return new Set(JSON.parse(localStorage.getItem("picks:" + id) || "[]")); } catch { return new Set(); } }
 function savePicks(id, set){ try { localStorage.setItem("picks:" + id, JSON.stringify([...set])); } catch {} }
+function oneLine(v, n){ return String(v || "").replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, " ").replace(/ {2,}/g, " ").trim().slice(0, n); } // a stranger's words are one plain line
 function itemsOf(e){
   if (!e || e.error || !Array.isArray(e.items)) return [];
   return e.items.slice(0, 60).map((it, i) => {
-    const note = String((it && it.note) || "");
+    const note = oneLine(it && it.note, 400);
     return {
       n: Number.isInteger(it && it.n) ? it.n : i + 1,
-      company: String((it && it.company) || "").slice(0, 60), role: String((it && it.role) || "").slice(0, 90),
-      location: String((it && it.location) || "").slice(0, 60), note: note.slice(0, 120),
-      fit: String((it && it.fit) || "").slice(0, 140), url: jobPageUrl(safeUrl(it && it.url)),
+      company: oneLine(it && it.company, 60), role: oneLine(it && it.role, 90),
+      location: oneLine(it && it.location, 60), note: note.slice(0, 120),
+      fit: oneLine(it && it.fit, 140), url: jobPageUrl(it && typeof it.url === "string" && it.url.length <= 2000 ? safeUrl(it.url) : null),
       status: String((it && it.status) || "").toLowerCase().replace(/[^a-z_]/g, "").slice(0, 20),
-      question: String((it && it.question) || (/^needs:\s*(.+)/i.exec(note) || [])[1] || "").slice(0, 240)
+      question: oneLine((it && it.question) || (/^needs:\s*(.+)/i.exec(note) || [])[1], 240)
     };
   }).filter(it => it.company || it.role);
 }
