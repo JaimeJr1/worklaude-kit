@@ -109,8 +109,8 @@ const SCHEMA_NOTE = `In that file, "items" can hold just the new jobs; the page 
 function planMsg(v, plan, why, logged){
   const nums = plan.go.map(it => it.n).join(", "), k = plan.swap.length;
   if (!k) return `Go ahead with ${nums}.`;
-  const list = plan.swap.map(it => `${it.n}. ${it.company}, ${it.role}`).join("; ");
-  return `I don't want these jobs from your list: ${list}. ${why ? "Why: " + why.replace(/[.!?\s]*$/, ".") : "I didn't say why, so work out what they have in common."} ` +
+  const list = plan.swap.map(it => it.n).join(", "); // numbers only: a posting's own words are never put in a message to the run
+  return `I don't want these jobs from your list (by their numbers in your result file): ${list}. ${why ? "Why: " + why.replace(/[.!?\s]*$/, ".") : "I didn't say why, so work out what they have in common."} ` +
     `${plan.go.length ? `Go ahead with ${nums}. Before you start on those, f` : "F"}ind ${k} other job${k === 1 ? "" : "s"} to replace them that avoid this, checked the same way as the rest of the list, and save them right away as a new result file for this routine with status "worked". ${SCHEMA_NOTE} ` +
     `Do not fill or submit anything for the new ones; they show up on my page and I'll give the go-ahead there. ` +
     `${logged ? "I added the ones I don't want to job_dislikes.md next to my application log; read it before every shortlist and skip roles like these." : "Keep this in mind for future lists."}`;
