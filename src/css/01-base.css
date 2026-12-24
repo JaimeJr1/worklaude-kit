@@ -347,3 +347,4 @@ main.fold-up #up{display:none}
 main.fold-companies #left>:not(.sechead){display:none}
 main.fold-waiting .waitcard>:not(.wtitle),main.fold-streak .streakcard>:not(.sk-head){display:none}
 main.fold-streak .sk-head,main.fold-waiting .wtitle{font-size:inherit}
+.appupd{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px;border-style:solid}
