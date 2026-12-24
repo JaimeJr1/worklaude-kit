@@ -75,7 +75,7 @@ async function open({width = 1180, height = 880, dark = false, still = false} = 
   session = (await send("Target.attachToTarget", {targetId, flatten: true})).sessionId;
   await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable");
   await send("Emulation.setDeviceMetricsOverride", {width, height, deviceScaleFactor: 1, mobile: false});
-  if (still) await send("Emulation.setEmulatedMedia", {features: [{name: "prefers-reduced-motion", value: "reduce"}]});
+  await send("Emulation.setEmulatedMedia", {features: [{name: "prefers-reduced-motion", value: still ? "reduce" : "no-preference"}]}); // always said: Windows on GitHub has animations switched off
   await send("Page.navigate", {url: URL_});
   const run = async expression => {
     const r = await send("Runtime.evaluate", {expression, awaitPromise: true, returnByValue: true});
