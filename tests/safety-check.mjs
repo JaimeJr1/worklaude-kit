@@ -187,5 +187,50 @@ function linkCodeOk(u){ return linkCode(() => null).linkOk(u); }
   ok("a row and a pane that throw are replaced by a short note", /Acme/.test(r) && /couldn't be shown/.test(r) && /couldn't be shown/.test(p), [r, p]);
 }
 
+// F3: the resume sheet, in a real Chrome. Nothing in a resume file may run or load anything.
+{
+  const fs = await import("node:fs"), http = await import("node:http"), os = await import("node:os"), path = await import("node:path"), cp = await import("node:child_process");
+  const CHROME = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium"].find(p => p && fs.existsSync(p));
+  if (!CHROME) ok("Google Chrome is there for the resume check", false, "set CHROME");
+  else {
+    const hits = []; let port = 0;
+    const lib = between("const RESUME_TAGS", "function paintSheet(") + "\nwindow.resumeSheet = resumeSheet;";
+    const P = () => "http://127.0.0.1:" + port;
+    const payloads = () => ({
+      noscript: `<h1>Jane Doe</h1><noscript><!--</noscript><img src=x onerror="fetch('${P()}/pwned-noscript')">--></noscript><p>Python</p>`,
+      comment: `<p>a</p><!-- <img src="${P()}/comment"> -->`,
+      handlers: `<p onclick="fetch('${P()}/pwned-click')" onmouseover="1" class="k" style="color:red">x</p><a href="javascript:fetch('${P()}/js')" ping="${P()}/ping">link</a>`,
+      tags: `<svg onload="fetch('${P()}/pwned-svg')"><script>fetch('${P()}/pwned-svgscript')</script></svg><math><mtext><table><mglyph><style><!--</style><img src onerror="fetch('${P()}/pwned-math')">--></mglyph></table></mtext></math><template><img src="${P()}/tpl"></template><xmp><img src="${P()}/xmp"></xmp><textarea></textarea><title></title><iframe src="${P()}/iframe"></iframe><img src="${P()}/img"><video poster="${P()}/poster"><source src="${P()}/vid"></video><form action="${P()}/form"><input></form>`,
+      css: `<style>@import url("${P()}/import.css");@font-face{font-family:f;src:url(${P()}/font)}.a{background:url(${P()}/bg1)}.b{background:u\\72l(${P()}/bg2)}.c{background-image:image-set("${P()}/bg3" 1x)}.d{list-style-image:url('${P()}/li');content:url(${P()}/content)}.e{background:-webkit-image-set(url(${P()}/bg4) 1x)}.f{position:fixed;top:0}body{margin:0}</style><div class="a b c d e f">styled</div><div style="background:url(${P()}/inline)">i</div><div style="position:fixed">f</div><div style="color:blue" class="ok">kept</div>`,
+      nest: "<div>".repeat(5000) + "deep" + "</div>".repeat(5000)
+    });
+    const server = http.createServer();
+    await new Promise(r => server.listen(0, "127.0.0.1", r)); port = server.address().port; // the payloads name the port, so the page is made once it is known
+    const make = () => { const pl = payloads(); return `<!doctype html><html><body><pre id=out></pre><script>${lib}
+        const cases = ${JSON.stringify(pl).replace(/</g, "\\u003c")}, out = {};
+        for (const [k, h] of Object.entries(cases)){ const r = resumeSheet(h, null), box = document.createElement("div"), root = box.attachShadow({mode: "open"}), st = document.createElement("style"); st.textContent = r.css; root.append(st, r.node); document.body.append(box); out[k] = {html: r.node.innerHTML.slice(0, 3000), css: r.css.slice(0, 2000), text: r.node.textContent.slice(0, 80)}; }
+        document.getElementById("out").textContent = JSON.stringify(out);</script></body></html>`; };
+    server.on("request", (q, s) => { if (q.url === "/") { s.writeHead(200, {"content-type": "text/html"}); s.end(make()); } else { if (q.url !== "/favicon.ico") hits.push(q.url); s.writeHead(404); s.end(); } });
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), "worklaude-safety-"));
+    const dom = await new Promise(res => cp.execFile(CHROME, ["--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--disable-extensions", `--user-data-dir=${profile}`, "--virtual-time-budget=4000", "--dump-dom", P() + "/"], {maxBuffer: 5e7, timeout: 60000}, (e, out) => res(String(out || ""))));
+    await wait(500);
+    try { fs.rmSync(profile, {recursive: true, force: true}); } catch {}
+    server.close();
+    const m = /<pre id="out">([\s\S]*?)<\/pre>/.exec(dom); let out = null;
+    try { out = JSON.parse(m[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&quot;/g, '"')); } catch { out = null; }
+    ok("the page ran in Chrome and drew every case", !!out && Object.keys(out).length === 6, out ? Object.keys(out) : dom.slice(-300));
+    if (out){
+      ok("nothing was requested from the network, nothing ran", hits.length === 0, hits);
+      ok("the noscript comment trick leaves no element with a handler", !/onerror|<img|<script|<svg/i.test(out.noscript.html) && /Jane Doe/.test(out.noscript.text), out.noscript);
+      ok("comments are gone", !/<!--|comment/.test(out.comment.html), out.comment);
+      ok("no handler, no href, no ping; class and a plain style stay", !/onclick|onmouseover|href|ping|javascript/.test(out.handlers.html) && /class="k"/.test(out.handlers.html) && /style="color:red"/.test(out.handlers.html), out.handlers.html);
+      ok("svg, math, template, xmp, textarea, title, frames, pictures, forms are all gone", !/<(svg|math|template|xmp|textarea|title|iframe|img|video|source|form|input|style|script)/i.test(out.tags.html), out.tags.html);
+      ok("a style cannot load anything or cover the page", !/url\s*\(|image-set|@import|@font-face|fixed|bg\d|import\.css/i.test(out.css.css + out.css.html), out.css);
+      ok("the look of the resume stays", /class="a b c d e f"/.test(out.css.html) && /style="color:blue"/.test(out.css.html) && /kept/.test(out.css.text + out.css.html) && /body|margin/.test(out.css.css.replace(/\.rbody/, "body")) , out.css);
+      ok("a very deep page does not break it", typeof out.nest.html === "string" && out.nest.html.length > 0, out.nest.text);
+    }
+  }
+}
+
 if (bad){ console.log("\n" + bad + " failed"); process.exit(1); }
 console.log("\nall passed");
