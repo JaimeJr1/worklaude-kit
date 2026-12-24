@@ -159,6 +159,12 @@ export const link = raw => parseHttps(raw, true).href;
 export const chromeLink = raw => raw === "" ? "" : link(raw);
 export const logoDomain = d => (str(d) && d.length <= 253 && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)) ? d : no("That isn't a domain.");
 
+// The one notification the page may ask for: kind "found" and how many, a whole number from 0 to 99.
+export function notifyArgs(kind, n){
+  if (kind !== "found" || typeof n !== "number" || !Number.isInteger(n) || Object.is(n, -0) || n < 0 || n > 99) no("That notification isn't allowed.");
+  return {title: "Your first internships are here", body: n === 0 ? "Open the app to see them." : n === 1 ? "1 internship fits you. Open the app to see it." : n + " internships fit you. Open the app to see them."};
+}
+
 // The only curl the page runs (src/js/04-job-links.js): one https address, nothing else.
 const CURL_FIXED = ["-sL", "-m", "15", "--max-redirs", "6", "--proto", "=https", "--proto-redir", "=https", "-A", "Mozilla/5.0", "-w", "\\n%{http_code} %{url_effective}"];
 export function curlArgs(args){

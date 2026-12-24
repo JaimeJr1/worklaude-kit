@@ -23,6 +23,11 @@
 //   stay: true             doesn't end when its parent dies (like the real one on a Mac); ends by itself after 60 s
 //   rawReader: true        read_file_content returns the text as saved (default: changed like the real reader)
 //   ownHook: true          the person's own hook runs first (started and answered), as in the real stream
+//   authMethod: "api_key"  `auth status` says signed in, but not with a claude.ai login
+//   login: "never"         `auth login` never ends (it also starts a child, logged as {kind:"child",pid}); "fail": it ends with 1
+//   loginMs: n             `auth login` signs in after n ms (default 100): from then on `auth status` says signed in
+//   connectors: {"Google Drive": "connected" | "missing" | "expired"}   what `mcp list` shows; default: all connected.
+//                          missing: no line, and the tool calls answer "not found"; expired: "Needs authentication", "not connected"
 import fs from "node:fs"; import path from "node:path"; import crypto from "node:crypto";
 
 const dir = process.env.WL_FAKE_DIR; if (!dir){ console.error("WL_FAKE_DIR is not set"); process.exit(2); }
@@ -37,7 +42,7 @@ const SERVERS = ["claude.ai Google Drive", "claude.ai Gmail", "claude.ai Google 
 const win = process.platform === "win32";
 
 log({kind: "start", pid: process.pid, args: argv.map(a => a.length > 300 ? a.slice(0, 300) + "…" : a),
-  env: {nonblocking: process.env.MCP_CONNECTION_NONBLOCKING, timeout: process.env.MCP_CONNECT_TIMEOUT_MS, apiKey: !!process.env.ANTHROPIC_API_KEY}});
+  env: {nonblocking: process.env.MCP_CONNECTION_NONBLOCKING, timeout: process.env.MCP_CONNECT_TIMEOUT_MS, apiKey: !!process.env.ANTHROPIC_API_KEY, authToken: !!process.env.ANTHROPIC_AUTH_TOKEN, oauth: !!process.env.CLAUDE_CODE_OAUTH_TOKEN}});
 // A run must never outlive its parent, and a forgotten one must end by itself.
 // With mode "stay": true it doesn't follow its parent (the real one keeps running on a Mac), but still ends after 60 s.
 const parent = process.ppid; if (!mode.stay) setInterval(() => { try { process.kill(parent, 0); } catch { process.exit(0); } }, 300).unref?.();
@@ -72,8 +77,10 @@ function create(a){
 // The real text reader (seen on Drive, 2026-12-24): doubles each backslash, puts one before < > * _ ` ~ and joins runs of spaces.
 // $ { } [ ] " : , are left alone. Not exact for every character; rawReader: true switches it off.
 const reader = t => String(t).replace(/[\\`*_~<>]/g, "\\$&").replace(/ {2,}/g, " ");
+const connector = server => ((mode.connectors || {})[server.replace(/^claude\.ai /, "")]) || "connected";
 function tool(server, name, input){
-  if (!SERVERS.includes(server)) throw new Fail(`MCP server '${server}' not found`);
+  if (!SERVERS.includes(server) || connector(server) === "missing") throw new Fail(`MCP server '${server}' not found`);
+  if (connector(server) === "expired") throw new Fail(`MCP server '${server}' not connected`);
   if (mode.errors && mode.errors[name]) throw new Fail(mode.errors[name]);
   const m = rd("mode.json", {});
   if (m.notConnectedTimes > 0){ m.notConnectedTimes--; wr("mode.json", m); throw new Fail(`MCP server '${server}' not connected`); }
@@ -95,7 +102,25 @@ const holdForever = () => setInterval(() => {}, 1000);
 
 async function main(){
   if (argv[0] === "auth" && argv[1] === "status"){
-    console.log(JSON.stringify(mode.signedOut ? {loggedIn: false} : {loggedIn: true, authMethod: "claude.ai", email: "test@example.com"})); return done();
+    console.log(JSON.stringify(mode.signedOut ? {loggedIn: false} : {loggedIn: true, authMethod: mode.authMethod || "claude.ai", email: "test@example.com", subscriptionType: "pro"})); return done();
+  }
+  if (argv[0] === "auth" && argv[1] === "login"){ // prints a made-up page address and code: the app must never keep them
+    console.log("Opening browser to sign in… https://claude.ai/oauth/authorize?code=SECRET-LOGIN-CODE-123");
+    if (mode.login === "never"){
+      const c = (await import("node:child_process")).spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {stdio: "ignore"});
+      log({kind: "child", pid: c.pid}); return holdForever();
+    }
+    await nap(mode.loginMs ?? 100);
+    if (mode.login === "fail") return done(1);
+    const m = rd("mode.json", {}); delete m.signedOut; wr("mode.json", m); return done();
+  }
+  if (argv[0] === "mcp" && argv[1] === "list"){
+    console.log("Checking MCP server health...\n");
+    for (const s of SERVERS){
+      const c = connector(s); if (c === "missing") continue;
+      console.log(`${s}: https://example.invalid/mcp - ${c === "expired" ? "⚠ Needs authentication" : "✔ Connected"}`);
+    }
+    console.log("plugin:other:thing: npx other - ✔ Connected"); return done();
   }
   if (argv[0] === "mcp" && argv[1] === "serve") return serve();
   if (!has("-p")){ console.error("fake-claude: only -p, auth status and mcp serve"); return done(2); }
