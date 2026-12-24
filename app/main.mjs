@@ -1,13 +1,13 @@
 // Workamigo: one window with the page, and the few things the page may ask for. The page shows text from strangers (job
 // ads, e-mails), so it runs shut off from the computer, and every request is checked here or in lib/, never only there.
-import {app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, session, shell} from "electron";
+import {app, BrowserWindow, dialog, ipcMain, nativeImage, net, Notification, protocol, session, shell} from "electron";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import {fileURLToPath} from "node:url";
 import {cleanEnv, findClaude, WlError} from "./lib/common.mjs";
-import {createComputer} from "./lib/computer.mjs"; import {createDrive} from "./lib/drive.mjs"; import {createSettings} from "./lib/settings.mjs";
+import {createComputer} from "./lib/computer.mjs"; import {createDrive} from "./lib/drive.mjs"; import {createSettings} from "./lib/settings.mjs"; import {createSetup} from "./lib/setup.mjs";
 
 const NAME = "Workamigo", here = path.dirname(fileURLToPath(import.meta.url)), PAGE = "wl-app://page/", ICON = path.join(here, "icon", process.platform === "win32" ? "icon.ico" : "icon.png");
 // Tests use another home folder, a stand-in for Claude Code and ready answers to questions. Never in the app people get.
-const T = app.isPackaged ? {} : {home: process.env.WL_HOME, tmp: process.env.WL_TMP, data: process.env.WL_DATA, claude: process.env.WL_CLAUDE, log: process.env.WL_LOG, answers: process.env.WL_ANSWERS, curl: process.env.WL_CURL};
+const T = app.isPackaged ? {} : {home: process.env.WL_HOME, tmp: process.env.WL_TMP, data: process.env.WL_DATA, claude: process.env.WL_CLAUDE, log: process.env.WL_LOG, answers: process.env.WL_ANSWERS, curl: process.env.WL_CURL, install: process.env.WL_INSTALL};
 const note = o => { if (T.log) fs.appendFileSync(T.log, JSON.stringify(o) + "\n"); };
 const answer = kind => { try { return JSON.parse(fs.readFileSync(T.answers, "utf8"))[kind]; } catch { return undefined; } };
 app.setName(NAME);
@@ -17,7 +17,7 @@ const POLICY = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-
 const TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"};
 protocol.registerSchemesAsPrivileged([{scheme: "wl-app", privileges: {standard: true, secure: true}}]);
 
-let win = null, computer, drive, settings, leaving = false, waiting = null;
+let win = null, computer, drive, settings, setup, leaving = false, waiting = null;
 const watches = new Map(), runs = new Map();
 const send = ev => { if (win && !win.isDestroyed()) win.webContents.send("wl:event", ev); };
 const visible = () => !!win && !win.isDestroyed() && (win.isVisible() || !!T.data) && !win.isMinimized(); // a test's window is never shown
@@ -31,7 +31,7 @@ async function pick(kind){
   return r.canceled ? "" : r.filePaths[0] || "";
 }
 const reload = v => { setImmediate(() => { stopPage(); win.reload(); }); return v; };
-function stopPage(){ for (const stop of watches.values()) stop(); watches.clear(); }
+function stopPage(){ for (const stop of watches.values()) stop(); watches.clear(); if (setup) setup.stopSignIn().catch(() => {}); } // a sign-in belongs to the page that asked
 
 // Everything the page can ask for. Nothing else has an answer.
 const own = (map, id) => { if (!map.has(id)) throw new WlError("not_allowed", "that isn't running"); return map.get(id); };
@@ -55,6 +55,9 @@ const ASK = {
   "dock.setBadge": text => { if (app.dock) app.dock.setBadge(String(text || "").slice(0, 4)); },
   "dock.setIcon": url => { if (app.dock && /^data:image\/png;base64,/.test(url)) app.dock.setIcon(nativeImage.createFromDataURL(url)); },
 };
+// The setup calls take nothing from the page (notify takes a kind and a number, checked in rules.mjs): what the page passes is dropped.
+for (const k of ["claudeState", "installClaude", "signIn", "stopSignIn", "signInOther", "driveState", "openConnectors"]) ASK["host." + k] = () => setup[k]();
+ASK["host.notify"] = (kind, n) => setup.notify(kind, n);
 for (const k of ["exists", "readFile", "writeFile", "rm", "mkdir", "readdir", "copyFile"]) ASK["fs." + k] = (...a) => computer.fs[k](...a);
 for (const k of ["has", "hasClaudeExt", "openInChrome", "openFile", "openLink", "logo", "quote"]) ASK["host." + k] = (...a) => computer.host[k](...a);
 
@@ -108,7 +111,7 @@ else {
   let ended = false;
   app.on("will-quit", e => { // nothing of ours stays running
     if (ended || !computer) return; e.preventDefault(); ended = true;
-    Promise.race([Promise.all([computer.stopAll(), drive.close()]), new Promise(ok => setTimeout(ok, 5000))]).catch(() => {}).then(() => { note({quit: true}); app.exit(0); }); // not quit(): asked for while it is quitting already, that did nothing
+    Promise.race([Promise.all([computer.stopAll(), drive.close(), setup.stopAll()]), new Promise(ok => setTimeout(ok, 5000))]).catch(() => {}).then(() => { note({quit: true}); app.exit(0); }); // not quit(): asked for while it is quitting already, that did nothing
   });
   app.whenReady().then(() => {
     if (app.dock && !app.isPackaged) app.dock.setIcon(ICON); // started from the code, a Mac would show Electron's
@@ -118,6 +121,9 @@ else {
       fetch: T.data ? async () => new Response("", {status: 404}) : (url, o) => net.fetch(url, {...o, credentials: "omit"}),
       openExternal: T.data ? async url => note({openExternal: url}) : url => shell.openExternal(url),
       openPath: T.data ? async p => { note({openPath: p}); return ""; } : p => shell.openPath(p)});
+    setup = createSetup({claude, env, home, tmp, log: note, openLink: url => computer.host.openLink(url),
+      install: T.data ? () => T.install ? {cmd: process.env.WL_NODE, args: [T.install]} : null : undefined, // a test never runs the real installer
+      ...(T.data ? {openTerminal: async s => note({openTerminal: !!(s.file || s.cmd)}), notify: async m => note({notify: m.body})} : {notify: m => { const n = new Notification(m); n.on("click", back); n.show(); }})});
     drive = createDrive({claude, env, tmp, visible, cacheDir: path.join(data, "drive-files"), log: note});
     const files = new Set(["", "font"].flatMap(d => fs.readdirSync(path.join(here, "page", d), {withFileTypes: true}).filter(f => f.isFile()).map(f => d ? d + "/" + f.name : f.name)));
     protocol.handle("wl-app", req => {
