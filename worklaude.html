@@ -262,7 +262,7 @@ html[data-nav="pop"]::view-transition-new(root){animation-name:from-left;z-index
 .center-col{display:flex;flex-direction:column;gap:16px;min-width:0}
 #notice:empty,#streak:empty,#waiting:empty,#updates:empty,#jobpane:empty,#left:empty{display:none}
 .hero{flex-wrap:wrap;gap:14px;align-items:flex-start}
-.ptitle{flex:none}
+.ptitle{flex:none;max-width:100%;overflow-wrap:anywhere} /* a long line under the title wraps instead of widening the page */
 #welcome{flex:1;min-width:180px;padding-top:4px}
 #welcome p{margin:0}
 .hi{font:700 28px/1.25 var(--display);color:var(--fg);background:none;border:0;padding:0;cursor:pointer;text-align:left}
