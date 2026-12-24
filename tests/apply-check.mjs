@@ -77,7 +77,7 @@ const APP = () => ({name: "Workamigo"});
 let bad = 0;
 const is = (name, got, want) => { const yes = JSON.stringify(got) === JSON.stringify(want); console.log((yes ? "ok   " : "FAIL ") + name + (yes ? "" : "  got " + JSON.stringify(got).slice(0, 300))); if (!yes) bad++; };
 const fp = s => crypto.createHash("sha256").update(String(s)).digest("hex").slice(0, 12);
-const tick = async () => { for (let i = 0; i < 3; i++) await new Promise(r => setImmediate(r)); };
+const tick = () => new Promise(r => setTimeout(r, 120)); // real time: fingerprints are made on another thread, slower on a busy computer
 const count = (s, re) => (String(s).match(re) || []).length;
 
 // ---- 0. HOST null: the drawn text is what it was --------------------------------------------------------------------------------
