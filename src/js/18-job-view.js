@@ -40,10 +40,10 @@ function pickJob(id, n){ // on a small window the details open under the job, an
   const it = sel && lastView && lastView.listId === id ? lastView.items.find(x => x.n === n) : null;
   if (it) checkOnPress(it); // a press: a link on a site that isn't a known job board is read now
 }
-function jobRow(...a){ // one job that can't be drawn must not stop the page
-  try { return jobRowDraw(...a); } catch { return `<div class="job"><span class="txt"><span class="pt">${esc(a[1] && a[1].company)}</span><span class="pm">This job couldn't be shown</span></span></div>`; }
+function drawRow(...a){ // one job that can't be drawn must not stop the page
+  try { return jobRow(...a); } catch { return `<div class="job"><span class="txt"><span class="pt">${esc(a[1] && a[1].company)}</span><span class="pm">This job couldn't be shown</span></span></div>`; }
 }
-function jobRowDraw(v, it, done, no, asked, w){
+function jobRow(v, it, done, no, asked, w){
   const id = v.listId, on = selected(v, it);
   const now = (filling.get(id) || []).includes(it.n) ? PHASE_TAG[fillPhase] || "Applying" : "", other = !done.has(it.n) && it.status !== "review" ? otherClaim(it) : null;
   const tag = done.has(it.n) ? ` <span class="applied">${it.status === "filled" && !numsIn("applied", id).has(it.n) ? "Filled · press Submit" : "Applied"}</span>`
@@ -279,10 +279,10 @@ function noteBits(it, fx){ // the routine's short note ("Sponsorship not stated;
 }
 const sideBit = it => { const f = factsOf(it); return f.pay || (f.posted ? daysAgo(f.posted) : ""); }; // the small line under the place
 // Everything about one job: why it fits, what Claude needs or wrote, and what you can do with it.
-function jobPane(...a){
-  try { return jobPaneDraw(...a); } catch { return `<div class="jobcard"><div class="jobhead"><h2>${esc(a[1] && (a[1].role || a[1].company))}</h2></div><p>This job couldn't be shown.</p></div>`; }
+function drawPane(...a){
+  try { return jobPane(...a); } catch { return `<div class="jobcard"><div class="jobhead"><h2>${esc(a[1] && (a[1].role || a[1].company))}</h2></div><p>This job couldn't be shown.</p></div>`; }
 }
-function jobPaneDraw(v, it, done, no, asked){
+function jobPane(v, it, done, no, asked){
   const id = v.listId, k = esc(id), n = it.n, other = !done.has(n) && it.status !== "review" ? otherClaim(it) : null, off = it.status === "skipped" && !done.has(n);
   const nope = done.has(it.n) || asked.has(it.n) || it.status === "review" ? "" : `<button type="button" class="nope${no.has(it.n) ? " on" : ""}" data-act="nope" data-key="${esc(id)}" data-n="${it.n}" aria-pressed="${no.has(it.n)}" aria-label="${no.has(it.n) ? "Undo thumbs down on" : "Thumbs down"} ${esc(it.company)}">${THUMB_DOWN}${no.has(it.n) ? "Undo not for me" : "Not for me"}</button>`;
   const bin = nope ? `<button type="button" class="bin" data-act="binjob" data-key="${esc(id)}" data-n="${it.n}" aria-label="Remove ${esc(it.company)} from the list">${BIN_ICON}Remove</button>` : ""; // takes it off the list, nothing else (removeJob)
@@ -336,7 +336,7 @@ function openJob(rows){ // rows: [[v, job], ...]. On a wide window one job is al
   if (!rows.length || !wide()) return;
   const [v, it] = rows.find(([v, it]) => selected(v, it)) || rows[0], id = v.listId;
   sel = {id, n: it.n};
-  jobPaneHtml = jobPane(v, it, doneFor(id, v.items), numsIn("nope", id), askedFor(id, v.sid, v.r));
+  jobPaneHtml = drawPane(v, it, doneFor(id, v.items), numsIn("nope", id), askedFor(id, v.sid, v.r));
 }
 function jobsHtml(v){
   const back = v.removed > 0 ? `<p class="sm center">${v.removed === 1 ? "1 job" : v.removed + " jobs"} removed · <button type="button" class="textbtn" data-act="putback" data-key="${esc(v.listId)}">Put back</button></p>` : "";
@@ -359,8 +359,8 @@ function jobsHtml(v){
   openJob((open.length ? open : folded ? [] : shut).map(it => [v, it]).concat(open.length && !folded ? shut.map(it => [v, it]) : []));
   const ticks = open.filter(it => tickable(it, done, no, asked)), off = ticks.filter(it => numsIn("untick", id).has(it.n)).length;
   const bar = ticks.length > 1 ? `<div class="listbar"><span>${off ? `${ticks.length - off} of ${ticks.length} ticked. The rest stay here for later` : "All ticked. Untick the ones to leave for later"}</span><button type="button" class="foldbtn" data-act="tickall" data-key="${esc(id)}" data-on="${off ? 1 : 0}">${off ? "Tick all" : "Untick all"}</button></div>` : "";
-  const main = open.length || wait ? `<div class="group joblist">${open.map(it => jobRow(v, it, done, no, asked, w)).join("")}${wait}</div>` : "";
-  const app = shut.length ? `<div class="sechead"><p class="label">Applied (${shut.length})</p>${foldBtn("appliedjobs", "applied jobs")}</div>${folded ? "" : `<div class="group joblist">${shut.map(it => jobRow(v, it, done, no, asked, w)).join("")}</div>`}` : "";
+  const main = open.length || wait ? `<div class="group joblist">${open.map(it => drawRow(v, it, done, no, asked, w)).join("")}${wait}</div>` : "";
+  const app = shut.length ? `<div class="sechead"><p class="label">Applied (${shut.length})</p>${foldBtn("appliedjobs", "applied jobs")}</div>${folded ? "" : `<div class="group joblist">${shut.map(it => drawRow(v, it, done, no, asked, w)).join("")}</div>`}` : "";
   return bar + main + linkNote + app + back;
 }
 // The menu's Check and submit: every filled form, sign-in and question that waits for you, on all your shortlists.
@@ -378,7 +378,7 @@ function checkHtml(lists){
   const busy = lastStatus && lastStatus.tone === "busy";
   return `<div class="pagehead"><div class="txt"><h1 class="title">${title}</h1><p>${!rows.length ? "Forms Claude has filled in wait here until you submit them." : count.forms ? "Each form is open in its own Chrome tab. Claude never presses Submit, you do." : "Claude goes on as soon as you answer."}</p></div></div>
     ${busy ? statusHtml({tone: "busy", key: "", text: lastStatus.text.replace(/ Waiting for you meanwhile:.*$/, "")}, "") : ""}
-    ${rows.length ? `<div class="group joblist">${rows.map(([v, it]) => jobRow(v, it, doneFor(v.listId, v.items), numsIn("nope", v.listId), askedFor(v.listId, v.sid, v.r), null)).join("")}</div>` : ""}`;
+    ${rows.length ? `<div class="group joblist">${rows.map(([v, it]) => drawRow(v, it, doneFor(v.listId, v.items), numsIn("nope", v.listId), askedFor(v.listId, v.sid, v.r), null)).join("")}</div>` : ""}`;
 }
 const WHY_NOT = ["Wrong place", "Not my field", "Wrong level", "The company", "Pay"];
 const whyOf = id => String(drafts.get("why:" + id) || "").split(", ").filter(w => WHY_NOT.includes(w));

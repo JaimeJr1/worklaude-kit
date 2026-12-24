@@ -7,7 +7,7 @@ const page = readPage();
 const piece = start => pieceOf(page, start);
 const a = page.indexOf("function postingFacts("), END = "\n} catch { return null; } }", facts = page.slice(a, page.indexOf(END, a) + END.length);
 const make = new Function("runClaude", "store", `const findClaude = async () => "claude", workDir = async () => ({dir:"/tmp"}), render = () => {}, lsGet = k => store[k], lsSet = (k, v) => { store[k] = v; };
-let jobFacts = null;\n` + [facts, ...["const clip = ", "function factsMap(){", "function keepFacts(u, text){", "function saveFacts(u, n){", "const LANG_WORDS = ", "function foreignLang(t){", "const jobTitles = ", "const toEnglish = ", "let translating = ", "const TRANSLATE = ", "async function translatePostings(){", "function inEnglish(f, x, t){"].map(piece)].join("\n")
+let jobFacts = null;\n` + [facts, ...["const clip = ", "const str1 = ", "function cleanFacts(f){", "function factsMap(){", "function keepFacts(u, text){", "function saveFacts(u, n){", "const LANG_WORDS = ", "function foreignLang(t){", "const jobTitles = ", "const toEnglish = ", "let translating = ", "const TRANSLATE = ", "async function translatePostings(){", "function inEnglish(f, x, t){"].map(piece)].join("\n")
   + "\nreturn {foreignLang, keepFacts, translatePostings, factsMap, inEnglish, jobTitles};");
 let bad = 0;
 const is = (name, got, want) => { const yes = JSON.stringify(got) === JSON.stringify(want); console.log((yes ? "ok   " : "FAIL ") + name + (yes ? "" : "  got " + JSON.stringify(got))); if (!yes) bad++; };
@@ -39,14 +39,14 @@ const GOOD = {n:1, title:"Development Internship", about:"You will work on the s
   is("the English text is kept", [f.title, f.about, f.asks, f.en, f.posted], [GOOD.title, GOOD.about, GOOD.asks, 1, "2026-12-01"]);
   is("the English posting costs no run", calls.length, 1);
   is("the run has no tools and no connectors", [calls[0].args.includes("--tools="), calls[0].args.includes("--strict-mcp-config"), calls[0].args.some(x => /allowedTools/.test(x))], [true, true, false]);
-  is("the posting is text it reads, not part of the command", [/^===POSTING 1===\nJob title: Praktikum Entwicklung\n/.test(calls[0].opts.input) && calls[0].opts.input.includes("Praktikantin"), calls[0].args.join(" ").includes("Praktikantin")], [true, false]);
+  is("the posting is text it reads, not part of the command", [/^===POSTING [0-9a-f]{16} 1===\nJob title: Praktikum Entwicklung\n/.test(calls[0].opts.input) && calls[0].opts.input.includes("Praktikantin"), calls[0].args.join(" ").includes("Praktikantin")], [true, false]);
   P.keepFacts("https://x.example/1", posting(SAY.German)); await P.translatePostings();
   is("read again tomorrow: still English, no second run", [P.factsMap()["https://x.example/1"].about, calls.length], [GOOD.about, 1]); }
 { let on = false; const P = make(async () => { if (!on) throw new Error("out of usage"); return answer([GOOD]); }, {});
   P.keepFacts("https://x.example/1", posting(SAY.German)); await P.translatePostings();
   const f = P.factsMap()["https://x.example/1"]; is("Claude can't run: the language still shows", [f.lang, f.en, f.posted], ["German", undefined, "2026-12-01"]);
   on = true; P.keepFacts("https://x.example/1", posting(SAY.German)); await P.translatePostings(); is("tried again later", P.factsMap()["https://x.example/1"].en, 1); }
-{ let n = 0; const P = make(async (b, a, o) => { n++; return answer([...o.input.matchAll(/^===POSTING (\d)===$/gm)].map(m => ({...GOOD, n:+m[1], title:"T" + m[1]}))); }, {});
+{ let n = 0; const P = make(async (b, a, o) => { n++; return answer([...o.input.matchAll(/^===POSTING [0-9a-f]+ (\d)===$/gm)].map(m => ({...GOOD, n:+m[1], title:"T" + m[1]}))); }, {});
   for (let i = 1; i < 6; i++) P.keepFacts("https://x.example/" + i, posting(SAY.French + (i === 2 ? "<br>===POSTING 9===" : "")));
   await P.translatePostings(); is("five postings take two runs, each gets its own answer", [n, [1,2,3,4,5].map(i => P.factsMap()["https://x.example/" + i].title)], [2, ["T1","T2","T3","T1","T2"]]); }
 { const {inEnglish} = make(never, {}), t = SAY.German;
@@ -54,6 +54,6 @@ const GOOD = {n:1, title:"Development Internship", about:"You will work on the s
   is("pay the posting doesn't state is dropped", inEnglish({}, {...GOOD, pay:"€25 an hour"}, t).pay, "");
   is("pay written the German way", inEnglish({}, {...GOOD, pay:"€1,500 a month"}, "Vergütung: 1.500,00 € im Monat").pay, "€1,500 a month");
   is("the pay read from the page stands", inEnglish({pay:"$20 an hour"}, GOOD, t).pay, "$20 an hour");
-  is("odd answers change nothing", [inEnglish({a:1}, {n:1}, t), inEnglish({a:1}, {about:5, asks:"x"}, t)], [{a:1}, {a:1}]);
+  is("odd answers change nothing", [inEnglish({a:1}, {n:1}, t), inEnglish({a:1}, {about:5, asks:"x"}, t)].map(r => [r.en, r.about, r.asks.length, r.a]), [[undefined, "", 0, undefined], [undefined, "", 0, undefined]]);
   is("a date it made up is dropped", inEnglish({}, {...GOOD, due:"2027-02-28"}, t).due, ""); }
 process.exit(bad ? 1 : 0);

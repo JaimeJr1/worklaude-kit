@@ -180,5 +180,12 @@ function linkCodeOk(u){ return linkCode(() => null).linkOk(u); }
   for (const bit of ["<script ", "<", "<li ", "<h2 ", "<b ", "&#"]){ const [, ms] = await time(() => postingFacts(bit.repeat(Math.ceil(3e6 / bit.length)), "")); ok("postingFacts on 3 MB of " + bit + " is quick (" + ms + " ms)", ms < 1500, ms); }
 }
 
+// F36: a job that fails to draw is one small row, the rest of the page goes on
+{
+  const lib = new Function("esc", "jobRow", "jobPane", between("function drawRow(", "function jobRow(") + "\n" + between("function drawPane(", "function jobPane(") + "; return {drawRow, drawPane};")(s => String(s ?? ""), () => { throw new Error("x"); }, () => { throw new Error("y"); });
+  let r, p; try { r = lib.drawRow({}, {company: "Acme"}); p = lib.drawPane({}, {company: "Acme", role: "Intern"}); } catch (e) { r = "threw"; }
+  ok("a row and a pane that throw are replaced by a short note", /Acme/.test(r) && /couldn't be shown/.test(r) && /couldn't be shown/.test(p), [r, p]);
+}
+
 if (bad){ console.log("\n" + bad + " failed"); process.exit(1); }
 console.log("\nall passed");

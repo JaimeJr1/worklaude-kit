@@ -186,7 +186,7 @@ const DRAW = [
   piece("function numsIn(kind, id){"), piece("function fillState(id){"), piece("function swapWait(id){"), piece("function keptItems(id, items){"),
   piece("function planOf(v){"), piece("function viewOf(x){"), piece("const needsYou = "), piece("const selected = "),
   "const factsOf = () => ({});", piece("function daysAgo(d){"), piece("function noteBits(it, fx){"), piece("const sideBit = "),
-  piece("function jobRow(v, it, done, no, asked, w){"), piece("function jobPane(v, it, done, no, asked){"), piece("function openJob(rows){"), piece("function jobsHtml(v){"),
+  piece("function drawRow(...a){"), piece("function jobRow(v, it, done, no, asked, w){"), piece("function drawPane(...a){"), piece("function jobPane(v, it, done, no, asked){"), piece("function openJob(rows){"), piece("function jobsHtml(v){"),
   "return {jobRow, jobPane, jobsHtml, viewOf, BIN_ICON, THUMB_DOWN, pane: (v, n) => jobPane(v, v.items.find(it => it.n === n), doneFor(v.listId, v.items), numsIn('nope', v.listId), askedFor(v.listId, v.sid, v.r)), beside: () => jobPaneHtml};",
 ].join("\n");
 function screen({removed = [], applied = [], asked = [], nope = [], fill = null, apps = null} = {}){
