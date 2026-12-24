@@ -2779,6 +2779,9 @@ let landed = false;       // the app opens on the jobs, once: after that the per
 let sel = null;           // {id: list, n}: the job whose details are open
 let jobPaneHtml = "";     // those details, when they go in the column on the right
 let statsView = null;     // null, or {filter: bucket key | null, all: bool, from: the routine it was opened from}
+// A cell from a stranger's posting that starts like a spreadsheet formula (= + - @ tab or carriage return) is written
+// with an apostrophe in front; reading takes exactly that apostrophe off again.
+const csvRead = c => /^'[=+\-@\t\r]/.test(c) ? c.slice(1) : c;
 function parseCsv(text){
   const rows = []; let row = [], cell = "", quoted = false;
   for (let i = 0; i < text.length; i++){
@@ -2791,7 +2794,7 @@ function parseCsv(text){
   }
   if (cell || row.length){ row.push(cell); rows.push(row); }
   const head = (rows.shift() || []).map(h => h.replace(/^﻿/, "").trim());
-  return rows.filter(r => r.length > 1).map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] || "").trim()])));
+  return rows.filter(r => r.length > 1).map(r => Object.fromEntries(head.map((h, i) => [h, csvRead(r[i] || "").trim()])));
 }
 function bucketOf(x){
   const st = String(x.status || "").toLowerCase();
@@ -2832,9 +2835,9 @@ function csvGrid(text){
     else if (c !== "\r") cell += c;
   }
   if (cell || row.length){ row.push(cell); rows.push(row); }
-  return rows;
+  return rows.map(r => r.map(csvRead));
 }
-const csvCell = v => /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+const csvCell = v => { v = String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
 let logBusy = false, logNote = "";
 // The same file with the rows that match(row) changed by change(row) (it returns the fields to set)
 function editText(text, match, change){

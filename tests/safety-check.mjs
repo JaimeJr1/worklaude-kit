@@ -116,5 +116,23 @@ function linkCodeOk(u){ return linkCode(() => null).linkOk(u); }
   is("a longer link is dropped", itemsOf({items: [{company: "A", url: "https://e.com/" + "a".repeat(1987)}]})[0].url, null);
 }
 
+// F28/F88: a cell from a stranger that starts like a formula is written with an apostrophe in front, and read back without it
+{
+  const lib = new Function([between("const NEEDS_COL", "let sel = null"), between("// A cell from a stranger", "function bucketOf"), between("function csvGrid(", "let logBusy"), between("function editText(", "// spec: {file"), between("const LOG_HEAD", "let HOME")].join("\n") + "; return {parseCsv, csvCell, applySpec, editText};")();
+  const hostile = ['=HYPERLINK("http://x","y")', "+1 (555) 010-0000", "-5", "@SUM(1)", "\tcmd", "\rcmd", "=1,2", "plain", "it's -5", "'+kept"];
+  for (const h of hostile) ok("csvCell guards " + JSON.stringify(h), /^[=+\-@\t\r]/.test(h) ? lib.csvCell(h).replace(/^"/, "").startsWith("'" + h[0]) : !lib.csvCell(h).startsWith("'") || h[0] === "'", lib.csvCell(h));
+  let text = "date,company,role,job_url,status,needs_from_you,notes\n";
+  text = lib.applySpec(text, {add: {company: '=HYPERLINK("http://x","y")', role: "+1 (555) 010-0000", job_url: "https://e.com/a", status: "Submitted", notes: "-5"}, match: () => false, change: () => ({})}).text;
+  ok("the file holds no cell that starts a formula", !text.split("\n")[1].split(",").some(c => /^"?[=+\-@]/.test(c)), text);
+  let row = lib.parseCsv(text)[0];
+  is("reading it back gives the original words", [row.company, row.role, row.notes], ['=HYPERLINK("http://x","y")', "+1 (555) 010-0000", "-5"]);
+  const again = lib.editText(text, x => x.company, () => ({status: "Received"}));
+  row = lib.parseCsv(again.text)[0];
+  is("a second edit does not pile up apostrophes", [row.company, row.role, row.notes, row.status], ['=HYPERLINK("http://x","y")', "+1 (555) 010-0000", "-5", "Received"]);
+  const old = "date,company,role,status,notes\n2026-01-01,Acme,+Intern,Submitted,-3 days\n";
+  is("an old log reads the same", [lib.parseCsv(old)[0].role, lib.parseCsv(old)[0].notes], ["+Intern", "-3 days"]);
+  is("an apostrophe not in front of a formula character stays", lib.parseCsv("a,b\n'x,it's\n")[0], {a: "'x", b: "it's"});
+}
+
 if (bad){ console.log("\n" + bad + " failed"); process.exit(1); }
 console.log("\nall passed");
