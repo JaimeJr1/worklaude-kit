@@ -117,7 +117,7 @@ else {
       fetch: T.data ? async () => new Response("", {status: 404}) : (url, o) => net.fetch(url, {...o, credentials: "omit"}),
       openExternal: T.data ? async url => note({openExternal: url}) : url => shell.openExternal(url),
       openPath: T.data ? async p => { note({openPath: p}); return ""; } : p => shell.openPath(p)});
-    drive = createDrive({claude, env, tmp, visible, cacheDir: path.join(data, "cache"), log: note});
+    drive = createDrive({claude, env, tmp, visible, cacheDir: path.join(data, "drive-files"), log: note});
     const files = new Set(["", "font"].flatMap(d => fs.readdirSync(path.join(here, "page", d), {withFileTypes: true}).filter(f => f.isFile()).map(f => d ? d + "/" + f.name : f.name)));
     protocol.handle("wl-app", req => {
       const u = new URL(req.url), f = u.pathname.slice(1);

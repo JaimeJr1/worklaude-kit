@@ -182,18 +182,18 @@ check("Nothing is sent to Claude, no file is written, the thumbs down is left al
 // --- the page's code that draws the list, with stand-ins around it ---------------------------------------------------
 const DRAW = [
   'let fillPhase = "", sel = null, jobPaneHtml = "";',
-  piece("const esc = "), piece("const THUMB_DOWN = "), piece("const BIN_ICON = "), piece("const DONE_STATUS = "), piece("const doneFor = "), piece("const tickable = "),
+  piece("const esc = "), piece("const THUMB_DOWN = "), piece("const BIN_ICON = "), piece("const DONE_STATUS = "), piece("const doneFor = "), piece("const normQ = "), piece("function inLog(it){"), piece("const tickable = "),
   piece("function numsIn(kind, id){"), piece("function fillState(id){"), piece("function swapWait(id){"), piece("function keptItems(id, items){"),
   piece("function planOf(v){"), piece("function viewOf(x){"), piece("const needsYou = "), piece("const selected = "),
   "const factsOf = () => ({});", piece("function daysAgo(d){"), piece("function noteBits(it, fx){"), piece("const sideBit = "),
   piece("function jobRow(v, it, done, no, asked, w){"), piece("function jobPane(v, it, done, no, asked){"), piece("function openJob(rows){"), piece("function jobsHtml(v){"),
   "return {jobRow, jobPane, jobsHtml, viewOf, BIN_ICON, THUMB_DOWN, pane: (v, n) => jobPane(v, v.items.find(it => it.n === n), doneFor(v.listId, v.items), numsIn('nope', v.listId), askedFor(v.listId, v.sid, v.r)), beside: () => jobPaneHtml};",
 ].join("\n");
-function screen({removed = [], applied = [], asked = [], nope = [], fill = null} = {}){
+function screen({removed = [], applied = [], asked = [], nope = [], fill = null, apps = null} = {}){
   const store = new Map([["removed:" + LIST, JSON.stringify(removed)], ["applied:" + LIST, JSON.stringify(applied)], ["nope:" + LIST, JSON.stringify(nope)]]);
   if (fill) store.set("fill:" + LIST, JSON.stringify(fill));
   const raw = jobs(), no = () => false, none = () => null, text = () => "";
-  const env = {
+  const env = {apps,
     lsGet: k => store.has(k) ? store.get(k) : null, filling: new Map(), PHASE_TAG: {}, upNext: [], linedUp: () => false, heard: () => false, answerSent: () => false, pendingDocs: new Map(), drafts: new Map(), askNote: new Map(), sending: new Set(), linkBusy: new Set(),
     otherClaim: none, claimWhy: text, claimTag: text, jobGone: no, uncheckedHere: no, goneHere: no, signinSite: text, savedAnswer: none, unread: no, isFolded: no, foldBtn: text, queueLinks: () => {}, wide: () => true, logoHtml: text, linksMap: () => ({}), cvName: text,
     fillsHere: () => true, isShortlist: () => true, canChat: () => true, inSignin: it => it.status === "signin", askedFor: () => new Set(asked),
@@ -211,6 +211,12 @@ check("The list on screen leaves removed jobs out and says how many", () => {
   same(s.v.items.map(it => it.n), [1, 3, 4], "jobs in the view");
   same(s.v.removed, 2, "removed count");
   same(screen().v.removed, 0, "removed count on a list nothing was removed from");
+});
+check("A job already in your application log is under Applied, not one to pick", () => {
+  const row = (n, bucket, more = {}) => ({company: "Company " + n, role: "Intern", job_url: "https://jobs.example/" + n, application_url: "", bucket, ...more});
+  const s = screen({apps: {rows: [row(2, "waiting"), row(3, "rejected", {job_url: "", company: "COMPANY 3"}), row(4, "ready"), row(5, "waiting", {role: "Another role", job_url: ""})]}}), html = s.html(), ticks = [...html.matchAll(/data-act="tick"[^>]*data-n="(\d)"/g)].map(m => +m[1]);
+  same(s.v.headline, "2 of 5 applied", "headline"); same(ticks, [1, 4, 5], "jobs that can be ticked"); must(html.includes("Applied (2)"), "the Applied part of the list");
+  same(screen({apps: {missing: true}}).v.headline, "5 jobs", "no log on this computer");
 });
 check("Counts ignore removed jobs: x of y applied and the waiting dot", () => {
   same(screen({removed: [2, 5], applied: [1]}).v.headline, "1 of 3 applied", "headline");

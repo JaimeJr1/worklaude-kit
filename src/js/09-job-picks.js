@@ -26,7 +26,7 @@ function askedFor(id, sid, r){
   if (sid && !here) for (const m of loadChat(sid)){ const g = /^Go ahead with ([\d, ]+)\.$/.exec(m.text); if (g) g[1].split(",").map(Number).filter(Number.isInteger).forEach(n => set.add(n)); }
   return set;
 }
-const doneFor = (id, items) => { const set = numsIn("applied", id); items.forEach(it => { if (DONE_STATUS.includes(it.status)) set.add(it.n); }); return set; };
+const doneFor = (id, items) => { const set = numsIn("applied", id); items.forEach(it => { if (DONE_STATUS.includes(it.status) || inLog(it)) set.add(it.n); }); return set; }; // also when you applied somewhere else and your log has it
 // Every job starts ticked, so Apply goes to all of them. Unticking one only leaves it out for now: no thumbs down, no
 // replacement, and it stays on the list to tick later. Kept per list on this computer.
 const tickable = (it, done, no, asked) => !done.has(it.n) && !no.has(it.n) && !asked.has(it.n) && it.status !== "skipped" && it.status !== "review" && it.status !== "signin" && !otherClaim(it) && !jobGone(it);

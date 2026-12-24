@@ -50,7 +50,7 @@ function world({lists = [{id: "f1", items: jobs(6)}], fill = {}, applied = {}, r
   const stand = {
     lsGet, lsSet, filling, upNext, applying, prechecking, files, entries, keyOf: t => t, runSidOf, latestFor: key => files.find(f => f.title === key) || null,
     jobsFor: (key, f, e) => e.status === "worked" ? e.items.map(it => ({...it})) : [],
-    routines: [R, NEWS], isShortlist: r => !!r && r.action === "fill", canChat: () => true, findClaude: async () => "claude",
+    inLog: () => false, routines: [R, NEWS], isShortlist: r => !!r && r.action === "fill", canChat: () => true, findClaude: async () => "claude",
     remoteTrigger: async (bin, req) => { calls.push(req); if (fail) throw new Error("no answer"); return {}; },
     render: () => { draws.n++; }, esc: s => String(s).replace(/[&<>"]/g, c => "&#" + c.charCodeAt(0) + ";"), fmtWhen: t => "at " + t, fmtTime: t => "at " + t,
     viewOf: x => ({r: x.r, listId: x.id || "", sid: "", items: x.items || []}), answerSent: () => false,
