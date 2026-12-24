@@ -198,6 +198,9 @@ for (const [w, h] of [[1180, 880], [380, 700]]) for (const dark of [false, true]
   check("  ... 100% says setup is complete", await P.run(`${box}.querySelector(".six-pct span").textContent === "Setup complete" && !!${box}.querySelector(".six-full")`));
   await draw(P, {...V.cv, got: [1, 1, 1, 0, 0]});
   check("  ... aria-current marks the step, only done steps can be pressed", await P.run(`(b => b.map(x => x.getAttribute("aria-current") || "").join() === ",,step,," && b.map(x => x.disabled ? 1 : 0).join() === "0,0,1,1,1")([...${box}.querySelectorAll(".six-steps button")])`));
+  await draw(P, {...V.cv, got: [1, 1, 1, 0, 0], lock: true});
+  check("  ... lock disables every step button, also the done ones", await P.run(`[...${box}.querySelectorAll(".six-steps button")].every(b => b.disabled)`));
+  await draw(P, {...V.cv, got: [1, 1, 1, 0, 0]});
   check("  ... with reduced motion the % jumps and no +20% appears", await P.run(`${box}.querySelector("b").textContent === "60%" && !${box}.querySelector(".six-plus")`));
   check("  ... and nothing is animating", await P.run(`${box}.getAnimations({subtree: true}).length === 0`) && await P.run(`${box}.querySelector(".six-pic svg") ? ${box}.querySelector(".six-pic svg").animationsPaused() : true`));
   await P.close();

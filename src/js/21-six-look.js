@@ -89,13 +89,13 @@ function put(parent, i, html){ // child i is this html: a child that already is 
 }
 const trim = (parent, n) => { while (parent.children.length > n) parent.lastElementChild.remove(); };
 
-function progress(s, got, show){
+function progress(s, got, show, lock){
   const now = Math.round(got.reduce((a, b) => a + b, 0) * 20), left = got.filter(g => g < 1).length, was = s.shown;
   s.prog.hidden = !show; s.prog.classList.toggle("six-full", now === 100); s.pct.setAttribute("aria-valuenow", now);
   const more = left ? `done, ${left} ${left === 1 ? "step" : "steps"} left` : "Setup complete"; setText(s.more, more); s.pct.setAttribute("aria-valuetext", now + "% " + more);
   const cur = s.cur;
   s.steps.forEach((li, k) => { const b = li.firstElementChild, ok = got[k] === 1; li.className = (k === cur ? "six-now " : "") + (ok ? "six-done" : "");
-    b.style.setProperty("--w", got[k] * 100 + "%"); b.disabled = !ok || k === cur; setText(b.lastElementChild, ok ? ", done" : "");
+    b.style.setProperty("--w", got[k] * 100 + "%"); b.disabled = !ok || k === cur || lock; setText(b.lastElementChild, ok ? ", done" : "");
     if (k === cur) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); });
   if (now === was) return; s.shown = now; cancelAnimationFrame(s.frame);
   if (was == null || calm() || now < was || !show) return void setText(s.num, now + "%");
@@ -145,7 +145,7 @@ function sixDraw(box, v){
       s.body.classList.toggle("six-first", name === "welcome");
       let n = 0; [...s.body.children].forEach(e => e.style.setProperty("--n", n++)); later(s, () => s.body.children.length && [...s.body.children].forEach(e => e.style.removeProperty("--n")), 900);
     }
-    progress(s, got, name !== "welcome");
+    progress(s, got, name !== "welcome", !!v.lock);
     const d = found && name === "search" ? FOUND : sc;
     setText(b.h, str(v.title) || d.h); setText(b.sub, str(v.sub) || d.sub || ""); b.sub.hidden = !b.sub.textContent;
     const note = found ? "" : sc.note || ""; if (b.note._h !== note){ b.note._h = note; b.note.innerHTML = note; } b.note.hidden = !note;
