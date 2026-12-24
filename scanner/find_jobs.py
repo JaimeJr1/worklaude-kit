@@ -247,7 +247,12 @@ def _connect_checked(host, port, timeout, source):
     last = OSError("%s has no address" % host)
     for addr in ips:
         try:
-            return socket.create_connection((addr, port), timeout, source)
+            sock = socket.create_connection((addr, port), timeout, source)
+            try:                                      # as http.client does: without it every request waits for the handshake to be confirmed
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except OSError:
+                pass
+            return sock
         except OSError as e:
             last = e
     raise last
@@ -306,6 +311,16 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         return urllib.request.HTTPRedirectHandler.redirect_request(self, req, fp, code, msg, headers, newurl)
 
 
+_OPENER = []
+
+
+def opener():
+    """The one opener every request uses. Made once: looking up this computer's proxy settings for each request is slow."""
+    if not _OPENER:
+        _OPENER.append(urllib.request.build_opener(_HTTPHandler(), _HTTPSHandler(), _Redirects()))
+    return _OPENER[0]
+
+
 def _cut(socks, gone):
     """The time for one request is up: close its connections so that whatever is waiting on them stops."""
     gone.set()
@@ -345,11 +360,10 @@ def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000)
                 timer.daemon = True
                 timer.start()
                 end = time.monotonic() + total
-                opener = urllib.request.build_opener(_HTTPHandler(), _HTTPSHandler(), _Redirects())
-                with opener.open(req, timeout=timeout) as r:
+                with opener().open(req, timeout=timeout) as r:
                     status, body = r.status, bytearray()
                     while len(body) < limit:
-                        chunk = r.read1(min(65536, limit - len(body)))
+                        chunk = r.read(min(262144, limit - len(body)))
                         if not chunk:
                             break
                         body += chunk
@@ -442,6 +456,12 @@ def flat(s, cap=0):
     """One short line of text: scrubbed, spaces collapsed, cut to `cap` characters when that is given."""
     s = re.sub(r"\s+", " ", scrub(s)).strip()
     return (s[:cap].rstrip() + "\u2026") if cap and len(s) > cap else s
+
+
+def lines_flat(s):
+    """Plain text with line breaks as one line: each line ends as a sentence, as a list item of a page does."""
+    s = s.encode("utf-8", "ignore").decode("utf-8") if isinstance(s, str) else ""
+    return flat(" ".join(x if x[-1] in ".!?;:," else x + "." for x in (flat(y) for y in s.splitlines()) if x))
 
 
 def _blocks(s):
@@ -1834,7 +1854,12 @@ def snip(s, m=None, width=220):
 
 
 TEXT_CAP = 60000                      # the most of a posting that is read for wording,
-SENTENCE_CAP = 1500                   # and of one sentence: a pattern met a bounded amount of text, whatever the page holds
+SENTENCE_CAP = 1500                   # and of one sentence at a time: a pattern meets a bounded amount of text, whatever the page holds
+
+
+def pieces(s):
+    """A sentence as it is, or a very long one (a list with no full stops) in parts that overlap, so nothing in it goes unread."""
+    return [s] if len(s) <= SENTENCE_CAP else [s[i:i + SENTENCE_CAP] for i in range(0, len(s) - 300, SENTENCE_CAP - 300)]
 
 
 def judge(text, regs, fast):
@@ -1846,7 +1871,7 @@ def judge(text, regs, fast):
     if other_language(text):
         return {"verdict": "drop", "reason": "posting not in a language you read (%s)" % ", ".join(LANG_NAME[x] for x in sorted(c.reads)),
                 "ev": [], "pos": False, "notes": [], "stated": "unknown"}
-    sents = [s.strip()[:SENTENCE_CAP] for s in re.split(r"(?<=[.!?;])\s+|\s[•·▪●]\s", text) if len(s.strip()) > 8]
+    sents = [x.strip() for s in re.split(r"(?<=[.!?;])\s+|\s[•·▪●]\s", text) if len(s.strip()) > 8 for x in pieces(s.strip())]
     neg, cit, pos, grad, other = [], [], [], [], []
     citizens_only = False
     for s in sents:
@@ -1982,6 +2007,13 @@ def same_employer(a, b):
     return bool(na) and na == nb
 
 
+def near_employer(a, b):
+    """True when one name starts with the other, word by word ("Acme" and "Acme Robotics"): likely the same employer, not sure."""
+    na, nb = norm_company(a).split(), norm_company(b).split()
+    k = min(len(na), len(nb))
+    return k > 0 and na[:k] == nb[:k]
+
+
 def seg(x):
     """A piece of a link's path, safe to put in another link."""
     return urllib.parse.quote(x, safe="%")
@@ -2007,9 +2039,9 @@ def read_posting(r):
                 return False
             if guess:                         # a board found by guessing the name: it must say it is this employer's
                 name = j.get("company_name")
-                if name and not same_employer(name, r["company"]):
+                if name and not near_employer(name, r["company"]) and not same_employer(name, r["company"]):
                     return False
-                out["guessed"] = not name
+                out["guessed"] = not name or not same_employer(name, r["company"])
             labels = " ".join(str(x.get("label") or "") for x in (j.get("questions") or []))
             out.update(open=True, via="Greenhouse API", text=plain(j.get("content")), posted=_ts(j.get("first_published") or j.get("updated_at")),
                        q=bool(re.search(r"sponsor|visa|authori[sz]", labels, re.I)))
@@ -2041,7 +2073,7 @@ def read_posting(r):
             if j is None or j.get("isListed") is False:
                 out.update(open=False, via="Ashby API")
             else:
-                out.update(open=True, via="Ashby API", text=flat(j.get("descriptionPlain")) or plain(j.get("descriptionHtml")), posted=_ts(j.get("publishedAt")),
+                out.update(open=True, via="Ashby API", text=lines_flat(j.get("descriptionPlain")) or plain(j.get("descriptionHtml")), posted=_ts(j.get("publishedAt")),
                            link="https://jobs.ashbyhq.com/%s/%s" % (seg(parts[0]), key[6:]))
             return out
         if st in (404, 410):
@@ -2053,7 +2085,7 @@ def read_posting(r):
         if st == 200:
             try:
                 j = json.loads(b.decode("utf-8", "replace"))
-                text = " ".join([flat(j.get("descriptionPlain"))] + [plain(x.get("text", "") + ". " + x.get("content", "")) for x in (j.get("lists") or [])] + [flat(j.get("additionalPlain"))])
+                text = " ".join([lines_flat(j.get("descriptionPlain"))] + [plain(x.get("text", "") + ". " + x.get("content", "")) for x in (j.get("lists") or [])] + [lines_flat(j.get("additionalPlain"))])
                 out.update(open=True, via="Lever API", text=text, posted=_ts(j.get("createdAt")),
                            link="https://jobs.%slever.co/%s/%s" % ("eu." if eu else "", seg(parts[0]), key[6:]))
                 return out
@@ -2228,10 +2260,10 @@ def find_boards(name):
                         own = str(json.loads(body.decode("utf-8", "replace")).get("name") or "")
                     except Exception:
                         own = ""
-                if own and not same_employer(own, name):
+                if own and not near_employer(own, name) and not same_employer(own, name):
                     continue
                 out.append("%s:%s" % (kind, slug))
-                if not own:
+                if not own or not same_employer(own, name):
                     guessed.append("%s:%s" % (kind, slug))
             elif st not in (404, 410):
                 unsure = True

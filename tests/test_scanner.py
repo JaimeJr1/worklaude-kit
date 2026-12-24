@@ -920,6 +920,20 @@ class OnlyTheRealBoard(unittest.TestCase):
         out = F.read_posting(posting("https://boards.greenhouse.io/embed/job_app?for=acme&token=1234567"))
         self.assertEqual((out["open"], out["link"]), (True, "https://job-boards.greenhouse.io/acme/jobs/1234567"))
 
+    def test_line_breaks_of_a_plain_posting_end_a_sentence(self):
+        uid = "0f8fad5b-d9cb-469f-a165-70867728950e"
+        text = "Requirements\n- Curious\n\n- Writes well.\r\n- We do not sponsor\n- visa holders are welcome\n"
+        for kind, url in (("lever", "https://jobs.lever.co/acme/" + uid), ("ashby", "https://jobs.ashbyhq.com/acme/" + uid)):
+            F._ashby.clear()
+            F.fetch = page_fetch("", api=lambda u: (200, json.dumps({"descriptionPlain": text} if kind == "lever" else {"jobs": [{"id": uid, "descriptionPlain": text, "isListed": True}]}).encode()) if "api" in u else None)
+            self.assertEqual(F.read_posting(posting(url))["text"].strip(), "Requirements. - Curious. - Writes well. - We do not sponsor. - visa holders are welcome.")
+
+    def test_a_long_list_with_no_full_stops_is_read_to_its_end(self):
+        words = "teamwork and curiosity " * 200
+        for n in (0, 40, 55, 61, 130):                  # the wording lands at different places, also across the end of a part
+            got = judge(STUDENT_VISA, words[:23 * n] + "we are unable to sponsor visas for this role " + words)
+            self.assertEqual(got["verdict"], "drop", n)
+
     def test_a_gh_jid_is_confirmed_only_when_the_boards_own_name_matches(self):
         job = lambda name: (lambda u: (200, json.dumps({"content": "<p>Join us.</p>", "company_name": name}).encode()) if "boards-api" in u else None)
         F.fetch = page_fetch("<html></html>", api=job("Acme, Inc."))
@@ -1188,6 +1202,8 @@ class NoStrangeAddresses(unittest.TestCase):
             if host == "127.0.0.1":                          # the proxy itself is reached by its number
                 return real(host, *a, **k)
             raise socket.gaierror("no local DNS here")
+        F._OPENER[:] = []                                    # made once, with the proxy settings of that moment
+        self.addCleanup(F._OPENER.clear)
         with mock.patch.dict(os.environ, env, clear=True), mock.patch("socket.getaddrinfo", nothing):
             status, body = F.fetch("http://jobs.example.test/x", tries=1)
             self.assertEqual(Refuser.hits, ["http://jobs.example.test/x"])                  # the proxy was asked, with no local lookup
@@ -1295,11 +1311,20 @@ class GuessedBoards(unittest.TestCase):
     def test_a_greenhouse_board_with_another_name_is_not_this_employer(self):
         def fetch(url, accept="application/json", timeout=10, tries=2, limit=0):
             if url.endswith("/v1/boards/vegalaunch"):
-                return 200, b'{"name": "Vega Launch Phishing Ltd"}'
+                return 200, b'{"name": "Vega Dental Ltd"}'
             return field_fetch(url, accept, timeout, tries, limit)
         code, text = self.run_scan(fetch, "Vega Launch")
         self.assertNotIn("Vega Launch — Avionics", text)
         self.assertIn("Companies you named: 1. 0 have a job board", text)
+
+    def test_a_board_whose_name_goes_on_is_kept_and_marked(self):
+        def fetch(url, accept="application/json", timeout=10, tries=2, limit=0):
+            if url.endswith("/v1/boards/vegalaunch"):
+                return 200, b'{"name": "Vega Launch Industries"}'
+            return field_fetch(url, accept, timeout, tries, limit)
+        code, text = self.run_scan(fetch, "Vega Launch")
+        self.assertIn("Vega Launch \u2014 Avionics", text)
+        self.assertIn("board guessed from the name: check it is really this employer", text)
 
     def test_a_board_with_the_right_name_is_trusted(self):
         code, text = self.run_scan(field_fetch, "Vega Launch")
