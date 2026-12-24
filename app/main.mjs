@@ -100,7 +100,7 @@ function openWindow(){
 // the app asks and does the same on both: it stays, without a window, until Claude is done, or it ends Claude.
 async function closing(e){
   if (leaving) return;
-  const n = computer.busy(); updates.closing();
+  const n = computer.busy();
   if (!n){ leaving = true; return; }
   e.preventDefault();
   const ask = {type: "question", message: "Claude is still filling in a form", detail: "Keep going: the window closes, and Claude finishes in Chrome. Stop and close: the form stays as it is now.", buttons: ["Keep going", "Stop and close", "Cancel"], defaultId: 0, cancelId: 2, noLink: true};
@@ -122,7 +122,7 @@ else {
   let ended = false;
   const endAll = () => { ended = true; updates.stop(); return Promise.race([Promise.all([computer.stopAll(), drive.close(), setup.stopAll()]), new Promise(ok => setTimeout(ok, 5000))]).catch(() => {}).then(() => { tidy(t => t < began); note({quit: true}); }); }; // nothing of ours stays running
   app.on("will-quit", e => {
-    if (ended || !computer) return; e.preventDefault();
+    if (ended || !computer) return; e.preventDefault(); updates.closing(); // here, not when the window closes: Claude may have finished since
     endAll().then(() => app.exit(0)); // not quit(): asked for while it is quitting already, that did nothing
   });
   const began = Date.now(), tidy = keep => { try { for (const f of fs.readdirSync(tmp)){ const t = Number((/^worklaude-fill-(\d{13})$/.exec(f) || [])[1]); if (t && !keep(t)) fs.rmSync(path.join(tmp, f), {recursive: true, force: true}); } } catch {} }; // copies of a CV that a closed app left while Claude was reading them
