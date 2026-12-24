@@ -71,7 +71,7 @@ async function saveCvHere(file){
   await desk.fs.writeFile(dir + sep + n, new Uint8Array(await file.arrayBuffer()));
   const old = cvName(); if (old && old !== n) await desk.fs.rm(dir + sep + old).catch(() => {});
   lsSet("cvHere", n); lsSet("cvSha", await shaOf(await file.arrayBuffer()));
-  resumeMaking = null;
+  if (!makerOn) resumeMaking = null; // a copy is being made for the CV before this one: it is dealt with when it ends
 }
 const shaOf = async bytes => [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].slice(0, 8).map(b => b.toString(16).padStart(2, "0")).join("");
 async function cvSha(cv){ // which CV this is, so a resume copy made from it on another computer is used here too
@@ -171,21 +171,34 @@ async function noteState(h){ // "approved" | "made" | "": the copy here is for t
     return note.ok === true ? "approved" : "made";
   } catch { return ""; }
 }
+// Drive's text reader puts a backslash before < > * _ ` ~ and doubles backslashes. When every backslash in the text is one of its
+// marks, they are taken out again. What comes back must be a whole html page, or it is not used.
+const driveHtml = pl => {
+  let t = String(pl && typeof pl === "object" ? (pl.fileContent || pl.content || "") : pl || "").replace(/^\uFEFF/, "").trim();
+  if (!t.replace(DRIVE_MARK, "").includes("\\")) t = t.replace(DRIVE_MARK, "$1");
+  return t.startsWith("<") && /<body|<html/i.test(t) && !/\\</.test(t) ? t : "";
+};
 async function adoptCopy(h){ // "approved" | "made" | "": nothing to make when it says so
-  const st = await noteState(h), {dir, sep} = await workDir(), base = dir + sep + "base-resume.html";
+  const st = await noteState(h), {dir, sep} = await workDir(), base = dir + sep + "base-resume.html", pdf = dir + sep + "base-resume.pdf";
+  const pdfBack = async () => { if (!(await desk.fs.exists(pdf))) await toPdf(base, pdf).catch(() => {}); };
   if (st === "approved" && !resumeMode()) lsSet("resumeMode", h + ":tailor");
-  if (st === "approved") lsSet("resumeFor", h);
-  if (st === "approved"){ if (!(await desk.fs.exists(dir + sep + "base-resume.pdf"))) await toPdf(base, dir + sep + "base-resume.pdf").catch(() => {}); return "approved"; }
-  const hit = await driveResume(h).catch(() => null);
-  if (hit){ // checked on another computer
-    const c = await mcp.callTool(DRIVE, "read_file_content", {fileId:hit.id}, {cache:false}), pl = c.payload;
-    const html = String(pl && typeof pl === "object" ? (pl.fileContent || pl.content || "") : pl || "");
-    if (/<html|<body/i.test(html)){
-      await desk.fs.writeFile(base, html, "utf8"); await toPdf(base, dir + sep + "base-resume.pdf");
-      lsSet("resumeFor", h); lsSet("resumeMode", h + ":tailor"); await resumeNote(h, true).catch(() => {}); return "approved";
+  if (st === "approved"){ lsSet("resumeFor", h); await pdfBack(); return "approved"; }
+  let html = "";
+  try {
+    const hit = await driveResume(h);
+    if (hit){ // checked on another computer
+      const c = await mcp.callTool(DRIVE, "read_file_content", {fileId:hit.id}, {cache:false});
+      html = driveHtml(c.payload);
     }
+  } catch (e){ if (!HOST) throw e; } // the app: Drive didn't answer, so go on as if it had none
+  if (html){
+    await desk.fs.writeFile(base, html, "utf8"); await toPdf(base, pdf);
+    lsSet("resumeFor", h); lsSet("resumeMode", h + ":tailor"); await resumeNote(h, true).catch(() => {}); return "approved";
   }
-  if (st === "made"){ lsSet("resumeFor", h); if (!(await desk.fs.exists(dir + sep + "base-resume.pdf"))) await toPdf(base, dir + sep + "base-resume.pdf").catch(() => {}); return "made"; } // made, not approved yet: shown for approval, not made again
+  if (st === "made"){ lsSet("resumeFor", h); await pdfBack(); return "made"; } // made, not approved yet: shown for approval, not made again
+  if (HOST && !st && (await desk.fs.exists(base)) && !(await desk.fs.exists(dir + sep + "base-resume.json"))){ // today's Worklaude left it: nothing says whose it is, so it is shown for approval
+    resumeFound = h; lsSet("resumeFor", h); await pdfBack(); return "made";
+  }
   return "";
 }
 async function resumeReady(cv){ // true when forms can go: your CV as it is, or a checked copy to tailor
@@ -198,7 +211,7 @@ async function resumeReady(cv){ // true when forms can go: your CV as it is, or 
   return false;
 }
 const resumeMade = async () => { const {dir, sep} = await workDir(); return lsGet("resumeFor") === lsGet("cvSha") && desk.fs.exists(dir + sep + "base-resume.pdf"); };
-let resumeStart = 0, makeTimer = null; // when the copy was started; the clock under it (the app only: the page keeps its one line)
+let resumeStart = 0, makeTimer = null, makerOn = false, resumeFound = "", resumeSay = ""; // when the copy was started; the clock under it (the app only: the page keeps its one line)
 const makeTime = ms => { const s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60); return m ? `${m} min${s % 60 ? ` ${s % 60} s` : ""}` : `${s} s`; };
 const makingHtml = () => `<div class="making" data-mk="${resumeStart}" style="margin:10px 0"><div aria-hidden="true" style="height:8px;border-radius:4px;overflow:hidden;background:rgba(127,127,127,.25)"><i data-mk-bar style="display:block;height:100%;width:0;background:var(--accent,#d97757)"></i></div>
   <p class="sm"><span data-mk-time></span> so far. It's usually 2 to 3 minutes. You can keep using ${esc(APP_NAME)} meanwhile.</p></div>`;
@@ -226,27 +239,43 @@ function resumeBrief(cv){
 `;
 }
 async function makeResume(){
-  if (resumeMaking === "busy") return;
-  resumeMaking = "busy"; if (HOST) makingStart(); render();
+  if (resumeMaking === "busy" || makerOn) return; // never two makers at once: they would write the same file
+  makerOn = true; resumeMaking = "busy"; resumeSay = ""; if (HOST) makingStart(); render();
+  let h = "", again = false;
+  const stale = () => !!h && lsGet("cvSha") !== h; // another CV was chosen meanwhile: what this run made is of the old one
   try {
+    if (HOST && !(await hasChrome())) throw new Error("NOCHROME"); // before Claude starts on anything
     const cv = await cvHere(); if (!cv) throw new Error("pick your CV first");
-    const h = await cvSha(cv), {dir, sep} = await workDir();
+    h = await cvSha(cv); const {dir, sep} = await workDir();
     for (const f of ["base-resume.html", "base-resume.pdf", "base-resume.json"]) await desk.fs.rm(dir + sep + f, {force:true}).catch(() => {});
     const r = await claudeRun("resume.md", resumeBrief(cv), {edit:"./base-resume.html", ms:10*6e4});
-    if (!(await desk.fs.exists(dir + sep + "base-resume.html"))) throw new Error(r.res && r.res.error === "unreadable" ? "Claude couldn't read your CV. Choose a PDF of it" : "Claude didn't finish the copy");
-    await toPdf(dir + sep + "base-resume.html", dir + sep + "base-resume.pdf");
-    await fitCopy(cv);
-    await resumeNote(h, false).catch(() => {}); // made, not approved: shown for approval again, but not made again
-    lsSet("resumeFor", h); resumeMaking = null;
+    if (stale()) again = true;
+    else {
+      if (!(await desk.fs.exists(dir + sep + "base-resume.html"))) throw new Error(r.res && r.res.error === "unreadable" ? "Claude couldn't read your CV. Choose a PDF of it" : "Claude didn't finish the copy");
+      await toPdf(dir + sep + "base-resume.html", dir + sep + "base-resume.pdf");
+      await fitCopy(cv);
+      if (stale()) again = true;
+      else { await resumeNote(h, false).catch(() => {}); // made, not approved: shown for approval again, but not made again
+        lsSet("resumeFor", h); resumeMaking = null; }
+    }
   } catch (e){
     const raw = String(e && e.message || e);
-    resumeMaking = /isn't installed/.test(raw) ? "Claude Code isn't set up on this computer yet." : noAccess(e) ? NO_ACCESS : "Not made: " + raw.replace(/^\w+: /, "").slice(0, 160) + ".";
+    if (stale()) again = true;
+    else resumeMaking = HOST && /^NOCHROME$|^Chrome isn't installed/.test(raw) ? "Google Chrome isn't installed yet. Install it, then press Try again." : /isn't installed/.test(raw) ? "Claude Code isn't set up on this computer yet." : noAccess(e) ? NO_ACCESS : "Not made: " + raw.replace(/^\w+: /, "").slice(0, 160) + ".";
   }
-  clearInterval(makeTimer); makeTimer = null;
+  clearInterval(makeTimer); makeTimer = null; makerOn = false;
+  if (again){ // start again for the new CV; the old one's copy is thrown away
+    const {dir, sep} = await workDir();
+    for (const f of ["base-resume.html", "base-resume.pdf", "base-resume.json"]) await desk.fs.rm(dir + sep + f, {force:true}).catch(() => {});
+    resumeMaking = null; return makeResume();
+  }
   chromeHere = null; render(); checkChromeHere();
 }
 async function approveResume(){
   const h = lsGet("cvSha"), {dir, sep} = await workDir();
+  if (HOST && !(await noteState(h)) && resumeFound !== h){ // not the copy that was made for this CV: it is made again
+    resumeSay = "That copy wasn't made for your CV, so Claude is making a new one."; resumeMaking = null; chromeHere = null; makeResume(); return;
+  }
   await resumeNote(h, true).catch(() => {});
   lsSet("resumeMode", h + ":tailor"); chromeHere = null; render(); checkChromeHere();
   if (!folderId || !mcp) return;
@@ -269,7 +298,7 @@ async function checkChromeHere(){
   let next = null;
   try {
     const cv = !(await hasChrome()) ? (next = {err:"nochrome"}, null) : !(await hasClaudeExt()) ? (next = {err:"noext"}, null) : await cvHere();
-    if (!next) next = !cv ? {err:"nocv"} : (await resumeReady(cv)) ? "ok" : {err:"resume", made: !!(await resumeMade())};
+    if (!next) next = !cv ? {err:"nocv"} : (await resumeReady(cv)) ? "ok" : {err:"resume", made: !!(await resumeMade()), ...(resumeFound && resumeFound === lsGet("cvSha") ? {found: true} : {})};
   } catch { next = null; }
   chromeChecking = false;
   chromeHere = next;
@@ -285,7 +314,7 @@ function applySetup(){ // null: forms can go now. Else {checking, rows: [{key, t
   const said = {
     chrome: {ok: "It's installed.", now: "It isn't installed yet.", later: "Looked at first."},
     ext: {ok: "It's added to Chrome.", now: e === "nolink" ? "Chrome isn't connected to Claude yet." : "It isn't added to Chrome yet.", later: "Add it to Chrome, then sign in."},
-    resume: {ok: "It's ready.", now: e === "nocv" ? "Pick your CV, as a PDF." : chromeHere && chromeHere.made ? "Check the copy Claude made." : resumeMaking === "busy" || resumeMaking === null ? "Claude is making it." : "It wasn't made.", later: cvName() ? "Claude makes a copy of your CV, and you check it." : "It needs your CV, as a PDF."}};
+    resume: {ok: "It's ready.", now: e === "nocv" ? "Pick your CV, as a PDF." : chromeHere && chromeHere.found ? "Is this your resume?" : chromeHere && chromeHere.made ? "Check the copy Claude made." : resumeMaking === "busy" || resumeMaking === null ? "Claude is making it." : "It wasn't made.", later: cvName() ? "Claude makes a copy of your CV, and you check it." : "It needs your CV, as a PDF."}};
   return {checking: at < 0, rows: APPLY_ROWS.map(([key, title], i) => { const st = i < at ? "ok" : i === at ? "now" : "later"; return {key, title, st, text: said[key][st]}; })};
 }
 function applyOpen(e){ // [what to say, steps and the one main button] for the row that is open now
@@ -297,14 +326,19 @@ function applyOpen(e){ // [what to say, steps and the one main button] for the r
   if (e === "nolink") return ["Chrome isn't connected to Claude yet. It takes about a minute.", `<ol class="steps"><li>Press <b>Open Chrome</b>.</li>${SIGN_IN_EXT}<li>Come back to this window and press <b>Check again</b>.</li></ol>
     <div class="links"><button type="button" class="btn primary" data-wiz="chromeopen">Open Chrome</button><button type="button" class="btn" data-wiz="chromehere">Check again</button></div>`];
   if (e === "nocv") return [cvErr ? esc(cvErr) : "Claude tailors it for each job. It stays on this computer. In Word: File, Save As, PDF.", `<div class="links">${CV_PICK().replace('class="btn"', 'class="btn primary"')}</div>`];
-  if (resumeMaking === "busy" || resumeMaking === null && !(chromeHere && chromeHere.made)) return ["Claude is copying your CV so it can tailor it for each job.", makingHtml()];
+  if (resumeMaking === "busy" || resumeMaking === null && !(chromeHere && chromeHere.made)) return [`${resumeSay ? esc(resumeSay) + " " : ""}Claude is copying your CV so it can tailor it for each job.`, makingHtml()];
+  if (chromeHere && chromeHere.found) return [`Is this your resume? It was made earlier. Each job gets a tailored version of it, so it should be yours. Press Open it.`, `<div class="links"><button type="button" class="btn" data-wiz="resumeopen">Open it</button><button type="button" class="btn primary" data-wiz="resumeok">Yes, it is</button><button type="button" class="btn" data-wiz="resumeasis">Use my CV as it is</button></div>`];
   if (chromeHere && chromeHere.made) return ["Each job gets a tailored version of it, so it should look like yours. Press Open it.", `<div class="links"><button type="button" class="btn" data-wiz="resumeopen">Open it</button><button type="button" class="btn primary" data-wiz="resumeok">Looks right</button><button type="button" class="btn" data-wiz="resumeasis">Use my CV as it is</button></div>`];
   return [esc(resumeMaking || "It wasn't made."), `<div class="links"><button type="button" class="btn primary" data-wiz="resumemake">Try again</button><button type="button" class="btn" data-wiz="resumeasis">Use my CV as it is</button></div>`];
 }
 function applyCardHtml(){ // "" when there is nothing to say
   const s = applySetup(), p = pressGet(), n = p ? p.nums.length : 0;
-  if (!s) return p ? `<div class="note applycard" data-apply="1"><p><b>All set</b></p><p>Apply goes on by itself now, for the ${plural(n, "job")} you picked.</p></div>` : "";
-  if (s.checking) return "";
+  if (!s){ // it only promises what can happen: the list has to be on screen, and no other fill running
+    if (!p) return "";
+    const when = !(lastView && lastView.listId === p.list) ? "as soon as you open the list you pressed it on" : filling.size ? "when the one that is running now is done" : "now";
+    return `<div class="note applycard" data-apply="1"><p><b>All set</b></p><p>Apply goes on by itself ${when}, for the ${plural(n, "job")} you picked.</p></div>`;
+  }
+  if (s.checking) return applyLooking || p ? `<div class="note applycard" data-apply="1"><p><b>Before the first form</b></p><p>Checking…</p></div>` : "";
   const e = chromeHere.err, state = {ok: "done", now: "now", later: "later"};
   return `<div class="note applycard" data-apply="1"><p><b>Before the first form</b></p>
     <p>Three quick things, so ${esc(APP_NAME)} can fill in forms for you.${p ? ` When they are done, Apply goes on by itself for the ${plural(n, "job")} you picked.` : ""}</p>

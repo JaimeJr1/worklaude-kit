@@ -151,8 +151,8 @@ async function newerResume(){ // a version you made on another computer since: u
     const r = await mcp.callTool(DRIVE, "search_files", {query: `parentId = '${folderId}' and title contains 'my-resume__' and trashed = false`, excludeContentSnippets: true, pageSize: 20}, {cache: false});
     const at = f => (/^my-resume__(.+)\.html$/.exec(String(f.title || "")) || [])[1] || "", hit = ((r.payload && r.payload.files) || []).filter(at).sort((a, b) => at(b).localeCompare(at(a)))[0], mine = String(lsGet("resumeStamp") || "").replace(/[:.]/g, "-");
     if (!hit || at(hit) <= mine) return false;
-    const c = await mcp.callTool(DRIVE, "read_file_content", {fileId: hit.id}, {cache: false}), pl = c.payload, html = String(pl && typeof pl === "object" ? (pl.fileContent || pl.content || "") : pl || "");
-    if (!/<html|<body/i.test(html)) return false;
+    const c = await mcp.callTool(DRIVE, "read_file_content", {fileId: hit.id}, {cache: false}), html = driveHtml(c.payload); // Drive's reader escapes some marks: they are taken out again
+    if (!html) return false;
     await setResume(html, at(hit)); return true;
   } catch { return false; }
 }

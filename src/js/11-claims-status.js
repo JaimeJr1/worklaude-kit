@@ -199,6 +199,9 @@ function openJobs(id, items){ // job numbers of a list that are still open here.
   const out = new Set(filling.get(id) || []), from = Math.max(Date.now() - HOLD_FOR, Number(lsGet("openskip:" + id) || 0));
   // what Apply last noted for a job doesn't keep it open once you marked it applied, took it off, or its run says it's applied
   const done = numsIn("applied", id), off = numsIn("removed", id), on = items ? new Set(items.filter(it => !DONE_STATUS.includes(it.status)).map(it => it.n)) : null;
+  const wait = typeof HOST !== "undefined" && HOST && pressGet(); // (typeof: the checks cut this out of the page)
+  // the app: a press waiting for Chrome or the resume copy keeps its list on screen, so it can start
+  if (wait && wait.list === id) wait.nums.forEach(n => { if (!done.has(n) && !off.has(n)) out.add(n); });
   for (const [k, st] of Object.entries(fillState(id))){
     const n = Number(k);
     if (st && OPEN_STATUS.includes(st.status) && (st.at || 0) > from && !done.has(n) && !off.has(n) && (!on || on.has(n))) out.add(n);

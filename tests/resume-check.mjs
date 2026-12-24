@@ -7,9 +7,9 @@ const page = readPage();
 const piece = start => pieceOf(page, start);
 const PIECES = ["const clean = ", "const NO_ACCESS", "const noAccess", "let resumeSaved", "let resumeWork", "let resumeErr", "const RESUME_STEPS", "function resumeDraft(){", "function saveDraft(d){", "const resumeStep = ", "function resumeDiff(was, now){", "const numbersIn = ",
   "function putEdits(html, edits){", "const RESUME_UNSAFE", "const RESUME_PROMPT", "async function askResume(", "async function tellResume(text){", "function undoResume(){", "async function useResume(){", "async function setResume(html, stamp){", "async function shareResume(", "async function newerResume(){",
-  "async function fitPages(", "async function cvPages(path){", "async function fitCopy(cv){", "function resumeMode(){", "const cvName = ", "async function saveCvHere(file){", "const shaOf = ", "const htmlSha = ", "async function resumeNote(", "async function cvUpload(title, file){"].map(piece).join("\n");
+  "async function fitPages(", "async function cvPages(path){", "async function fitCopy(cv){", "function resumeMode(){", "const cvName = ", "async function saveCvHere(file){", "const shaOf = ", "const driveHtml = ", "const htmlSha = ", "async function resumeNote(", "async function cvUpload(title, file){"].map(piece).join("\n") + "\n" + (i => page.slice(i + 1, page.indexOf("\n", i + 1)))(page.indexOf("\nconst DRIVE_MARK")); // its regex has a backtick in it, which piece() would take for a template
 const make = new Function("W", `const {store, disk, desk, mcp, filling} = W, HOST = W.HOST || null, folderId = "F", DRIVE = "Google Drive", NOTES_FILE = "", fsPath = p => p, DOCX = "docx", drafts = new Map(), render = () => {}, talkDown = () => {}, checkChromeHere = () => {};
-let chromeHere = null, resumeMaking = null; const lsGet = k => store[k] ?? null, lsSet = (k, v) => { if (v == null) delete store[k]; else store[k] = String(v); };
+let chromeHere = null, resumeMaking = null, makerOn = false; const lsGet = k => store[k] ?? null, lsSet = (k, v) => { if (v == null) delete store[k]; else store[k] = String(v); };
 const findClaude = async () => "claude", workDir = async () => ({dir: "/w", sep: "/"}), runClaude = (b, a, o) => W.claude(a, o), toPdf = async (h, p) => { if (W.nopdf) throw new Error("Chrome isn't installed"); disk[p] = "PDF:" + disk[h]; }, pdfPages = async p => W.pages(disk[p]);
 const resumeLines = html => html.split(/<[^>]+>/).map(x => x.trim()).filter(Boolean);
 ${PIECES}
@@ -56,6 +56,11 @@ const NEW = {say: "Done.", edits: [E("GPA 3.6", "GPA 3.8")]}, GOT = "<body><p>Sa
 { const [P, W] = world([NEW]); await P.tellResume("GPA 3.8"); await P.useResume(); is("today's page writes no note file next to the copy", "/w/base-resume.json" in W.disk, false); }
 { const [P, W] = world([NEW], {HOST: {name: "App"}}); await P.tellResume("GPA 3.8"); await P.useResume(); const n = JSON.parse(W.disk["/w/base-resume.json"] || "{}");
   is("the app notes the approved copy, for its next run (fingerprints only)", [n.ok, n.cv === W.store.cvSha, typeof n.html, Object.keys(n).sort()], [true, true, "string", ["cv", "html", "ok", "v"]]); }
+const drived = h => h.replace(/\\/g, "\\\\").replace(/([<>*_`~])/g, "\\$1"); // what Drive's text reader does to a page
+{ const [Q, V] = world([], {drive: [{id: "1", title: "CV - Sam"}, {id: "7", title: "my-resume__2099-01-01T00-00-00-000Z.html", body: drived("<html><body><p>a*b_c</p></body></html>")}]});
+  is("a page from another computer comes back from Drive's reader as it was", [await Q.newerResume(), V.disk["/w/base-resume.html"]], [true, "<html><body><p>a*b_c</p></body></html>"]);
+  const [R, X] = world([], {drive: [{id: "1", title: "CV - Sam"}, {id: "7", title: "my-resume__2099-01-01T00-00-00-000Z.html", body: "Sorry, I can't read that file."}]});
+  is("something that isn't a page replaces nothing", [await R.newerResume(), X.disk["/w/base-resume.html"], X.disk["/w/cv.pdf"]], [false, BASE, "FIRST"]); }
 { const [P, W] = world([NEW]); await P.tellResume("GPA 3.8"); W.nopdf = true; await P.useResume(); is("no PDF: everything stays as it was", [W.disk["/w/cv.pdf"], W.disk["/w/base-resume.html"], W.store.cvSha, P.resumeDraft().steps.length, P.err()], ["FIRST", BASE, SHA, 1, "Chrome isn't installed. Nothing was changed"]); }
 { const [P, W] = world([NEW]); await P.tellResume("GPA 3.8"); W.filling.set("x", [1]); await P.useResume(); is("not while Apply is using it", [W.disk["/w/cv.pdf"], P.resumeDraft().steps.length], ["FIRST", 1]); }
 { const [P, W] = world([NEW]); await P.tellResume("GPA 3.8"); W.nodrive = true; await P.useResume(); is("Drive is out: used here, and it says so", [W.disk["/w/base-resume.html"] === GOT, /Google Drive didn't answer/.test(last(P).say)], [true, true]); }

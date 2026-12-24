@@ -1,33 +1,50 @@
 // The first press of Apply in the app: if Chrome, the extension or the resume copy is missing, the press is kept (which list, which
 // jobs) and goes on by itself, once, when all three are there. In memory and in storage, so closing the app doesn't lose it.
 const PRESS_AGE = 24*36e5;
-let applyPress = null, applyStarting = false; // {id, list, nums, t, fired}
+let applyPress = null, applyStarting = false, applyLooking = false, goingApply = false; // {id, list, nums, t, fired}
 function pressGet(){ // the press that still waits: not older than 24 hours, not started yet
   if (!applyPress){ try { const p = JSON.parse(lsGet("applyPress") || "null"); if (p && typeof p.id === "string" && typeof p.list === "string" && Array.isArray(p.nums) && Number.isFinite(p.t)) applyPress = {id: p.id, list: p.list, nums: p.nums.filter(Number.isInteger), t: p.t, fired: p.fired ? 1 : 0}; } catch {} }
   return applyPress && !applyPress.fired && Date.now() - applyPress.t < PRESS_AGE && applyPress.t <= Date.now() + 6e4 ? applyPress : null;
 }
 function pressSet(list, nums){ applyPress = {id: list + ":" + Date.now() + ":" + Math.random().toString(36).slice(2, 8), list, nums: [...nums], t: Date.now(), fired: 0}; lsSet("applyPress", JSON.stringify(applyPress)); }
+const pressSave = () => lsSet("applyPress", JSON.stringify(applyPress));
 async function applyGate(v, jobs, keep){ // true: Chrome, the extension and the resume copy are all there. Else the press is kept (unless it is an answer, which has its own box)
   lsSet("applyAsked", "1");
-  if (chromeHere === null || chromeHere.err && chromeHere.err !== "nolink") await checkChromeHere(); // what the card says may be old
-  if (!applySetup()) return true;
+  applyLooking = true; render(); // at once: "Checking…", before Drive or the disk has answered
+  try {
+    if (chromeHere === null || chromeHere.err && chromeHere.err !== "nolink") await checkChromeHere(); // what the card says may be old
+    for (let i = 0; chromeChecking && i < 1200; i++) await new Promise(r => setTimeout(r, 50)); // a look that is already running: wait for it, don't refuse
+  } finally { applyLooking = false; }
+  if (!applySetup()){
+    const p = keep && pressGet(); // this press passes: it also uses up what an earlier one kept for the same jobs
+    if (p && p.list === v.listId){ p.nums = p.nums.filter(n => !jobs.some(it => it.n === n)); if (!p.nums.length) p.fired = 1; pressSave(); }
+    return true;
+  }
   if (keep) pressSet(v.listId, jobs.map(it => it.n));
   render();
   return false;
 }
 async function goApply(){ // once, for exactly those jobs, minus any that were pressed on, removed or applied to meanwhile
   const p = HOST && pressGet();
-  if (!p || applyStarting || chromeHere !== "ok" || filling.size || !canChat()) return false;
-  const v = lastView && lastView.listId === p.list ? lastView : null; if (!v) return false; // goes on when that list is on screen
-  const can = new Set(planOf(v).go.map(it => it.n)), gone = numsIn("removed", p.list);
-  const jobs = v.items.filter(it => p.nums.includes(it.n) && can.has(it.n) && !gone.has(it.n) && !inLog(it));
-  p.fired = 1; lsSet("applyPress", JSON.stringify(p)); // before it starts: a second start for this press never happens, also after a reload
-  if (!jobs.length){ render(); return false; }
-  const t0 = Date.now(), key = fillKey(v);
-  saveChat(key, loadChat(key).concat({t: t0, text: `Apply to ${jobs.map(it => it.n).join(", ")}.`}));
-  const ok = await fillHere(v, jobs);
-  if (!ok) saveChat(key, loadChat(key).filter(m => m.t !== t0));
-  return ok;
+  if (!p || applyStarting || goingApply || chromeHere !== "ok" || filling.size || !canChat()) return false;
+  let v = lastView && lastView.listId === p.list ? lastView : null; if (!v) return false; // goes on when that list is on screen
+  if (!v.ok || !v.items.length) return false; // the list could not be read just now: the press waits, it is not used up
+  goingApply = true;
+  try {
+    const first = planOf(v).go.filter(it => p.nums.includes(it.n));
+    if (first.length){ prechecking.add(p.list); try { await recheckPicked(first); } finally { prechecking.delete(p.list); render(); } } // a job that closed meanwhile drops out, as with a press
+    v = lastView && lastView.listId === p.list ? lastView : null;
+    if (!v || !v.ok || pressGet() !== p || chromeHere !== "ok" || filling.size) return false; // something changed while it looked: still waiting
+    const can = new Set(planOf(v).go.map(it => it.n)), gone = numsIn("removed", p.list);
+    const jobs = v.items.filter(it => p.nums.includes(it.n) && can.has(it.n) && !gone.has(it.n) && !inLog(it));
+    p.fired = 1; pressSave(); // before it starts: a second start for this press never happens, also after a reload
+    if (!jobs.length){ render(); return false; }
+    const t0 = Date.now(), key = fillKey(v);
+    saveChat(key, loadChat(key).concat({t: t0, text: `Apply to ${jobs.map(it => it.n).join(", ")}.`}));
+    const ok = await fillHere(v, jobs);
+    if (!ok) saveChat(key, loadChat(key).filter(m => m.t !== t0));
+    return ok;
+  } finally { goingApply = false; }
 }
 async function fillHere(v, jobs, extra){
   const id = v.listId, key = fillKey(v);
@@ -114,6 +131,9 @@ async function fillHere(v, jobs, extra){
     ok = true;
   } catch (e){
     fillError(e, key);
+    if (typeof HOST !== "undefined" && HOST && !extra && String(e && e.message) === "NOLINK"){ // Chrome isn't connected to Claude yet: the jobs that didn't start wait for Check again
+      const left = jobs.filter(it => !final.has(it.n)); if (left.length) pressSet(id, left.map(it => it.n));
+    }
     if (lines.length) addFillMsg(key, lines.join("\n\n"));
   } finally { filling.delete(id); fillingKey = null; fillPhase = ""; if (cl) settleClaims(cl.mine, final, reached); render(); checkAccess(); nextUp(); syncPause(); if (typeof HOST !== "undefined" && HOST) setTimeout(goApply, 0); }
   return ok;
