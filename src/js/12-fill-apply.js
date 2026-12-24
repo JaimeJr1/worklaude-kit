@@ -1,6 +1,38 @@
+// The first press of Apply in the app: if Chrome, the extension or the resume copy is missing, the press is kept (which list, which
+// jobs) and goes on by itself, once, when all three are there. In memory and in storage, so closing the app doesn't lose it.
+const PRESS_AGE = 24*36e5;
+let applyPress = null, applyStarting = false; // {id, list, nums, t, fired}
+function pressGet(){ // the press that still waits: not older than 24 hours, not started yet
+  if (!applyPress){ try { const p = JSON.parse(lsGet("applyPress") || "null"); if (p && typeof p.id === "string" && typeof p.list === "string" && Array.isArray(p.nums) && Number.isFinite(p.t)) applyPress = {id: p.id, list: p.list, nums: p.nums.filter(Number.isInteger), t: p.t, fired: p.fired ? 1 : 0}; } catch {} }
+  return applyPress && !applyPress.fired && Date.now() - applyPress.t < PRESS_AGE && applyPress.t <= Date.now() + 6e4 ? applyPress : null;
+}
+function pressSet(list, nums){ applyPress = {id: list + ":" + Date.now() + ":" + Math.random().toString(36).slice(2, 8), list, nums: [...nums], t: Date.now(), fired: 0}; lsSet("applyPress", JSON.stringify(applyPress)); }
+async function applyGate(v, jobs, keep){ // true: Chrome, the extension and the resume copy are all there. Else the press is kept (unless it is an answer, which has its own box)
+  lsSet("applyAsked", "1");
+  if (chromeHere === null || chromeHere.err && chromeHere.err !== "nolink") await checkChromeHere(); // what the card says may be old
+  if (!applySetup()) return true;
+  if (keep) pressSet(v.listId, jobs.map(it => it.n));
+  render();
+  return false;
+}
+async function goApply(){ // once, for exactly those jobs, minus any that were pressed on, removed or applied to meanwhile
+  const p = HOST && pressGet();
+  if (!p || applyStarting || chromeHere !== "ok" || filling.size || !canChat()) return false;
+  const v = lastView && lastView.listId === p.list ? lastView : null; if (!v) return false; // goes on when that list is on screen
+  const can = new Set(planOf(v).go.map(it => it.n)), gone = numsIn("removed", p.list);
+  const jobs = v.items.filter(it => p.nums.includes(it.n) && can.has(it.n) && !gone.has(it.n) && !inLog(it));
+  p.fired = 1; lsSet("applyPress", JSON.stringify(p)); // before it starts: a second start for this press never happens, also after a reload
+  if (!jobs.length){ render(); return false; }
+  const t0 = Date.now(), key = fillKey(v);
+  saveChat(key, loadChat(key).concat({t: t0, text: `Apply to ${jobs.map(it => it.n).join(", ")}.`}));
+  const ok = await fillHere(v, jobs);
+  if (!ok) saveChat(key, loadChat(key).filter(m => m.t !== t0));
+  return ok;
+}
 async function fillHere(v, jobs, extra){
   const id = v.listId, key = fillKey(v);
   if (!jobs.length || filling.size || !canChat()) return false;
+  if (typeof HOST !== "undefined" && HOST){ applyStarting = true; try { if (!(await applyGate(v, jobs, !extra)) || filling.size) return false; } finally { applyStarting = false; } } // the first press: the checklist comes first
   filling.set(id, jobs.map(it => it.n)); fillingKey = key; fillPhase = "prep"; chatError.delete(key); render(); syncPause();
   const st = fillState(id), lines = [];
   const final = new Map(), reached = new Set(); // job number -> how it ended; jobs that got to the fill step
@@ -83,7 +115,7 @@ async function fillHere(v, jobs, extra){
   } catch (e){
     fillError(e, key);
     if (lines.length) addFillMsg(key, lines.join("\n\n"));
-  } finally { filling.delete(id); fillingKey = null; fillPhase = ""; if (cl) settleClaims(cl.mine, final, reached); render(); checkAccess(); nextUp(); syncPause(); }
+  } finally { filling.delete(id); fillingKey = null; fillPhase = ""; if (cl) settleClaims(cl.mine, final, reached); render(); checkAccess(); nextUp(); syncPause(); if (typeof HOST !== "undefined" && HOST) setTimeout(goApply, 0); }
   return ok;
 }
 // Presses that need Chrome: I signed in, and an answer to what Claude asked. Apply drives this computer's Chrome one job
