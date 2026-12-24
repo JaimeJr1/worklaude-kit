@@ -690,7 +690,8 @@ main:not([data-page=manage]):not([data-page=routine]) #greet{display:none}
 .toast{border-radius:8px;top:auto;bottom:22px;font-size:16px}
 .toast .textbtn{font-size:16px}
 /* --- setup --- */
-main[data-page=setup] #setup{width:min(100%,680px);margin:0 auto;padding:32px 24px 48px;background:none}
+main[data-page=setup] #setup.six{padding:0;border:0;border-radius:0} /* the app's own setup: the whole window */
+main[data-page=setup] #setup:where(:not(.six)){width:min(100%,680px);margin:0 auto;padding:32px 24px 48px;background:none}
 main[data-page=setup] :is(#notice,#access,#update){width:min(100%,680px);margin:0 auto}
 .wdots{gap:6px}
 .wdots button{height:6px;overflow:hidden;color:transparent;font-size:0;border-radius:3px;position:relative}
@@ -749,7 +750,7 @@ main[data-page=setup] #setup.first{width:100%;max-width:none;margin:0;padding:0;
 }
 @media (max-width:899px){.navfoot{display:none}.navtools{margin-left:auto}} /* no room for both; the streak has its own card */
 @media (max-width:760px){
-  main[data-page=setup] #setup:not(.first){margin-top:36px} /* the steps' bar goes under the sun and moon */
+  main[data-page=setup] #setup:not(.first):where(:not(.six)){margin-top:36px} /* the steps' bar goes under the sun and moon */
   main[data-page=setup] #setup.first{grid-template-columns:minmax(0,1fr)}
   .start{justify-self:center}
   .show{display:none}
@@ -4172,8 +4173,9 @@ function renderSetup(mode){
   const box = $("setup");
   $("notice").hidden = mode === "wizard"; // the Connect step shows any Drive message instead
   box.hidden = !mode;
-  if (HOST && !(mode === "wizard" && (!wiz || sixOn()))) sixEnd(box);
-  box.classList.toggle("wiz", mode === "wizard"); if (mode !== "wizard") box.classList.remove("first");
+  const six = HOST && mode === "wizard" && (!wiz || sixOn()); // it has its own look, over the whole window
+  box.classList.toggle("wiz", mode === "wizard" && !six); if (mode !== "wizard" || six) box.classList.remove("first");
+  if (HOST && !six) sixEnd(box);
   if (!mode){ box.innerHTML = ""; drawn.delete(box); return; }
   if (mode === "wizard"){
     if (!wiz) newWiz(0);

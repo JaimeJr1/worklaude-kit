@@ -74,7 +74,7 @@ function sixSearchView(v, s){
   if (s.cv) row(st("cv") === "ok" || set, folderId && creating, "CV saved");
   row(set, creating && (st("job-shortlist") === "busy" || st("env") === "busy" || st("app") === "busy"), "Daily search set up", "Every day at 12:00");
   const why = runNowState.get(m.key), started = Number(lsGet("runnow:" + m.key) || 0);
-  row(false, set && (started || why === "starting"), "Searching job sites", set && started ? "Usually 15 to 30 minutes." : "");
+  row(false, set && (started || why === "starting"), "Searching job sites");
   if (bad.length || wizErr) v.err = sixWord(wizErr || bad[0].text);
   if (set && why && why !== "starting") v.err = sixWord(why);
   if (v.err && !creating && !set){ v.main = {act: "make", label: "Try again", off: false}; v.quiet = {act: "back", label: "Back"}; if (m.trig) v.quiet = null; }
@@ -159,7 +159,7 @@ async function sixDriveOk(gone){ // finds the Worklaude folder; when there are r
   wiz.six.got[1] = 1; sixRest(); return true;
 }
 async function sixConnect(){
-  const gone = sixWork("Waiting for Google Drive", "Press Connect next to Google Drive on the page that opened, and allow it. This screen moves on by itself.");
+  const gone = sixWork("Waiting for Google Drive", "This screen moves on by itself once you allow it there.");
   six.waits = 1; sixRender();
   try { await HOST.openConnectors(); } catch { if (!gone()) sixRest({err: "The page didn't open. Press Connect again."}); return; }
   for (let odd = 0, end = Date.now() + 15*6e4; Date.now() < end;){

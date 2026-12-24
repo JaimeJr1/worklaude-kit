@@ -399,8 +399,9 @@ function renderSetup(mode){
   const box = $("setup");
   $("notice").hidden = mode === "wizard"; // the Connect step shows any Drive message instead
   box.hidden = !mode;
-  if (HOST && !(mode === "wizard" && (!wiz || sixOn()))) sixEnd(box);
-  box.classList.toggle("wiz", mode === "wizard"); if (mode !== "wizard") box.classList.remove("first");
+  const six = HOST && mode === "wizard" && (!wiz || sixOn()); // it has its own look, over the whole window
+  box.classList.toggle("wiz", mode === "wizard" && !six); if (mode !== "wizard" || six) box.classList.remove("first");
+  if (HOST && !six) sixEnd(box);
   if (!mode){ box.innerHTML = ""; drawn.delete(box); return; }
   if (mode === "wizard"){
     if (!wiz) newWiz(0);

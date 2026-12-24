@@ -118,7 +118,8 @@ await check("a change in Settings reaches the routine and Drive", used(), async 
 const OTHER = [{id: "trig_Other", name: "Another routine", enabled: true, cron_expression: "0 1 * * *", created_at: at(500), mcp_connections: [], job_config: {ccr: {environment_id: "env_test"}}}];
 const screen = (a, name, ms) => a.until("the screen " + name, `wiz && SIX[wiz.six.step] === "${name}"`, ms);
 await check("a new person goes through the six screens to a running search and the first list", {triggers: OTHER, mode: {signedOut: true, loginMs: 300, connectors: {"Google Drive": "missing"}}}, async (a, pc) => {
-  await a.press('[data-six="next"]'); await screen(a, "signin"); await a.press('[data-six="signin"]'); await screen(a, "drive", 40000);
+  await a.press('[data-six="next"]'); await screen(a, "signin"); must(await a.run(`(r => r.width === innerWidth && r.height === innerHeight)(document.querySelector("#setup").getBoundingClientRect())`), "it doesn't fill the window");
+  await a.press('[data-six="signin"]'); await screen(a, "drive", 40000);
   await a.press('[data-six="connect"]'); await a.until("the page for the connection", async () => pc.log().some(l => l.openExternal === "https://claude.ai/settings/connectors"));
   must(pc.log().filter(l => l.openExternal).length === 1, "more pages opened"); pc.put("fake/mode.json", {connectors: {"Google Drive": "connected"}}); await screen(a, "cv", 60000);
   pc.put("home/Sam Müller.pdf", "%PDF-1.4\n% made up\n"); const doc = await a.send("DOM.getDocument"), {nodeId} = await a.send("DOM.querySelector", {nodeId: doc.root.nodeId, selector: "#six-file"});
