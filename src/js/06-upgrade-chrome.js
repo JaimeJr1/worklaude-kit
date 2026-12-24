@@ -54,9 +54,11 @@ async function hasClaudeExt(){ // in any Chrome profile on this computer
   return false;
 }
 // This computer's own folder for applying (.worklaude in your home folder): the CV forms get, and each run's instructions.
+let dirPrivate = false;
 async function workDir(){
   const sep = isWin() ? "\\" : "/", dir = String(await desk.os.homedir()).replace(/[\\/]+$/, "") + sep + ".worklaude";
   await desk.fs.mkdir(dir, {recursive:true});
+  if (!HOST && !dirPrivate && !isWin()){ dirPrivate = true; desk.childProcess.exec("chmod 700 ~/.worklaude", {timeout: 10000}).catch(() => {}); } // only this person's account may look inside (the app does it itself)
   return {dir, sep};
 }
 const cvName = () => String(lsGet("cvHere") || ""); // this computer's CV (the app keeps separate storage on each computer)
@@ -148,7 +150,15 @@ async function openPath(path){ // opens a file in this computer's own app for it
 // computers use it too (it's named after the CV it came from). Or forms get your CV as it is.
 let resumeMaking = null; // null | "busy" | why it wasn't made
 function resumeMode(){ const [h, m] = String(lsGet("resumeMode") || "").split(":"); return h && h === lsGet("cvSha") ? m : ""; } // "" | "tailor" | "asis"
-const NO_TOOLS = "Bash,NotebookEdit,WebFetch,WebSearch,RemoteTrigger,Skill,Task,Agent";
+// Every Claude run on this computer that does a job starts like this: without the person's own settings (an allow rule there
+// would count here too), without their connectors, and with "no" for everything that isn't listed. --tools says which built-in
+// tools exist at all. Tried with the real Claude Code (2026-12-24): a run can't write a file that isn't named, or read
+// outside its folder. app/lib/rules.mjs holds the app to the same.
+const LOCKED = ["--setting-sources=", "--strict-mcp-config", "--permission-mode", "dontAsk"];
+const chromeTools = l => l.map(t => "mcp__claude-in-chrome__" + t);
+const CHROME_LOOK = chromeTools(["tabs_context_mcp", "tabs_create_mcp", "tabs_close_mcp", "navigate", "computer", "find", "read_page", "get_page_text", "list_connected_browsers", "select_browser", "switch_browser"]);
+const CHROME_FILL = CHROME_LOOK.concat(chromeTools(["form_input", "file_upload", "browser_batch"]));
+const CHROME_NEVER = chromeTools(["javascript_tool", "upload_image", "gif_creator", "read_console_messages", "read_network_requests"]);
 async function driveResume(h){
   if (!folderId || !mcp || !h) return null;
   const r = await mcp.callTool(DRIVE, "search_files", {query:`parentId = '${folderId}' and title = 'base-resume__${h}.html' and trashed = false`, excludeContentSnippets:true, pageSize:1}, {cache:false});
@@ -248,7 +258,7 @@ async function makeResume(){
     const cv = await cvHere(); if (!cv) throw new Error("pick your CV first");
     h = await cvSha(cv); const {dir, sep} = await workDir();
     for (const f of ["base-resume.html", "base-resume.pdf", "base-resume.json"]) await desk.fs.rm(dir + sep + f, {force:true}).catch(() => {});
-    const r = await claudeRun("resume.md", resumeBrief(cv), {edit:"./base-resume.html", ms:10*6e4});
+    const r = await claudeRun("resume.md", resumeBrief(cv), {files:["base-resume.html"], ms:10*6e4});
     if (stale()) again = true;
     else {
       if (!(await desk.fs.exists(dir + sep + "base-resume.html"))) throw new Error(r.res && r.res.error === "unreadable" ? "Claude couldn't read your CV. Choose a PDF of it" : "Claude didn't finish the copy");

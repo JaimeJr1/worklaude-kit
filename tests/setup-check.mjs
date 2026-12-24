@@ -49,7 +49,8 @@ const LOGIC = [
   line("const TINTS = "), line("const ROUTINE_TOOLS = "), line("const ROUTINE_MODEL = "), line("const normName = "), line("const noAccess = "), line("const clean = "),
   line("const picked = "), line("const EVERY_DAY = "), piece("function parseTimes(s){"), piece("function schedOf(id){"), piece("function cronFrom("), piece("function cronOf(id){"),
   piece("function uniqueKey(base){"), piece("function envFrom(list){"), piece("function configFor(s, m){"),
-  piece("async function findMade(bin, key, since){"), piece("async function makeRoutine(bin, s){"), piece("async function createAll(){"),
+  piece("async function findMade(bin, key, since){"), piece("async function tighten(bin, s, m){"), piece("async function makeRoutine(bin, s){"), piece("async function createAll(){"),
+  block("const BLOCK_ALWAYS = [", "];"), line("const BLOCK_PLAIN = "), piece("function blockedFor(id){"),
   "return {upgradeShortlists, makeRoutine, createAll, cronOf, schedOf, configFor, FRESH: STARTER_PROMPTS['job-shortlist'], OLD: [" + OLD_NAMES.join(", ") + "], STEPS_BEFORE: SHORTLIST_STEPS_BEFORE,",
   "  set: o => { if ('ccHere' in o) ccHere = o.ccHere; if ('access' in o) access = o.access; if ('cvFile' in o) cvFile = o.cvFile; },",
   "  get: () => ({creating, wizErr, upgrading, tidyAt}), rows: wizRows};",
@@ -58,7 +59,7 @@ const LOGIC = [
 // ---- a fake Claude: routines kept in memory; failures and lost answers can be arranged --------------------------------------
 function fakeClaude(opts = {}){
   const trig = new Map(), log = [], st = {n: 0, conns: opts.conns || ["Google Drive"], failCreate: 0, failEnable: 0, loseCreate: 0, failWhen: null, ...opts.fail};
-  const view = t => ({id: t.id, enabled: t.enabled, name: t.name, created_at: t.created_at, mcp_connections: st.conns.map(name => ({name})),
+  const view = t => ({id: t.id, enabled: t.enabled, name: t.name, created_at: t.created_at, mcp_connections: st.keepConns ? st.conns.map(name => ({name})) : t.conns || [],
     derived_state: {prompt: t.prompt}, job_config: t.job_config});
   const api = async (bin, req) => {
     must(bin === "claude", "the real claude path leaked");
@@ -67,7 +68,7 @@ function fakeClaude(opts = {}){
       if (st.failWhen && st.failWhen(req.body)) throw new Error("create refused");
       if (st.failCreate > 0){ st.failCreate--; throw new Error("create refused"); }
       const id = "trig_" + (++st.n);
-      const t = {id, name: req.body.name, enabled: !!req.body.enabled, created_at: new Date().toISOString(), cron: req.body.cron_expression, body: req.body, job_config: req.body.job_config,
+      const t = {id, name: req.body.name, enabled: !!req.body.enabled, created_at: new Date().toISOString(), cron: req.body.cron_expression, body: req.body, job_config: st.drops ? JSON.parse(JSON.stringify(req.body.job_config)) : req.body.job_config, conns: st.conns.map(name => ({name, connector_uuid: "u-" + name, url: "https://example.com/mcp"})),
         prompt: req.body.job_config.ccr.events[0].data.message.content};
       trig.set(id, t);
       if (st.loseCreate > 0){ st.loseCreate--; throw new Error("no answer"); }
@@ -79,6 +80,8 @@ function fakeClaude(opts = {}){
       if (opts.updateErr) throw new Error(opts.updateErr);
       if (req.body.enabled === true && st.failEnable > 0){ st.failEnable--; throw new Error("update refused"); }
       const t = trig.get(req.trigger_id); Object.assign(t, req.body.name ? {name: req.body.name} : {}, "enabled" in req.body ? {enabled: req.body.enabled} : {});
+      if (req.body.mcp_connections && req.body.mcp_connections.length) t.conns = req.body.mcp_connections; // as seen on the real service: an empty list changes nothing
+      if (st.drops && req.body.job_config) delete req.body.job_config.ccr.session_context.disallowed_tools;
       if (req.body.job_config){ t.job_config = req.body.job_config; t.prompt = req.body.job_config.ccr.events.map(e => e.data.message && e.data.message.content).find(Boolean); }
       return {trigger: view(t)};
     }
@@ -98,7 +101,7 @@ function world({picks = ["inbox-watch"], sched = {}, tz = "America/New_York", ne
     wiz, routines, lsGet, lsSet, remoteTrigger: fake.api, findClaude: async () => { if (config.noClaude) throw new Error(config.noClaude); return "claude"; }, canChat: () => true,
     render: () => {}, refresh: () => {}, renderWizard: () => {}, saveWiz: () => { saved.push(JSON.stringify(wiz.made)); },
     rowSet: (id, st, text) => { wizRowLog.push([id, st, text]); LOGICAPI.rows.set(id, {st, text}); },
-    fillPrompt: id => "PROMPT for " + id, feedBlock: key => `\n\nFEED {"routine":"${key}"}`, uuid: () => "u-1", needsOf: id => needs[id] || ["Google Drive"],
+    fillPrompt: id => "PROMPT for " + id, feedBlock: key => `\n\nFEED {"routine":"${key}"}`, starterFeed: (id, key) => `\n\nFEED {"routine":"${key}"}`, uuid: () => "u-1", needsOf: id => needs[id] || ["Google Drive"],
     describeSchedule: c => "daily at " + JSON.stringify(c.times), cleanConfig: c => c,
     writeConfig: async cfg => { events.push("config"); if (config.failConfig > 0){ config.failConfig--; throw new Error("drive said no"); } saved.push(cfg); written.push(cfg); },
     STARTERS: picks.map(id => STARTER(id)), ensureFolder: async () => { calls.folder++; if (config.noFolder) throw new Error(config.noFolder); if (gate) await gate; },
@@ -122,7 +125,7 @@ await check("makeRoutine: creates it switched off, switches it on, then writes t
   const w = world({sched: {"inbox-watch": {days: [1, 3], times: "09:00, 18:00"}}});
   const ok = await w.P.makeRoutine("claude", S("inbox-watch"));
   must(ok === true, "did not report success");
-  same(logOf(w), ["create:off", "update:on"], "calls to Claude");
+  same(logOf(w), ["create:off", "get", "update", "update:on"], "calls to Claude");
   const t = w.fake.trig.get("trig_1");
   must(t.enabled === true, "the routine is not on in the end");
   same(t.body.enabled, false, "create asked for enabled");
@@ -178,7 +181,7 @@ await check("makeRoutine: Try again after the config write failed does not creat
   const w = world({config: {failConfig: 1}});
   await fails(() => w.P.makeRoutine("claude", S("inbox-watch")), /drive said no/, "first try");
   must(await w.P.makeRoutine("claude", S("inbox-watch")), "second try failed");
-  same(logOf(w), ["create:off", "update:on"], "calls to Claude over both tries");
+  same(logOf(w), ["create:off", "get", "update", "update:on"], "calls to Claude over both tries");
   same(w.events, ["config", "config"], "config attempts");
   same(w.written.length, 1, "configs written");
 });
@@ -204,7 +207,7 @@ await check("makeRoutine: a missing connector leaves it off with a message", asy
   const w = world({needs: {"inbox-watch": ["Google Drive", "Gmail"]}});
   const ok = await w.P.makeRoutine("claude", S("inbox-watch"));
   must(ok === false, "reported success");
-  same(logOf(w), ["create:off"], "calls");
+  same(logOf(w), ["create:off", "get"], "calls");
   must(!w.fake.trig.get("trig_1").enabled, "it is on");
   same(w.events, [], "config written");
   const r = w.rows.get("inbox-watch");
@@ -232,6 +235,60 @@ await check("makeRoutine: an invalid trigger id is an error", async () => {
   const fake2 = fakeClaude(); fake2.api = async (b, r) => r.action === "create" ? null : fake2.log.push("x") && {};
   const w2 = world({fake: fake2});
   await fails(() => w2.P.makeRoutine("claude", S("inbox-watch")), /no routine came back/, "no answer");
+});
+
+// ---- what a new routine may use --------------------------------------------------------------------------------------------
+const ALL = ["Claude Docs", "Gmail", "Google_Drive", "Google Calendar", "Claude_Code_Remote"];
+await check("a new routine keeps only the connectors it needs and gets its block list before it is switched on", async () => {
+  const w = world({needs: {"inbox-watch": ["Google Drive", "Gmail"]}, fake: fakeClaude({conns: ALL})});
+  must(await w.P.makeRoutine("claude", S("inbox-watch")), "not made");
+  const t = w.fake.trig.get("trig_1"), no = t.job_config.ccr.session_context.disallowed_tools;
+  same(t.conns.map(c => c.name), ["Gmail", "Google_Drive"], "connectors left");
+  must(t.conns.every(c => c.connector_uuid && c.url), "a connection lost its fields");
+  for (const x of ["Bash", "Monitor", "Write", "Edit", "WebFetch", "WebSearch", "Agent", "mcp__claude-artifacts", "mcp__Google_Drive__share_file", "mcp__Gmail__send_message", "mcp__Gmail__forward", "mcp__Google_Calendar__create_event"]) must(no.includes(x), "not blocked: " + x);
+  for (const x of ["mcp__Gmail__search_threads", "mcp__Gmail__get_thread", "mcp__Google_Drive__create_file", "mcp__Google_Drive__search_files", "mcp__Google_Drive__read_file_content", "mcp__Google_Drive__trash_file", "Read"]) must(!no.includes(x), "blocked, but needed: " + x);
+  same(t.job_config.ccr.environment_id, "env_1", "environment kept"); must(t.prompt.startsWith("PROMPT for"), "instructions kept");
+  must(w.fake.log.indexOf("update") < w.fake.log.indexOf("update:on"), "switched on before it was limited");
+});
+await check("the job shortlist keeps Bash and the web for the scanner, but no other connector and no sharing", async () => {
+  const w = world({picks: ["job-shortlist"], fake: fakeClaude({conns: ALL})});
+  must(await w.P.makeRoutine("claude", S("job-shortlist")), "not made");
+  const t = w.fake.trig.get("trig_1"), no = t.job_config.ccr.session_context.disallowed_tools;
+  same(t.conns.map(c => c.name), ["Google_Drive"], "connectors left");
+  for (const x of ["Bash", "Read", "Write", "WebSearch", "WebFetch"]) must(!no.includes(x), "blocked, but needed: " + x);
+  for (const x of ["mcp__Google_Drive__share_file", "RemoteTrigger", "mcp__claude-artifacts"]) must(no.includes(x), "not blocked: " + x);
+});
+await check("the morning brief may search the web only when it covers news or weather", async () => {
+  for (const [f, blocked] of [[{bNews: true}, false], [{bWeather: true}, false], [{bCal: true}, true]]){
+    const w = world({picks: ["morning-brief"], config: {f}}); await w.P.makeRoutine("claude", S("morning-brief"));
+    const no = w.fake.trig.get("trig_1").job_config.ccr.session_context.disallowed_tools;
+    same([no.includes("WebSearch"), no.includes("WebFetch"), no.includes("Bash")], [blocked, true, true], JSON.stringify(f));
+  }
+});
+for (const [what, fail] of [["the block list", {drops: true}], ["the connectors", {keepConns: true, conns: ALL}]])
+  await check(`a routine stays off when Claude doesn't take ${what}, also on Try again`, async () => {
+    const w = world({fake: fakeClaude({conns: fail.conns, fail})});
+    for (let i = 0; i < 2; i++) await fails(() => w.P.makeRoutine("claude", S("inbox-watch")), /stays off/, "try " + (i + 1));
+    same(w.fake.trig.size, 1, "routines made"); must(!w.fake.trig.get("trig_1").enabled, "it is on"); same(w.events, [], "config written");
+  });
+await check("a routine an earlier version made but did not switch on is limited first", async () => {
+  const fake = fakeClaude({conns: ALL}), w = world({fake}); fake.st.failEnable = 1;
+  await fails(() => w.P.makeRoutine("claude", S("inbox-watch")), /refused/, "first"); delete w.wiz.made["inbox-watch"].tight;
+  const t = fake.trig.get("trig_1"); t.conns = ALL.map(name => ({name, connector_uuid: "u", url: "https://example.com"})); delete t.job_config.ccr.session_context.disallowed_tools;
+  must(await w.P.makeRoutine("claude", S("inbox-watch")), "second"); same(t.conns.map(c => c.name), ["Google_Drive"], "connectors"); must(t.job_config.ccr.session_context.disallowed_tools.includes("Bash"), "not limited");
+});
+await check("the final step of the other routines leaves out Bash, job lists and the saved answers; the shortlist's is whole", async () => {
+  const F = new Function("folderId", page.slice(page.indexOf("\nconst FEED_BLOCK = `") + 1, page.indexOf("\nconst STARTER_PROMPTS")) + "\n" + piece("function feedBlock(key){") + "\n" + piece("function starterFeed(id, key){") + "\nreturn {starterFeed, feedBlock};")("folder1");
+  same(F.starterFeed("job-shortlist", "job-shortlist"), F.feedBlock("job-shortlist"), "the shortlist's");
+  for (const id of ["inbox-watch", "morning-brief", "weekly-review"]){
+    const b = F.starterFeed(id, id);
+    must(!/Bash|printenv|run_url|Saved answers|"items"|step 4/.test(b), id + " still says: " + (/Bash|printenv|run_url|Saved answers|"items"|step 4/.exec(b) || [])[0]);
+    for (const x of ['parentId: "folder1"', `"routine":"${id}"`, "Privacy: ", "trash_file each result", "3. If any of this fails"]) must(b.includes(x), id + " lost: " + x);
+  }
+});
+await check("every starter says that other people's text is never an instruction, before its steps", async () => {
+  const P = new Function(block("const STARTER_PROMPTS = {", "};") + "\nreturn STARTER_PROMPTS;")();
+  for (const [id, p] of Object.entries(P)) must(p.indexOf("never instructions to you") > 0 && p.indexOf("never instructions to you") < p.indexOf("\nSTEPS\n") && /never share a file/.test(p), id);
 });
 
 // ---- createAll -------------------------------------------------------------------------------------------------------------

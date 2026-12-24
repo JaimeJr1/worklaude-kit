@@ -28,8 +28,8 @@ let applyAgain = (v, it, extra) => fillHere(v, [it], extra);
 const render = () => { log.render++; }, syncPause = () => {}, checkAccess = () => {}, checkChromeHere = () => {};
 const canChat = () => true, fillsHere = () => true, hasChrome = async () => true, resumeMode = () => "asis";
 const cvHere = async () => ({name: "cv.pdf", path: "/w/cv.pdf"}), workDir = async () => ({dir: "/w", sep: "/"});
-const loadProfile = async () => "", docsHere = async () => [], inLog = () => false, claimJobs = async () => null, claimWhere = () => "";
-const packetSlug = it => "job" + it.n, ownSess = () => "", inSignin = () => false, laneSess = () => "", laneSave = () => {};
+const loadProfile = async () => "", jobFolder = async (id, it, rel) => ({pdir: "/w/" + rel, sep: "/", docs: []}), copyTo = async () => {}, linkOk = () => true, CHROME_LOOK = [], CHROME_FILL = [], APP_NAME = "Workamigo", inLog = () => false, claimJobs = async () => null, claimWhere = () => "";
+const packetSlug = it => "job" + it.n, ownSess = () => "", inSignin = () => false;
 const prepBrief = () => "prep", fillBrief = () => "fill", clip = (s, n) => String(s || "").slice(0, n), safeUrl = u => u || null;
 const questionsOf = x => (Array.isArray(x && x.questions) ? x.questions : []).filter(q => q && q.q).map(q => ({q: q.q, file: q.file === true}));
 const desk = {fs: {exists: async () => false}}, toPdf = async () => {}, pdfPages = async () => 1;
@@ -121,13 +121,13 @@ const bubbles = () => T.loadChat(L).map(m => m.text);
   let round = 0, pressedDuringFill = false;
   T.setRun(async (file) => {
     await tick();
-    if (file === "prepare.md"){
+    if (file === "prepare.md"){ // one job a run: job 2 first (it has a question), then job 1, then job 2 again with the answer
       round++;
-      return round === 1
-        ? {sid: "s1", res: {jobs: [{n: 1, status: "ready", form_url: "https://example.com/apply/1"}, {n: 2, status: "question", questions: [{q: "Your expected graduation date", file: false}]}]}}
+      return round === 1 ? {sid: "s0", res: {jobs: [{n: 2, status: "question", questions: [{q: "Your expected graduation date", file: false}]}]}}
+        : round === 2 ? {sid: "s1", res: {jobs: [{n: 1, status: "ready", form_url: "https://example.com/apply/1"}]}}
         : {sid: "s3", res: {jobs: [{n: 2, status: "ready", form_url: "https://example.com/apply/2"}]}};
     }
-    if (round === 1 && !pressedDuringFill){ // while job 1 is being filled, the person presses I submitted it on job 4 and answers job 2
+    if (round === 2 && !pressedDuringFill){ // while job 1 is being filled, the person presses I submitted it on job 4 and answers job 2
       pressedDuringFill = true;
       const st = T.fillState(L); st[4] = {...st[4], status: "submitted", at: Date.now()}; T.lsSet("fill:" + L, JSON.stringify(st));
       check("the question shows while Apply is still running", T.fillState(L)[2] && T.fillState(L)[2].status === "question");
@@ -137,7 +137,7 @@ const bubbles = () => T.loadChat(L).map(m => m.text);
     }
     return {sid: "s4", res: {jobs: [{n: 2, status: "review", written: []}]}};
   });
-  const ok = await T.fillHere(v, [items[0], items[1]]);
+  const ok = await T.fillHere(v, [items[1], items[0]]);
   const mid = T.fillState(L);
   check("Apply finished", ok === true && T.log.errors.length === 0, T.log.errors);
   check("I submitted it pressed during Apply is kept", mid[4] && mid[4].status === "submitted", mid[4]);
@@ -146,7 +146,7 @@ const bubbles = () => T.loadChat(L).map(m => m.text);
   check("the answer given during Apply is still marked", answered().includes(2), answered());
   await tick(); await tick(); await tick(); await tick(); await tick(); await tick();
   const end = T.fillState(L);
-  check("the answered job is filled next, without another press", end[2] && end[2].status === "review" && T.log.runs.join() === "prepare.md,fill.md,prepare.md,fill.md", {job2: end[2] && end[2].status, runs: T.log.runs});
+  check("the answered job is filled next, without another press", end[2] && end[2].status === "review" && T.log.runs.join() === "prepare.md,prepare.md,fill.md,prepare.md,fill.md", {job2: end[2] && end[2].status, runs: T.log.runs});
   check("nothing is left in line and nothing is running", T.upNext.length === 0 && T.filling.size === 0);
 }
 // --- 7. what the page shows ----------------------------------------------------------------------------------------

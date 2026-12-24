@@ -56,7 +56,7 @@ function chatHtml(sid){ // no chat box: only what happened after a button press,
   if (!canChat()) return "";
   const list = thread(sid);
   const busy = sending.has(sid), since = waitingSince(sid), min = chatMin();
-  const wait = fillingKey === sid ? `${FILL_WAIT[fillPhase] || "Applying on this computer."} Keep ${APP_NAME} open. If Chrome asks to let Claude use a site, choose Allow.${upNext.length ? ` Next in line: the ${upNext.length === 1 ? "job" : upNext.length + " jobs"} you answered or signed in for.` : ""}` : busy ? "Sending…" : since ? (Date.now() - since < REPLY_WAIT ? "Waiting for Claude…" : "No update saved yet. Open the run from the ••• menu.") : "";
+  const wait = fillingKey === sid ? `${FILL_WAIT[fillPhase] || "Applying on this computer."} Keep ${APP_NAME} open. If Chrome asks to let Claude use a site, choose Allow only when it's the job's own site.${upNext.length ? ` Next in line: the ${upNext.length === 1 ? "job" : upNext.length + " jobs"} you answered or signed in for.` : ""}` : busy ? "Sending…" : since ? (Date.now() - since < REPLY_WAIT ? "Waiting for Claude…" : "No update saved yet. Open the run from the ••• menu.") : "";
   const err = chatError.has(sid) ? `<p class="err-msg">${esc(chatError.get(sid))}</p>` : "";
   const perms = ([NO_ACCESS, WINDOW_HIDDEN].includes(chatError.get(sid)) || ACCESS_RETRY.test(chatError.get(sid) || "")) ?`<div class="links"><button type="button" class="btn" data-act="perms" data-key="${sid}">Turn on full access</button></div>` : "";
   if (!list.length && !wait && !err) return "";

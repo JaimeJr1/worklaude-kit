@@ -69,61 +69,57 @@ async function fillHere(v, jobs, extra){
     if (!(await hasChrome())){ chromeHere = {err:"nochrome"}; throw new Error("Chrome isn't set up on this computer yet. The steps are at the top of this page"); }
     const cv = await cvHere(), mode = resumeMode();
     if (!cv || !mode){ chromeHere = null; checkChromeHere(); throw new Error(`${cv ? "Check the copy of your CV" : "Pick your CV"} first. The step is at the top of this page`); }
-    const {dir, sep} = await workDir(), profile = await loadProfile(), docs = await docsHere();
+    const profile = await loadProfile();
     const fresh = jobs.filter(it => !inLog(it));
     for (const it of jobs.filter(it => inLog(it))) put(it, {status:"skipped", note:"It's already in your application log."});
-    cl = await claimJobs(fresh);
-    const todo = cl ? fresh.filter(it => cl.mine.has(it.n) || !cl.taken.some(t => t.it === it)) : fresh;
+    for (const it of fresh.filter(it => it.url && !linkOk(it.url))) put(it, {status:"skipped", note:`Its link isn't a normal web address, so ${APP_NAME} won't open it.`}); // the same rule as for checking a link: never this computer or its network
+    const sound = fresh.filter(it => !it.url || linkOk(it.url));
+    cl = await claimJobs(sound);
+    const todo = cl ? sound.filter(it => cl.mine.has(it.n) || !cl.taken.some(t => t.it === it)) : sound;
     if (cl) for (const t of cl.taken) lines.push(`${t.it.n}. ${t.it.company}: left out. ${claimWhere(t.c).replace(/^./, ch => ch.toUpperCase())} ${t.c.state === "applying" ? "is applying to it now" : t.c.state === "waiting" ? "has a question about it for you" : "already filled it in"}.`);
     filling.set(id, todo.map(it => it.n)); render();
-    const slugs = new Map(todo.map(it => [it.n, packetSlug(it)]));
-    // The jobs behind a sign-in and the rest go in two runs, each in its own session (see laneSess). The sign-in ones go
-    // first, so you can sign in while the others are being filled. Apply again for one job carries on that job's session.
-    const own = extra && todo.length === 1 ? ownSess(st[todo[0].n]) : "";
-    const lanes = [["signin", todo.filter(inSignin)], ["plain", todo.filter(it => !inSignin(it))]].filter(l => l[1].length);
-    for (let li = 0; li < lanes.length; li++){
-      const [lane, part] = lanes[li];
-      filling.set(id, lanes.slice(li).flatMap(l => l[1]).map(it => it.n)); fillPhase = "prep"; render();
-      const p1 = await claudeRun("prepare.md", prepBrief(part, slugs, extra, cv, profile, mode, docs), {chrome:true, edit:"./packets/**", sess: own || laneSess(lane)});
-      laneSave(lane, p1.sid, own ? 0 : part.length);
+    // One job at a time, each with its own Claude session and its own folder: what one employer's page says never reaches
+    // another employer's form or files. The ones behind a sign-in go first, so you can sign in while the others are being
+    // filled. Apply again for one job carries on that job's session, which has its tab.
+    const order = todo.filter(inSignin).concat(todo.filter(it => !inSignin(it)));
+    for (let i = 0; i < order.length; i++){
+      const it = order[i], was = extra ? st[it.n] : null, rel = was && /^packets\/[\w-]+$/.test(was.dir || "") ? was.dir : "packets/" + packetSlug(it);
+      filling.set(id, order.slice(i).map(x => x.n)); fillPhase = "prep"; render();
+      const {pdir, sep, docs} = await jobFolder(id, it, rel, cv, mode), files = ["cover.html", "answers.md"].concat(mode === "tailor" ? ["resume.html"] : []);
+      const p1 = await claudeRun("prepare.md", prepBrief(it, extra, cv, profile, mode, docs), {chrome:CHROME_LOOK, dir:rel, files, sess: ownSess(was)});
+      const x = p1.res.jobs.find(j => Number(j && j.n) === it.n) || (p1.res.jobs.length === 1 ? p1.res.jobs[0] : null);
+      if (!x){ lines.push(`${it.n}. ${it.company}: Claude didn't say. Check its tab in Chrome.`); tell(); continue; }
+      const formOf = y => { const u = safeUrl(y && y.form_url); return u && linkOk(u) ? u : ""; };
+      const wait = x.status === "signin"; // its form sits behind a sign-in: its files are made, then it waits for you
+      if (x.status !== "ready" && !wait){
+        const q = x.status === "question" && questionsOf(x).length > 0, qs = q ? questionsOf(x) : [], s = {status: q ? "question" : "skipped", questions: qs, question: qs.map(y => y.q).join("; "), note: clip(x.note, 200), sess: p1.sid, dir: rel};
+        put(it, s); if (!q) logApp(it, s); tell(); continue;
+      }
       fillPhase = "pdf"; render();
-      const go = [];
-      for (const x of p1.res.jobs){
-        const it = part.find(j => j.n === Number(x && x.n)); if (!it) continue;
-        const wait = x.status === "signin"; // its form sits behind a sign-in: its files are made, then it waits for you
-        if (x.status !== "ready" && !wait){ const q = x.status === "question" && questionsOf(x).length > 0, qs = q ? questionsOf(x) : [], s = {status: q ? "question" : "skipped", questions: qs, question: qs.map(y => y.q).join("; "), note: clip(x.note, 200), sess: p1.sid}; put(it, s); if (!q) logApp(it, s); continue; }
-        const rel = "packets/" + slugs.get(it.n), pdir = dir + sep + "packets" + sep + slugs.get(it.n);
-        let resume = cv.path, note = "";
-        if (mode === "tailor"){
-          try {
-            if (!(await desk.fs.exists(pdir + sep + "resume.html"))) throw new Error("no resume");
-            resume = pdir + sep + cv.name; await toPdf(pdir + sep + "resume.html", resume);
-            if ((await pdfPages(resume)) > 1) throw new Error("too long");
-          } catch (e){ resume = cv.path; note = `Its tailored resume ${String(e && e.message) === "too long" ? "came out longer than a page" : "couldn't be made"}, so it got your CV as it is.`; }
-        }
-        let cover = "";
-        if (await desk.fs.exists(pdir + sep + "cover.html")){ cover = pdir + sep + "Cover_Letter.pdf"; await toPdf(pdir + sep + "cover.html", cover).catch(() => { cover = ""; }); }
-        if (wait){ put(it, {status:"signin", site: clip(x.site, 30), form: safeUrl(x.form_url) || "", note, rel, resume, cover, answers: pdir + sep + "answers.md", sess: p1.sid}); continue; }
-        go.push({it, x, rel, pdir, resume, cover, note});
+      const resume = pdir + sep + cv.name; let note = "";
+      if (mode === "tailor"){
+        try {
+          if (!(await desk.fs.exists(pdir + sep + "resume.html"))) throw new Error("no resume");
+          await toPdf(pdir + sep + "resume.html", resume);
+          if ((await pdfPages(resume)) > 1) throw new Error("too long");
+        } catch (e){ await copyTo(cv.path, resume); note = `Its tailored resume ${String(e && e.message) === "too long" ? "came out longer than a page" : "couldn't be made"}, so it got your CV as it is.`; }
       }
-      tell(); // what the first step found: answer or sign in while the forms are being filled
-      if (go.length){
-        fillPhase = "fill"; go.forEach(g => reached.add(g.it.n)); render();
-        const p2 = await claudeRun("fill.md", fillBrief(go, docs, dir, sep), {chrome:true, edit:"./packets/**", sess:p1.sid});
-        laneSave(lane, p2.sid, 0);
-        for (const g of go){
-          const x = p2.res.jobs.find(y => Number(y && y.n) === g.it.n);
-          if (!x){ lines.push(`${g.it.n}. ${g.it.company}: Claude didn't say. Check its tab in Chrome.`); continue; }
-          const status = x.status === "question" && !questionsOf(x).length ? "failed" : ["submitted", "review", "question", "skipped", "failed", "signin"].includes(x.status) ? x.status : "failed", qs = status === "question" ? questionsOf(x) : [];
-          const written = status === "review" ? (Array.isArray(x.written) ? x.written : []).filter(w => w && w.q && w.a).slice(0, 8).map(w => ({q: clip(w.q, 200), a: String(w.a).trim().slice(0, 3000)})) : [];
-          const s = {status, questions: qs, question: qs.map(y => y.q).join("; "), note: status === "failed" ? clip(x.note, 200) || "Claude didn't say why." : [g.note, clip(x.note, 200)].filter(Boolean).join(" "), written,
-            sess: p2.sid || p1.sid, resume: g.resume, cover: g.cover, answers: g.pdir + sep + "answers.md", form: safeUrl(x.form_url) || safeUrl(g.x.form_url) || "",
-            ...(status === "signin" ? {site: clip(x.site, 30), rel: g.rel} : {})};
-          put(g.it, s);
-          if (["submitted", "review", "skipped"].includes(status)) logApp(g.it, s);
-          if (status === "submitted") packetToDrive(g.it, s);
-        }
-      }
+      let cover = "";
+      if (await desk.fs.exists(pdir + sep + "cover.html")){ cover = pdir + sep + "Cover_Letter.pdf"; await toPdf(pdir + sep + "cover.html", cover).catch(() => { cover = ""; }); }
+      if (wait){ put(it, {status:"signin", site: clip(x.site, 30), form: formOf(x), note, rel, resume, cover, answers: pdir + sep + "answers.md", sess: p1.sid}); tell(); continue; }
+      fillPhase = "fill"; reached.add(it.n); render();
+      const p2 = await claudeRun("fill.md", fillBrief({it, pdir, resume, cover}, docs, sep), {chrome:CHROME_FILL, dir:rel, files:["answers.md"], sess:p1.sid});
+      const y = p2.res.jobs.find(j => Number(j && j.n) === it.n) || (p2.res.jobs.length === 1 ? p2.res.jobs[0] : null);
+      if (!y){ lines.push(`${it.n}. ${it.company}: Claude didn't say. Check its tab in Chrome.`); tell(); continue; }
+      const status = y.status === "question" && !questionsOf(y).length ? "failed" : ["submitted", "review", "question", "skipped", "failed", "signin"].includes(y.status) ? y.status : "failed", qs = status === "question" ? questionsOf(y) : [];
+      const written = status === "review" ? (Array.isArray(y.written) ? y.written : []).filter(w => w && w.q && w.a).slice(0, 8).map(w => ({q: clip(w.q, 200), a: String(w.a).trim().slice(0, 3000)})) : [];
+      const s = {status, questions: qs, question: qs.map(z => z.q).join("; "), note: status === "failed" ? clip(y.note, 200) || "Claude didn't say why." : [note, clip(y.note, 200)].filter(Boolean).join(" "), written,
+        sess: p2.sid || p1.sid, dir: rel, resume, cover, answers: pdir + sep + "answers.md", form: formOf(y) || formOf(x),
+        ...(status === "signin" ? {site: clip(y.site, 30), rel} : {})};
+      put(it, s);
+      if (["submitted", "review", "skipped"].includes(status)) logApp(it, s);
+      if (status === "submitted") packetToDrive(it, s);
+      tell();
     }
     if ([...final.values()].includes("submitted") && folderId) lines.push(`What each one sent is in Applications, in your ${folderName} folder in Google Drive.`);
     if (lines.length || !told) addFillMsg(key, lines.length ? lines.join("\n\n") : "Nothing was done. Check the tabs in Chrome.");
@@ -183,17 +179,17 @@ async function continueSignin(v, n, extra){
   let ok = false;
   try {
     if (!(await hasChrome())){ chromeHere = {err:"nochrome"}; throw new Error("Chrome isn't set up on this computer yet. The steps are at the top of this page"); }
-    const {dir, sep} = await workDir(), profile = await loadProfile(), docs = await docsHere(), cv = await cvHere();
-    const resume = s0.resume && (await desk.fs.exists(s0.resume)) ? s0.resume : cv && cv.path;
-    if (!resume) throw new Error("Pick your CV first. The step is at the top of this page");
+    const profile = await loadProfile(), cv = await cvHere();
+    if (!cv) throw new Error("Pick your CV first. The step is at the top of this page");
+    const {pdir, sep, docs} = await jobFolder(id, it, s0.rel, cv, ""), resume = pdir + sep + cv.name;
+    if (!(await desk.fs.exists(resume))) await copyTo(s0.resume && (await desk.fs.exists(s0.resume)) ? s0.resume : cv.path, resume);
     const cover = s0.cover && (await desk.fs.exists(s0.cover)) ? s0.cover : "";
-    const p = await claudeRun("fill.md", signinBrief({it, rel: s0.rel, resume, cover, site: s0.site, form: s0.form}, docs, dir, sep, extra, profile), {chrome:true, edit:"./packets/**", sess: ownSess(s0) || laneSess("signin")});
-    laneSave("signin", p.sid, 0);
-    const x = p.res.jobs.find(y => Number(y && y.n) === n) || {}, qs = x.status === "question" ? questionsOf(x) : [];
+    const p = await claudeRun("fill.md", signinBrief({it, pdir, resume, cover, site: s0.site, form: s0.form}, docs, sep, extra, profile), {chrome:CHROME_FILL, dir:s0.rel, files:["answers.md"], sess: ownSess(s0)});
+    const x = p.res.jobs.find(y => Number(y && y.n) === n) || (p.res.jobs.length === 1 && p.res.jobs[0]) || {}, qs = x.status === "question" ? questionsOf(x) : [];
     const status = qs.length ? "question" : x.status === "review" || x.status === "skipped" ? x.status : "signin"; // anything else: it keeps waiting, and says why
     const wait = status !== "signin" ? "" : x.status === "signin" ? "signin" : x.status === "blocked" ? "check" : "failed";
     const written = status === "review" ? (Array.isArray(x.written) ? x.written : []).filter(w => w && w.q && w.a).slice(0, 8).map(w => ({q: clip(w.q, 200), a: String(w.a).trim().slice(0, 3000)})) : [];
-    const s = {...s0, status, wait, questions: qs, question: qs.map(y => y.q).join("; "), note: clip(x.note, 200), written, sess: p.sid, resume, cover, form: safeUrl(x.form_url) || s0.form || "", at: Date.now()};
+    const s = {...s0, status, wait, questions: qs, question: qs.map(y => y.q).join("; "), note: clip(x.note, 200), written, sess: p.sid, resume, cover, form: (safeUrl(x.form_url) && linkOk(safeUrl(x.form_url)) ? safeUrl(x.form_url) : "") || s0.form || "", at: Date.now()};
     const st = fillState(id); st[n] = s; lsSet("fill:" + id, JSON.stringify(st));
     if (status === "question"){ const a = numsIn("answered", id); a.delete(n); saveNums("answered", id, a); }
     if (status === "review" || status === "skipped") logApp(it, s);
