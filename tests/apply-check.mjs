@@ -20,7 +20,7 @@ const PIECES = [
   "let resumeMaking", "function resumeMode(){", "async function driveResume(h){", "const DRIVE_MARK", "const driveHtml = ", "const htmlSha = ", "async function resumeNote(", "async function noteState(", "async function adoptCopy(", "async function resumeReady(", "const resumeMade = ", "let resumeStart", "const makeTime = ", "const makingHtml = ",
   "function makingTick(){", "function makingStart(){", "async function makeResume(){", "async function approveResume(){", "function useCvAsIs(){", "async function checkChromeHere(){",
   "const APPLY_ROWS", "function applySetup(){", "function applyOpen(", "function applyCardHtml(){", "let applyCard", "function applyWatch(", "function applyTick(){",
-  "const SIGN_IN_EXT", "const CV_PICK", "function chromeSteps(kind){", "function renderAccess(){", "function resumeHtml(){", "async function loadResume(){", "const noAccess", "const NO_ACCESS",
+  "const SIGN_IN_EXT", "const CV_PICK", "function chromeSteps(kind){", "function renderAccess(){", "function newerCardHtml(){", "let resumeNewer", "let answersNewer", "function resumeHtml(){", "async function loadResume(){", "const noAccess", "const NO_ACCESS",
   "const PRESS_AGE", "let applyPress", "function pressGet(){", "function pressSet(", "const pressSave = ", "async function applyGate(", "async function goApply(){", "function numsIn(kind, id){", "const saveNums = ",
   "const HOLD_FOR", "function openJobs(id, items){", "function wrow(", "const plural = ", "const esc = ", "const calm = ",
 ];
