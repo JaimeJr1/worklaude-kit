@@ -271,14 +271,12 @@ await check("opens under the content policy: results, tabs, light and dark, the 
 
 // 3. The name
 await check("the name shown is wlHost.name; the Drive folder, the routines' prompts and older routines' text stay", {triggers: [{id: "trig_Other", name: "Another routine", enabled: true, cron_expression: "0 1 * * *", created_at: "2026-01-01T00:00:00Z", mcp_connections: [], job_config: {ccr: {environment_id: "env_test"}}}]}, async p => {
-  await p.until("the first screen", `document.querySelector('[data-wiz]')`);
+  await p.until("the first screen", `document.querySelector('[data-six="next"]')`);
   const seen = await p.run(`({title: document.title, brand: (document.querySelector(".brand") || {}).innerText, nav: document.querySelector("#nav").getAttribute("aria-label"), host: wlHost.name})`);
   must(seen.title === "Workamigo" && seen.nav === "Workamigo" && /Workamigo/.test(seen.brand || ""), "the name is " + JSON.stringify(seen));
   must(!/Worklaude/.test(await p.run(`document.querySelector("main").innerText`)), "the first screen still says Worklaude");
-  await p.press('[data-wiz="next"]');
-  await p.press('[data-wiz="cc"]');
-  await p.until("Claude Code is ready", `/Claude Code is ready/.test(document.querySelector("#setup").innerText)`);
-  await p.press('[data-wiz="next"]');
+  await p.run(`newWiz(2); wiz.manual = true; saveWiz(); render(); 1`); // the screens that Add a routine uses
+  if (!(await p.run(`document.getElementById("w-pick-job-shortlist").checked`))) await p.press("label.pick:has(#w-pick-job-shortlist)");
   for (const id of ["inbox-watch", "morning-brief", "weekly-review"]){ if (await p.run(`document.getElementById("w-pick-${id}").checked`)) await p.press(`label.pick:has(#w-pick-${id})`); }
   await p.press('[data-wiz="next"]');
   await p.until("the form", `document.querySelector('[data-wiz="about"]')`);

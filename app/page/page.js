@@ -4484,6 +4484,7 @@ function build(box){
   const q = c => box.querySelector(c), s = {box, key: "", screen: "", pic: "", vals: "", party: false, shown: null, frame: 0, timers: new Set(), made: new Set(), sheet: q("style"), left: q(".six-left"),
     prog: q(".six-prog"), pct: q(".six-pct"), num: q(".six-pct b"), more: q(".six-pct span"), steps: [...box.querySelectorAll(".six-steps li")], body: q(".six-body"), picEl: q(".six-pic"), foot: q(".six-foot"), q: null, m: null, fk: ""};
   s.b = {h: q(".six-h"), sub: q(".six-sub"), note: q(".six-note"), rows: q(".six-rows"), drop: q(".six-dropbox"), fields: q(".six-fields"), more: q(".six-more"), err: q(".six-errbox"), links: q(".six-links")};
+  s.b.more.addEventListener("focusout", e => { if (s.pending && !s.b.more.contains(e.relatedTarget)) later(s, () => { if (s.pending && !s.b.more.contains(document.activeElement)){ s.key = ""; sixDraw(box, s.v); } }, 0); });
   return s;
 }
 const later = (s, fn, ms) => { const id = setTimeout(() => { s.timers.delete(id); fn(); }, ms); s.timers.add(id); };
@@ -4566,8 +4567,13 @@ function sixDraw(box, v){
     const drop = v.drop ? `<label class="six-drop"><input type="file" id="six-file" accept=".pdf,.docx,.txt,.md"><b>Drop your CV here</b><span>PDF, Word or text</span><em>Choose file</em></label>` : "";
     if (b.drop._h !== drop){ b.drop._h = drop; b.drop.innerHTML = drop; } b.drop.hidden = !drop;
     fields(s, fl); b.fields.hidden = !fl.length;
-    const more = str(v.more), mk = str(v.moreTitle) + "\0" + more;
-    if (b.more._h !== mk){ b.more._h = mk; setText(b.more.firstElementChild, str(v.moreTitle) || "More"); b.more.lastElementChild.innerHTML = more; } b.more.hidden = !more;
+    const more = str(v.more); setText(b.more.firstElementChild, str(v.moreTitle) || "More"); s.v = v;
+    if (b.more._h !== more){
+      if (b.more.contains(document.activeElement)) s.pending = true; // not under somebody typing: it is drawn once the keyboard leaves
+      else { const was = b.more.open, grp = new Set([...b.more.querySelectorAll("details[data-grp][open]")].map(d => d.dataset.grp)); b.more._h = more; s.pending = false;
+        b.more.lastElementChild.innerHTML = more; b.more.open = was; b.more.querySelectorAll("details[data-grp]").forEach(d => d.open = grp.has(d.dataset.grp)); }
+    }
+    b.more.hidden = !more;
     const err = str(v.err), ek = err; if (b.err._h !== ek){ b.err._h = ek; b.err.innerHTML = err ? `<p class="six-err" role="alert">${esc(err)}</p>` : ""; } b.err.hidden = !err;
     links.forEach((l, i) => { let e = b.links.children[i]; if (!e) e = b.links.appendChild(btn("six-link", "")); e.dataset.six = str(l && l.act); setText(e, str(l && l.label)); }); trim(b.links, links.length); b.links.hidden = !links.length;
     slot(s, "q", v.quiet, "six-quiet"); slot(s, "m", v.main, "six-go");
