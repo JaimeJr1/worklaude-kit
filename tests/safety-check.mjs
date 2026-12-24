@@ -1,0 +1,110 @@
+// Safety checks for the page: hostile job pages, the job link rules, text taken from postings. It cuts the real code out
+// of worklaude.html and runs it against stand-ins (no network, no curl). Prints ok / FAIL; exits 1 on a failure.
+//   node tests/safety-check.mjs
+import { readPage } from "./piece.mjs";
+const page = readPage();
+let bad = 0;
+const ok = (name, yes, got) => { console.log((yes ? "ok   " : "FAIL ") + name + (yes ? "" : "  got " + (typeof got === "string" ? got : JSON.stringify(got)))); if (!yes) bad++; };
+const is = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), got);
+const between = (a, b) => { const i = page.indexOf("\n" + a), j = page.indexOf("\n" + b, i + 1); if (i < 0 || j < 0) throw new Error("not in the page: " + a + " .. " + b); return page.slice(i + 1, j); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const time = async f => { const t = Date.now(); const v = await f(); return [v, Date.now() - t]; };
+
+// ---- the job link code (04), with a made-up computer: `site` says what each address answers
+function linkCode(site, extra = {}){
+  const calls = [], store = new Map(), spawn = (cmd, args) => {
+    calls.push({cmd, args});
+    const url = args[args.length - 1], a = site(url) || {code: 404, body: ""};
+    const h = {data: [], close: [], error: []}, child = {
+      stdout: {on: (e, f) => h.data.push(f)}, on: (e, f) => (h[e] = h[e] || []).push(f), stdin: {end: () => Promise.resolve()},
+      kill: () => { child.killed = true; setImmediate(() => h.close.forEach(f => f())); return Promise.resolve(); }, killed: false
+    };
+    if (!a.hang) setImmediate(() => { h.data.forEach(f => f(String(a.body || "") + "\n" + a.code + " " + (a.redirect || ""))); h.close.forEach(f => f()); });
+    return child;
+  };
+  const src = between("const LINK_OK_RE", "let sitesCopied") + "\nreturn {linkOk, curlGet, checkLink, pageText, queueLinks, checkOnPress, linksMap, linkBusy, JOB_SITES, jobUnchecked, uncheckedHere};";
+  const lib = new Function("desk", "CURL", "setTimeout", "lsGet", "lsSet", "canChat", "render", "keepFacts", "factsMap", "toEnglish", "translatePostings", "otherClaim", "filling", "isShortlist2",
+    "let access = 'granted'; const jobTitles = new Map();\n" + src)({childProcess: {spawn}}, () => "curl", (f, ms) => setTimeout(f, ms / 100), k => store.get(k) || null, (k, v) => store.set(k, v), () => true, () => {}, extra.keepFacts || (() => {}),
+    () => ({}), new Map(), () => {}, () => null, new Map());
+  return {...lib, calls, store};
+}
+const CONTRACT = ["-g", "-s", "-m", "15", "--proto", "=https", "-A", "Mozilla/5.0", "-w", "\\n%{http_code} %{redirect_url}"];
+
+// F2: a hostile page must not freeze the window
+{
+  const L = linkCode(() => null);
+  for (const [name, bit] of [["<script repeated", "<script "], ["< repeated", "<"], ["<style repeated", "<style "], ["<!-- repeated", "<!--"], ["&#x repeated", "&#x1"]]){
+    const hostile = bit.repeat(Math.ceil(3e6 / bit.length)), [t, ms] = await time(() => L.pageText(hostile));
+    ok("pageText on 3 MB of " + name + " is quick (" + ms + " ms)", ms < 500 && typeof t === "string", ms);
+  }
+  is("pageText still reads words, scripts out, entities in", L.pageText('<p>nicht mehr verf&uuml;gbar</p><script>"no longer available"</script><style>.a{}</style> <b>x</b>'), "nicht mehr verfügbar x");
+  ok("pageText cuts the text before reading it", L.pageText("a".repeat(2e6)).length <= 5e5);
+  // a whole check of a hostile page: the closed-words pattern and the page's facts are quick too
+  const evil = "<script ".repeat(4e5) + "<".repeat(2e5);
+  const E = linkCode(u => ({code: 200, body: evil}), {keepFacts: (u, text) => { const f = new Function(between("function postingFacts(", "let jobFacts") + "; return postingFacts;")(); f(text, u); }});
+  const [r, ms] = await time(() => E.checkLink("https://example.com/job/1"));
+  ok("checking a hostile page ends quickly (" + ms + " ms)", ms < 1500, ms);
+}
+
+// F13: the contract with the app, one request at a time, redirects followed by hand
+{
+  const hops = {};
+  const L = linkCode(u => hops[u] || {code: 200, body: "<p>hello</p>"});
+  hops["https://a.example.com/1"] = {code: 301, redirect: "https://b.example.com/2"};
+  hops["https://b.example.com/2"] = {code: 200, body: "the page"};
+  let r = await L.curlGet("https://a.example.com/1");
+  is("curlGet follows a redirect and returns the last address", [r.code, r.last, r.text], [200, "https://b.example.com/2", "the page"]);
+  is("curl got exactly the fixed arguments, link last, one request each", L.calls.map(c => c.args), [[...CONTRACT, "https://a.example.com/1"], [...CONTRACT, "https://b.example.com/2"]]);
+  ok("no -L, no --max-redirs", L.calls.every(c => !c.args.includes("-L") && !c.args.includes("-sL") && !c.args.includes("--max-redirs")));
+  for (const bad of ["http://b.example.com/", "https://127.0.0.1/x", "https://10.0.0.2/x", "https://intranet/x", "https://printer.local/x", "https://x.corp/", "https://x.intranet/", "https://x.private/", "https://x.localdomain/", "https://x.onion/", "https://me@b.example.com/", "https://localhost/x"]){
+    const M = linkCode(u => u === "https://a.example.com/1" ? {code: 302, redirect: bad} : {code: 200, body: "secret"});
+    r = await M.curlGet("https://a.example.com/1");
+    ok("a redirect to " + bad + " is not followed", r.code === 0 && M.calls.length === 1, [r.code, M.calls.length]);
+  }
+  for (const bad of ["https://x.corp/a", "https://x.intranet/a", "https://x.private/a", "https://x.localdomain/a", "https://x.onion/a"]) ok("linkOk refuses " + bad, !linkCodeOk(bad));
+  ok("linkOk still accepts a job board", linkCodeOk("https://jobs.lever.co/a/b"));
+  // a chain of redirects: 6 are followed, the 7th is not
+  const chain = n => u => { const k = Number(/\/(\d+)$/.exec(u)[1]); return k < n ? {code: 302, redirect: "https://a.example.com/" + (k + 1)} : {code: 200, body: "end"}; };
+  let C = linkCode(chain(6)); r = await C.curlGet("https://a.example.com/0");
+  is("6 redirects are followed", [r.code, C.calls.length], [200, 7]);
+  C = linkCode(chain(7)); r = await C.curlGet("https://a.example.com/0");
+  is("a 7th redirect is not followed", [r.code, C.calls.length], [0, 7]);
+  // 20 s in all (the test clock runs 100 times faster)
+  const slow = linkCode(() => ({hang: true})); const [h, ms] = await time(() => slow.curlGet("https://a.example.com/1"));
+  ok("a page that never answers ends as blocked, and curl is killed", h.code === 0 && ms < 1000, [h.code, ms]);
+  const noRedirect = linkCode(() => ({code: 200, body: "x"})); r = await noRedirect.curlGet("https://a.example.com/q?a=[1-3]");
+  ok("square brackets reach curl, which gets -g", noRedirect.calls[0].args[0] === "-g" && noRedirect.calls[0].args.at(-1).includes("[1-3]"));
+}
+function linkCodeOk(u){ return linkCode(() => null).linkOk(u); }
+
+// F13: what is opened without a press
+{
+  const seen = [];
+  const L = linkCode(u => { seen.push(u); return {code: 200, body: JSON.stringify({content: "<p>hi</p>"})}; });
+  const items = [
+    {url: "https://job-boards.greenhouse.io/acme/jobs/12", role: "A"}, {url: "https://jobs.lever.co/acme/0123456789abcdef0123456789abcdef0123", role: "B"},
+    {url: "https://careers.attacker.example/job/1?d=SECRET", role: "C"}, {url: "https://acme.com/careers/x?gh_jid=77&d=SECRET", role: "D"},
+    {url: "https://evil.example/https://boards.greenhouse.io/x", role: "E"}, {url: "https://greenhouse.io.evil.example/a", role: "F"}, {url: "https://notgreenhouse.io/a", role: "G"}];
+  L.queueLinks(items);
+  for (let i = 0; i < 100 && L.linkBusy.size; i++) await wait(20);
+  ok("job boards are checked by themselves, through their API", seen.some(u => u.startsWith("https://boards-api.greenhouse.io/v1/boards/acme/jobs/12")) && seen.some(u => u.startsWith("https://api.lever.co/v0/postings/acme/")), seen);
+  ok("no other site is asked without a press", seen.every(u => /^https:\/\/(boards-api\.greenhouse\.io|api\.lever\.co)\//.test(u)), seen);
+  ok("a gh_jid link may ask Greenhouse, never the company's page", seen.some(u => u.includes("/boards/acme/jobs/77")) && !seen.some(u => u.includes("acme.com")), seen);
+  ok("no link's data reaches anyone else", !seen.some(u => /SECRET|attacker|evil/.test(u)), seen);
+  const m = L.linksMap();
+  ok("the other links say 'not checked yet', not closed", m["https://careers.attacker.example/job/1?d=SECRET"].s === "unknown" && m["https://careers.attacker.example/job/1?d=SECRET"].ask === true, m);
+  ok("a company's gh_jid page that Greenhouse did not know is 'not checked yet' too", m["https://acme.com/careers/x?gh_jid=77&d=SECRET"].ask === true || m["https://acme.com/careers/x?gh_jid=77&d=SECRET"].s === "open", m["https://acme.com/careers/x?gh_jid=77&d=SECRET"]);
+  // a press checks it
+  seen.length = 0;
+  await L.checkOnPress({url: "https://careers.attacker.example/job/1?d=SECRET", role: "C"});
+  ok("opening the job checks its own page", seen.length === 1 && seen[0].startsWith("https://careers.attacker.example/job/1"), seen);
+  ok("the answer is kept", L.linksMap()["https://careers.attacker.example/job/1?d=SECRET"].ask !== true, L.linksMap());
+  // before its page is read, the link is marked unknown, so a page that hangs is not read again at the next start
+  const hang = linkCode(() => ({hang: true})); hang.queueLinks([{url: "https://jobs.lever.co/acme/0123456789abcdef0123456789abcdef0123", role: "B"}]);
+  await wait(30);
+  const saved = JSON.parse(hang.store.get("joblinks") || "{}");
+  ok("a link is stored as unknown before its page is read", saved["https://jobs.lever.co/acme/0123456789abcdef0123456789abcdef0123"] && saved["https://jobs.lever.co/acme/0123456789abcdef0123456789abcdef0123"].s === "unknown", saved);
+}
+
+if (bad){ console.log("\n" + bad + " failed"); process.exit(1); }
+console.log("\nall passed");

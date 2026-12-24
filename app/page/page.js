@@ -356,17 +356,22 @@ async function checkClaudeHere(){
   if (next === "ok"){ findRuns(); upgradeShortlists(); } // run links that couldn't be looked up before
   if (JSON.stringify(next) !== before) render();
 }
-// Job links: every shortlist link is opened from this computer before the job shows, and jobs that have closed are
-// hidden. Greenhouse, Lever, Workday and SmartRecruiters say through their public job APIs whether a job is still open.
-// Any other link is opened and read: a missing page (Ashby's answer 404 once a job is gone), a jump to an error page or
-// to a general jobs page, a SAP SuccessFactors job page without its job, or words like "job not found" in English,
-// German, French, Spanish, Italian, Dutch or Portuguese. A page that can't be read (blocked, or drawn by script) is
-// marked "Not checked" instead. Only the link itself is sent, to the site it points at.
+// Job links: shortlist links on the known job boards (JOB_SITES) are checked by themselves, before the job shows, and jobs
+// that have closed are hidden. Greenhouse, Lever, Workday and SmartRecruiters say through their public job APIs whether
+// a job is still open. A link on any other site comes from a cloud run that read strangers' pages, so it is not opened
+// until the person opens that job or presses Apply (the row says "Not checked yet"); only a Greenhouse question for a
+// gh_jid link is asked by itself, and that goes to Greenhouse. A page that is opened is read: a missing page (Ashby's
+// answer 404 once a job is gone), a jump to an error page or to a general jobs page, a SAP SuccessFactors job page
+// without its job, or words like "job not found" in English, German, French, Spanish, Italian, Dutch or Portuguese.
+// A page that can't be read (blocked, or drawn by script) is marked "Not checked" instead.
 const LINK_OK_RE = /^https:\/\/[A-Za-z0-9.-]+([\/?#][\x21-\x7E]*)?$/; // curl gets it as one argument, with no shell in between
 const CLOSED_RE = /no longer (accepting|available|active|open|listed)|(job|position|posting|page) (was )?not found|(position|job|role) (has been )?(filled|closed)|this (job|position|posting|role) (has )?(closed|expired|been (removed|taken down))|this (job|position|posting|role|vacancy|listing|opportunity)( posting| listing)? has (closed|expired|been (removed|taken down|filled))|there are currently no open positions? matching your search|job (has )?expired|may have been taken down|(job|position|posting|vacancy) you('re| are) looking for (is no longer|could not be found|was not found|does not exist|doesn't exist)|\b(diese|die) (stelle|stellenanzeige|stellenangebot|stellenausschreibung|ausschreibung|anzeige|position|vakanz|jobanzeige)\b[^.!?,;:]{0,40}\bnicht (mehr )?(verfügbar|anzeigen|aktiv|online|ausgeschrieben)|\b(stelle|position|vakanz) (ist|wurde) (bereits |schon )?(besetzt|vergeben)|bewerbungsfrist (ist )?(abgelaufen|beendet)|\b(cette|l['’]) ?(offre|annonce)[^.!?,;:]{0,40}(n['’]est plus|a été pourvue|est pourvue|a expiré|est expirée|n['’]existe plus)|\b(ce|le) poste[^.!?,;:]{0,40}(n['’]est plus|a été pourvu|est pourvu|n['’]existe plus)|\b(esta|la) (oferta|vacante|posici[oó]n)( de (empleo|trabajo))?[^.!?,;:]{0,40}(ya no (est[aá]|se encuentra) (disponible|activa)|no est[aá] disponible|ha (expirado|caducado|finalizado|sido cubierta|sido cerrada)|ya no existe|est[aá] cerrada)|\b(este|el) (puesto|empleo|anuncio)[^.!?,;:]{0,40}(ya no (est[aá]|se encuentra) disponible|ha (expirado|caducado|sido cubierto|sido cerrado)|ya no existe)|\b(questa|quest['’]|l['’]) ?(offerta|posizione|annuncio)[^.!?,;:]{0,40}(non (è|e) più (disponibile|attiv[ao]|valid[ao])|(è|e) (scadut[ao]|chius[ao]))|\b(deze|de) vacature[^.!?,;:]{0,40}(niet meer (beschikbaar|actief|online)|is (gesloten|vervuld|verlopen))|\b(esta|a) (vaga|oferta)[^.!?,;:]{0,40}(não está (mais )?disponível|já não está disponível|foi encerrada|está encerrada|expirou|foi preenchida)/i;
 const ENTITIES = {nbsp:" ", amp:"&", apos:"'", quot:'"', rsquo:"’", lsquo:"‘", auml:"ä", ouml:"ö", uuml:"ü", szlig:"ß", eacute:"é", egrave:"è", ecirc:"ê", agrave:"à", acirc:"â", ccedil:"ç", ocirc:"ô", ucirc:"û", icirc:"î", aacute:"á", iacute:"í", oacute:"ó", uacute:"ú", ntilde:"ñ", ograve:"ò", igrave:"ì", ugrave:"ù", atilde:"ã", otilde:"õ"};
 function pageText(h){ // the words a person sees: no scripts, styles or tags, and &uuml; read as ü
-  return String(h).replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]*>/g, " ")
+  h = String(h).slice(0, 5e5); // a page is cut here before any pattern runs on it
+  // scripts and styles are cut out by splitting, one pattern from start to end tag can take minutes on a broken page
+  h = h.split(/<(?=\/?(?:script|style|noscript|template)\b)/i).map((p, i) => { if (!i) return p; if (p[0] !== "/") return ""; const k = p.indexOf(">"); return k < 0 ? "" : p.slice(k + 1); }).join(" ");
+  return h.replace(/<[^<>]*>/g, " ")
     .replace(/&#(x[0-9a-f]+|\d+);/gi, (s, n) => { const c = /^x/i.test(n) ? parseInt(n.slice(1), 16) : Number(n); return c > 0 && c <= 0x10ffff ? String.fromCodePoint(c) : " "; })
     .replace(/&([a-z]+);/gi, (s, n) => ENTITIES[n.toLowerCase()] || s).replace(/\s+/g, " ").trim();
 }
@@ -375,10 +380,15 @@ let jobLinks = null; // url -> {s:"open"|"dead"|"unknown", at}
 const linkBusy = new Set(), linkQueue = [];
 let draining = false;
 function linksMap(){ if (!jobLinks){ try { jobLinks = JSON.parse(lsGet("joblinks") || "{}") || {}; } catch { jobLinks = {}; } } return jobLinks; }
-const linkOk = u => { const c = curlUrl(u); if (c.length > 2000 || !LINK_OK_RE.test(c)) return false; const h = c.slice(8).split(/[\/?#]/)[0].toLowerCase(); return /\.([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(h) && !/(^|\.)(localhost|local|internal|lan|home|arpa)$/.test(h); }; // a named site, never this computer or its network
+const linkOk = u => { const c = curlUrl(u); if (c.length > 2000 || !LINK_OK_RE.test(c)) return false; const h = c.slice(8).split(/[\/?#]/)[0].toLowerCase(); return /\.([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(h) && !/(^|\.)(localhost|local|localdomain|internal|lan|home|corp|intranet|private|arpa|onion)$/.test(h); }; // a named site, never this computer or its network
+const jobSiteHost = u => curlUrl(u).slice(8).split(/[\/?#]/)[0].toLowerCase();
+const onJobSite = u => { const h = jobSiteHost(u); return JOB_SITES.some(d => { d = d.replace(/^\*\./, ""); return h === d || h.endsWith("." + d); }); };
+const autoOk = u => linkOk(u) && onJobSite(u); // may be opened without a press
+const ghAsk = u => linkOk(u) && /[?&]gh_jid=\d+/.test(u); // a company's page for a Greenhouse job: Greenhouse may be asked by itself
 const isShortlist = r => !!r && (r.action === "fill" || r.action === "cover_letters" || /shortlist/.test(r.key || ""));
 function jobGone(it){ const x = it && it.url && linksMap()[it.url]; return !!x && x.s === "dead"; }
 function jobUnchecked(it){ const x = it && it.url && canChat() && access === "granted" && linksMap()[it.url]; return !!x && x.s === "unknown"; }
+const jobNotAsked = it => { const x = it && it.url && linksMap()[it.url]; return !!x && x.s === "unknown" && x.ask === true; } // its page waits for the person to open the job
 function uncheckedHere(v, it, done, asked){ // the job's row says "Not checked": nothing else is happening with it
   return isShortlist(v.r) && !done.has(it.n) && jobUnchecked(it) && it.status !== "review" && it.status !== "skipped" && it.status !== "signin" && !asked.has(it.n)
     && !(filling.get(v.listId) || []).includes(it.n) && !otherClaim(it);
@@ -395,44 +405,74 @@ function queueLinks(items){
   for (const it of items){
     if (!it.url || linkBusy.has(it.url) || !linkStale(it.url)) continue;
     if (!linkOk(it.url)){ m[it.url] = {s: "unknown", at: Date.now()}; mark = true; continue; } // not a link this computer opens: the job says "Not checked"
+    if (!autoOk(it.url) && !ghAsk(it.url)){ m[it.url] = {s: "unknown", ask: true, at: Date.now()}; mark = true; continue; } // not a job board: opened when the person opens the job
     linkBusy.add(it.url); linkQueue.push(it.url); jobTitles.set(curlUrl(it.url), it.role || "");
+    const was = m[it.url]; m[it.url] = was ? {...was, at: Date.now()} : {s: "unknown", ask: !autoOk(it.url) || undefined, at: Date.now()}; mark = true; // written before the page is read: one that hangs is not read again at the next start
   }
   if (mark) lsSet("joblinks", JSON.stringify(m));
   if (linkQueue.length && !draining) setTimeout(drainLinks, 0);
 }
+function saveLinkAnswer(u, s, ask){ const m = linksMap(); m[u] = ask ? {s: "unknown", ask: true, at: Date.now()} : {s: s || "unknown", at: Date.now()}; }
 async function drainLinks(){
   if (draining) return;
   draining = true;
   while (linkQueue.length){
     const batch = linkQueue.splice(0, 4), res = await Promise.all(batch.map(u => checkLink(u).catch(() => null)));
-    const m = linksMap();
-    batch.forEach((u, i) => { linkBusy.delete(u); m[u] = {s: res[i] || "unknown", at: Date.now()}; });
-    const keep = Object.entries(m).sort((a, b) => b[1].at - a[1].at).slice(0, 400); jobLinks = Object.fromEntries(keep);
+    batch.forEach((u, i) => { linkBusy.delete(u); saveLinkAnswer(u, res[i], res[i] === "ask"); });
+    const keep = Object.entries(linksMap()).sort((a, b) => b[1].at - a[1].at).slice(0, 400); jobLinks = Object.fromEntries(keep);
     lsSet("joblinks", JSON.stringify(jobLinks));
     render();
   }
   draining = false;
   translatePostings();
 }
-function curlGet(url){ // curl gets the link as one argument, with no shell in between, so no character in it is special
+async function checkOnPress(it){ // the person opened this job: a link on any other site is read now
+  const u = it && it.url;
+  if (!u || !canChat() || access !== "granted" || !linkOk(u) || linkBusy.has(u) || autoOk(u)) return;
+  const x = linksMap()[u];
+  if (x && !(x.s === "unknown" && x.ask)) return; // checked already
+  linkBusy.add(u); jobTitles.set(curlUrl(u), it.role || ""); render();
+  try { saveLinkAnswer(u, await checkLink(u, true).catch(() => null)); } finally { linkBusy.delete(u); }
+  lsSet("joblinks", JSON.stringify(linksMap()));
+  render(); translatePostings();
+}
+function curlOnce(url, setChild){ // one request, no redirect followed: {code, next, text}
   return new Promise(resolve => {
-    let head = "", tail = "", done = false, child = null, timer = null;
+    let head = "", tail = "", done = false, child = null;
     const finish = () => {
       if (done) return;
-      done = true; clearTimeout(timer);
-      const out = head + tail, i = out.lastIndexOf("\n"), [code, last] = out.slice(i + 1).split(" ");
-      resolve({code: Number(code) || 0, last: last || url, text: out.slice(0, Math.max(0, i))});
+      done = true;
+      const out = head + tail, i = out.lastIndexOf("\n"), [code, next] = out.slice(i + 1).split(" ");
+      resolve({code: Number(code) || 0, next: next || "", text: out.slice(0, Math.max(0, i))});
     };
-    timer = setTimeout(() => { if (child) child.kill().catch(() => {}); finish(); }, 20000);
-    try { child = desk.childProcess.spawn(CURL(), ["-sL", "-m", "15", "--max-redirs", "6", "--proto", "=https", "--proto-redir", "=https", "-A", "Mozilla/5.0", "-w", "\\n%{http_code} %{url_effective}", url]); }
+    try { child = desk.childProcess.spawn(CURL(), ["-g", "-s", "-m", "15", "--proto", "=https", "-A", "Mozilla/5.0", "-w", "\\n%{http_code} %{redirect_url}", url]); }
     catch { return finish(); }
+    setChild(child);
     child.stdout.on("data", c => { if (head.length < 3e6) head += c; else tail = (tail + c).slice(-600); });
     child.on("error", finish);
     child.on("close", finish);
     child.stdin.end().catch(() => {});
   });
 }
-async function checkLink(u){
+async function curlGet(url){ // curl gets the link as one argument, with no shell in between. Redirects are followed here, one by one: at most 6, each address checked like the first, 20 s in all
+  let child = null, over = false, last = url;
+  const timer = setTimeout(() => { over = true; if (child) try { child.kill().catch(() => {}); } catch {} }, 20000);
+  try {
+    for (let hop = 0; !over; hop++){
+      const r = await curlOnce(url, c => { child = c; });
+      if (over) break;
+      last = url;
+      if (r.code >= 300 && r.code < 400 && r.next){
+        const next = curlUrl(r.next);
+        if (hop >= 6 || !linkOk(next)) break; // too many, or somewhere this computer never opens: as if blocked
+        url = next; continue;
+      }
+      return {code: r.code, last: url, text: r.text};
+    }
+    return {code: 0, last, text: ""};
+  } finally { clearTimeout(timer); }
+}
+async function checkLink(u, byPerson){ // byPerson: the person opened this job or pressed Apply, so any site may be read
   u = curlUrl(u);
   const api = async url => {
     let r = await curlGet(url);
@@ -452,6 +492,7 @@ async function checkLink(u){
   m = /[?&]gh_jid=(\d+)/.exec(u); // a company's own page for a Greenhouse job: its Greenhouse board usually has the company's name
   const brand = m && (/^https:\/\/(?:[a-z0-9-]+\.)*?([a-z0-9-]+)\.(?:com|io|ai|co|org|net|dev|app|tech|co\.uk|de|fr|es|it|nl|eu)(?:[\/?#]|$)/i.exec(u) || [])[1];
   if (brand && (await api(`https://boards-api.greenhouse.io/v1/boards/${brand.toLowerCase()}/jobs/${m[1]}?pay_transparency=true`)) === "open") return "open";
+  if (!byPerson && !autoOk(u)) return "ask"; // the company's own page is opened only when the person opens the job
   const r = await curlGet(u);
   if (r.code === 404 || r.code === 410) return "dead";
   const path = x => String(x).replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase(), errPage = /\/(errorpage|error|404|not-?found|job-?not-?found)(\/|$)/;
@@ -1576,7 +1617,7 @@ async function recheckPicked(items){ // is each picked job still open? A closed 
   const mine = urls.filter(u => !linkBusy.has(u));
   mine.forEach(u => linkBusy.add(u)); render();
   for (let i = 0; i < urls.length; i += 4){
-    const batch = urls.slice(i, i + 4), res = await Promise.all(batch.map(u => checkLink(u).catch(() => null))), m = linksMap();
+    const batch = urls.slice(i, i + 4), res = await Promise.all(batch.map(u => checkLink(u, true).catch(() => null))), m = linksMap();
     batch.forEach((u, j) => { if (res[j]) m[u] = {s: res[j], at: Date.now()}; else if (!m[u]) m[u] = {s: "unknown", at: Date.now()}; }); // can't tell now: keep what the last check found
   }
   mine.forEach(u => linkBusy.delete(u));
@@ -5059,6 +5100,8 @@ const selected = (v, it) => !!sel && sel.id === v.listId && sel.n === it.n;
 function pickJob(id, n){ // on a small window the details open under the job, and a second press closes them
   sel = !wide() && sel && sel.id === id && sel.n === n ? null : {id, n};
   render(); if (wide()) $("right").scrollTop = 0;
+  const it = sel && lastView && lastView.listId === id ? lastView.items.find(x => x.n === n) : null;
+  if (it) checkOnPress(it); // a press: a link on a site that isn't a known job board is read now
 }
 function jobRow(v, it, done, no, asked, w){
   const id = v.listId, on = selected(v, it);
@@ -5070,7 +5113,7 @@ function jobRow(v, it, done, no, asked, w){
     : other ? ` <span class="asked" title="${esc(claimWhy(other))}">${esc(claimTag(other))}</span>`
     : asked.has(it.n) && !jobGone(it) ? ` <span class="asked">${!fillsHere(v.r) && v.r.action === "cover_letters" ? "Drafting letter" : "Applying"}</span>` : it.status === "skipped" ? ` <span class="asked" style="color:var(--faint)">Crossed off</span>`
     : isShortlist(v.r) && jobGone(it) ? ` <span class="asked" style="color:var(--faint)">Closed</span>`
-    : uncheckedHere(v, it, done, asked) ? ` <span class="asked" style="color:var(--faint)" title="${APP_NAME} couldn't read this job's page to see if it's still open">Not checked</span>`
+    : uncheckedHere(v, it, done, asked) ? ` <span class="asked" style="color:var(--faint)" title="${jobNotAsked(it) ? "Open this job to check that it's still open" : APP_NAME + " couldn't read this job's page to see if it's still open"}">${jobNotAsked(it) ? "Not checked yet" : "Not checked"}</span>`
     : w && !w.known.includes(it.key) ? ` <span class="newtag">New</span>` : "";
   const off = it.status === "skipped" && !done.has(it.n), mine = numsIn("applied", id).has(it.n);
   const mark = done.has(it.n) ? (mine ? `<button type="button" class="tickdone" data-act="unapply" data-key="${esc(id)}" data-n="${it.n}" data-sid="${v.sid || ""}" aria-label="Applied to ${esc(it.company)}. Tap to undo">✓</button>` : `<span class="tickdone" aria-hidden="true">✓</span>`) : "";
@@ -5319,7 +5362,7 @@ function jobPane(v, it, done, no, asked){
   }
   const site = fillsHere(v.r) && !done.has(n) ? signinSite(it) : "", x = it.url && linksMap()[it.url];
   const fx = factsOf(it), bits = noteBits(it, fx);
-  const facts = [["Pay", fx.pay], ["Posted", bits.posted], ["Apply by", fx.due ? dayOf(fx.due) : ""], ["Status", !it.url || off || done.has(n) ? "" : x && x.s === "dead" ? "Closed" : uncheckedHere(v, it, done, asked) ? "Not checked: open it before you apply" : x && x.s === "open" ? "Still open" : ""],
+  const facts = [["Pay", fx.pay], ["Posted", bits.posted], ["Apply by", fx.due ? dayOf(fx.due) : ""], ["Status", !it.url || off || done.has(n) ? "" : x && x.s === "dead" ? "Closed" : uncheckedHere(v, it, done, asked) ? (jobNotAsked(it) ? "Not checked yet: open it to check" : "Not checked: open it before you apply") : x && x.s === "open" ? "Still open" : ""],
     ["Form", site ? `On ${site}. You sign in, Claude fills it in` : bits.form], ["Visa", bits.visa], ["Language", !fx.lang ? "" : fx.lang.replace(/^a/, "A") + (fx.en ? ", translated" : translating && toEnglish.has(curlUrl(it.url)) ? ", translating…" : "")], ["Note", !off && it.fit ? bits.rest : ""]].filter(f => f[1]);
   return `<div class="jobcard"><div class="jobhead">${logoHtml(it.company, true)}<h2>${esc(it.role || it.company)}</h2><p class="where">${esc([it.role ? it.company : "", it.location].filter(Boolean).join(", "))}${fx.title && fx.en && normQ(fx.title) !== normQ(it.role) ? `<br>${esc(fx.title)}` : ""}</p></div>
     ${off ? `<div><h3>Why it was crossed off</h3><p>${esc(it.note || it.fit || "Claude left it out.")}</p></div>` : ""}${ask}
@@ -5343,8 +5386,8 @@ function jobsHtml(v){
   const gone = v.items.filter(it => goneHere(v, it, done, asked));
   const open = v.items.filter(it => !done.has(it.n) && !gone.includes(it) && !(isShortlist(v.r) && needsYou(v, it, done, no))), shut = v.items.filter(it => done.has(it.n));
   const checking = isShortlist(v.r) && v.items.some(it => it.url && linkBusy.has(it.url));
-  const unchecked = open.filter(it => uncheckedHere(v, it, done, asked)).length;
-  const linkNote = gone.length || checking || unchecked ? `<p class="sm">${checking ? "Checking that each job is still open… " : ""}${gone.length ? `${gone.length} closed job${gone.length === 1 ? "" : "s"} hidden: ${gone.length === 1 ? "its link no longer works" : "their links no longer work"}. ` : ""}${unchecked ? `${unchecked === 1 ? "1 job" : unchecked + " jobs"} marked Not checked: ${APP_NAME} couldn't read ${unchecked === 1 ? "its page" : "their pages"}, so open ${unchecked === 1 ? "it" : "them"} before you apply.` : ""}</p>` : "";
+  const unchecked = open.filter(it => uncheckedHere(v, it, done, asked) && !jobNotAsked(it)).length, notAsked = open.filter(it => uncheckedHere(v, it, done, asked) && jobNotAsked(it)).length;
+  const linkNote = gone.length || checking || unchecked || notAsked ? `<p class="sm">${checking ? "Checking that each job is still open… " : ""}${gone.length ? `${gone.length} closed job${gone.length === 1 ? "" : "s"} hidden: ${gone.length === 1 ? "its link no longer works" : "their links no longer work"}. ` : ""}${unchecked ? `${unchecked === 1 ? "1 job" : unchecked + " jobs"} marked Not checked: ${APP_NAME} couldn't read ${unchecked === 1 ? "its page" : "their pages"}, so open ${unchecked === 1 ? "it" : "them"} before you apply.` : ""}${notAsked ? ` ${notAsked === 1 ? "1 job" : notAsked + " jobs"} not checked yet: open ${notAsked === 1 ? "it" : "one"} and ${APP_NAME} checks that it's still open.` : ""}</p>` : "";
   let wait = "";
   if (w){
     const arrived = v.items.filter(it => !w.known.includes(it.key)).length, left = Math.max(0, w.k - arrived);

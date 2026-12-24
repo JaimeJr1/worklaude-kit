@@ -122,7 +122,7 @@ async function recheckPicked(items){ // is each picked job still open? A closed 
   const mine = urls.filter(u => !linkBusy.has(u));
   mine.forEach(u => linkBusy.add(u)); render();
   for (let i = 0; i < urls.length; i += 4){
-    const batch = urls.slice(i, i + 4), res = await Promise.all(batch.map(u => checkLink(u).catch(() => null))), m = linksMap();
+    const batch = urls.slice(i, i + 4), res = await Promise.all(batch.map(u => checkLink(u, true).catch(() => null))), m = linksMap();
     batch.forEach((u, j) => { if (res[j]) m[u] = {s: res[j], at: Date.now()}; else if (!m[u]) m[u] = {s: "unknown", at: Date.now()}; }); // can't tell now: keep what the last check found
   }
   mine.forEach(u => linkBusy.delete(u));

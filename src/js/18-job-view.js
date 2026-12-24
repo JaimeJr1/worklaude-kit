@@ -37,6 +37,8 @@ const selected = (v, it) => !!sel && sel.id === v.listId && sel.n === it.n;
 function pickJob(id, n){ // on a small window the details open under the job, and a second press closes them
   sel = !wide() && sel && sel.id === id && sel.n === n ? null : {id, n};
   render(); if (wide()) $("right").scrollTop = 0;
+  const it = sel && lastView && lastView.listId === id ? lastView.items.find(x => x.n === n) : null;
+  if (it) checkOnPress(it); // a press: a link on a site that isn't a known job board is read now
 }
 function jobRow(v, it, done, no, asked, w){
   const id = v.listId, on = selected(v, it);
@@ -48,7 +50,7 @@ function jobRow(v, it, done, no, asked, w){
     : other ? ` <span class="asked" title="${esc(claimWhy(other))}">${esc(claimTag(other))}</span>`
     : asked.has(it.n) && !jobGone(it) ? ` <span class="asked">${!fillsHere(v.r) && v.r.action === "cover_letters" ? "Drafting letter" : "Applying"}</span>` : it.status === "skipped" ? ` <span class="asked" style="color:var(--faint)">Crossed off</span>`
     : isShortlist(v.r) && jobGone(it) ? ` <span class="asked" style="color:var(--faint)">Closed</span>`
-    : uncheckedHere(v, it, done, asked) ? ` <span class="asked" style="color:var(--faint)" title="${APP_NAME} couldn't read this job's page to see if it's still open">Not checked</span>`
+    : uncheckedHere(v, it, done, asked) ? ` <span class="asked" style="color:var(--faint)" title="${jobNotAsked(it) ? "Open this job to check that it's still open" : APP_NAME + " couldn't read this job's page to see if it's still open"}">${jobNotAsked(it) ? "Not checked yet" : "Not checked"}</span>`
     : w && !w.known.includes(it.key) ? ` <span class="newtag">New</span>` : "";
   const off = it.status === "skipped" && !done.has(it.n), mine = numsIn("applied", id).has(it.n);
   const mark = done.has(it.n) ? (mine ? `<button type="button" class="tickdone" data-act="unapply" data-key="${esc(id)}" data-n="${it.n}" data-sid="${v.sid || ""}" aria-label="Applied to ${esc(it.company)}. Tap to undo">✓</button>` : `<span class="tickdone" aria-hidden="true">✓</span>`) : "";
@@ -297,7 +299,7 @@ function jobPane(v, it, done, no, asked){
   }
   const site = fillsHere(v.r) && !done.has(n) ? signinSite(it) : "", x = it.url && linksMap()[it.url];
   const fx = factsOf(it), bits = noteBits(it, fx);
-  const facts = [["Pay", fx.pay], ["Posted", bits.posted], ["Apply by", fx.due ? dayOf(fx.due) : ""], ["Status", !it.url || off || done.has(n) ? "" : x && x.s === "dead" ? "Closed" : uncheckedHere(v, it, done, asked) ? "Not checked: open it before you apply" : x && x.s === "open" ? "Still open" : ""],
+  const facts = [["Pay", fx.pay], ["Posted", bits.posted], ["Apply by", fx.due ? dayOf(fx.due) : ""], ["Status", !it.url || off || done.has(n) ? "" : x && x.s === "dead" ? "Closed" : uncheckedHere(v, it, done, asked) ? (jobNotAsked(it) ? "Not checked yet: open it to check" : "Not checked: open it before you apply") : x && x.s === "open" ? "Still open" : ""],
     ["Form", site ? `On ${site}. You sign in, Claude fills it in` : bits.form], ["Visa", bits.visa], ["Language", !fx.lang ? "" : fx.lang.replace(/^a/, "A") + (fx.en ? ", translated" : translating && toEnglish.has(curlUrl(it.url)) ? ", translating…" : "")], ["Note", !off && it.fit ? bits.rest : ""]].filter(f => f[1]);
   return `<div class="jobcard"><div class="jobhead">${logoHtml(it.company, true)}<h2>${esc(it.role || it.company)}</h2><p class="where">${esc([it.role ? it.company : "", it.location].filter(Boolean).join(", "))}${fx.title && fx.en && normQ(fx.title) !== normQ(it.role) ? `<br>${esc(fx.title)}` : ""}</p></div>
     ${off ? `<div><h3>Why it was crossed off</h3><p>${esc(it.note || it.fit || "Claude left it out.")}</p></div>` : ""}${ask}
@@ -321,8 +323,8 @@ function jobsHtml(v){
   const gone = v.items.filter(it => goneHere(v, it, done, asked));
   const open = v.items.filter(it => !done.has(it.n) && !gone.includes(it) && !(isShortlist(v.r) && needsYou(v, it, done, no))), shut = v.items.filter(it => done.has(it.n));
   const checking = isShortlist(v.r) && v.items.some(it => it.url && linkBusy.has(it.url));
-  const unchecked = open.filter(it => uncheckedHere(v, it, done, asked)).length;
-  const linkNote = gone.length || checking || unchecked ? `<p class="sm">${checking ? "Checking that each job is still open… " : ""}${gone.length ? `${gone.length} closed job${gone.length === 1 ? "" : "s"} hidden: ${gone.length === 1 ? "its link no longer works" : "their links no longer work"}. ` : ""}${unchecked ? `${unchecked === 1 ? "1 job" : unchecked + " jobs"} marked Not checked: ${APP_NAME} couldn't read ${unchecked === 1 ? "its page" : "their pages"}, so open ${unchecked === 1 ? "it" : "them"} before you apply.` : ""}</p>` : "";
+  const unchecked = open.filter(it => uncheckedHere(v, it, done, asked) && !jobNotAsked(it)).length, notAsked = open.filter(it => uncheckedHere(v, it, done, asked) && jobNotAsked(it)).length;
+  const linkNote = gone.length || checking || unchecked || notAsked ? `<p class="sm">${checking ? "Checking that each job is still open… " : ""}${gone.length ? `${gone.length} closed job${gone.length === 1 ? "" : "s"} hidden: ${gone.length === 1 ? "its link no longer works" : "their links no longer work"}. ` : ""}${unchecked ? `${unchecked === 1 ? "1 job" : unchecked + " jobs"} marked Not checked: ${APP_NAME} couldn't read ${unchecked === 1 ? "its page" : "their pages"}, so open ${unchecked === 1 ? "it" : "them"} before you apply.` : ""}${notAsked ? ` ${notAsked === 1 ? "1 job" : notAsked + " jobs"} not checked yet: open ${notAsked === 1 ? "it" : "one"} and ${APP_NAME} checks that it's still open.` : ""}</p>` : "";
   let wait = "";
   if (w){
     const arrived = v.items.filter(it => !w.known.includes(it.key)).length, left = Math.max(0, w.k - arrived);
