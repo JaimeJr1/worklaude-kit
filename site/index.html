@@ -252,6 +252,7 @@
     <li><b>Claude reads your CV and the job ads.</b> That is how it finds matches and fills in forms. It happens in your own Claude account, on your own plan.</li>
     <li><b>Your password stays with Claude.</b> You sign in on Claude's own page in your browser.</li>
     <li><b>You press Submit.</b> Claude is told never to send an application, make an account or type a password for you.</li>
+    <li><b>A job ad can try to trick an AI.</b> A bad one can hold hidden text that tells Claude what to do. Workamigo limits what Claude can reach while it reads an ad, and keeps each job apart from the others. No AI app can rule this out, so check every form before you press Submit. If Chrome asks whether Claude may use a site, allow only the job's own site.</li>
     <li><b>Mail and calendar only if you ask.</b> There are extra daily helpers that read your mail or calendar. They are off until you add them.</li>
     <li><b>What gets installed.</b> The setup installs Claude Code, the program from Anthropic that does the work on your computer. To fill in forms you also add Claude's extension to Chrome.</li>
   </ul>
@@ -275,13 +276,13 @@
     </li>
     <li>
       <b>Remove the app.</b>
-      <span>On a Mac, move Workamigo from the Applications folder to the Trash. On Windows, open Settings, then Apps, find Workamigo and press Uninstall. Windows then reminds you once about the daily searches. Your CV and your Google Drive are not touched.</span>
+      <span>On a Mac, move Workamigo from the Applications folder to the Trash. On Windows, open Settings, then Apps, find Workamigo and press Uninstall. Windows then reminds you once about the daily searches. The folder .worklaude and your Google Drive are not touched: they stay until you delete them.</span>
     </li>
     <li>
       <b>If you want, delete what is left.</b>
       <span>In Google Drive it is usually called Workamigo (with an older version of the app it may have another name). It holds your answers, your CV and your results.</span>
       <span>On your computer, the folder <b>.worklaude</b> in your home folder holds your CV, the resumes and letters made for you, and your list of applications. It is a hidden folder: on a Mac, press Command, Shift and the dot key in Finder to see it.</span>
-      <span>On a Mac, the app's own folder is <b>io.github.workamigo</b>, in Library, Application Support. It holds a copy of your last results. Windows deletes that copy when you uninstall.</span>
+      <span>On a Mac, the app's own folder is <b>io.github.workamigo</b>, in Library, Application Support. It holds the app's settings and a copy of your last results. It stays when you move the app to the Trash, so delete it too. On Windows, uninstalling deletes this folder for you.</span>
       <span>Claude Code, Claude's extension in Chrome and the connection to Google Drive stay, because you may use them for other things. You can remove each one where you added it.</span>
     </li>
   </ol>

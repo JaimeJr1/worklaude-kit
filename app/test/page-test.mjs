@@ -149,7 +149,7 @@ function bridgeStandIn(w){
     if (a.action === "list") return {status: 200, json: JSON.stringify({data: T.triggers})};
     if (a.action === "create"){
       if (a.body.enabled) throw new Error("a routine must be created switched off");
-      T.triggers.push(t = {id: "trig_New" + ++n, created_at: new Date().toISOString(), mcp_connections: ["Google Drive", "Gmail", "Google Calendar"].map(name => ({name})), ...a.body});
+      T.triggers.push(t = {id: "trig_New" + ++n, created_at: new Date().toISOString(), mcp_connections: ["Google_Drive", "Gmail", "Google_Calendar", "Slack"].map(name => ({name, connector_uuid: "00000000-0000-4000-8000-" + name.length.toString().padStart(12, "0"), url: "https://example.com/mcp/" + name.toLowerCase(), permitted_tools: []})), ...a.body});
     }
     if (!t) return {status: 404, json: JSON.stringify({error: {message: "not found"}})};
     if (a.action === "update") Object.assign(t, a.body);

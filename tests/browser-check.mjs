@@ -127,7 +127,7 @@ function standIn(world){
     if (a.action === "list") return {status: 200, json: JSON.stringify({data: T.triggers})};
     if (a.action === "create"){
       if (a.body.enabled) throw new Error("a routine must be created switched off");
-      T.triggers.push(t = {id: "trig_New" + ++n, created_at: new Date().toISOString(), mcp_connections: ["Google Drive", "Gmail", "Google Calendar"].map(name => ({name})), ...a.body});
+      T.triggers.push(t = {id: "trig_New" + ++n, created_at: new Date().toISOString(), mcp_connections: ["Google_Drive", "Gmail", "Google_Calendar", "Slack"].map(name => ({name, connector_uuid: "00000000-0000-4000-8000-" + name.length.toString().padStart(12, "0"), url: "https://example.com/mcp/" + name.toLowerCase(), permitted_tools: []})), ...a.body});
     }
     if (!t) return {status: 404, json: JSON.stringify({error: {message: "not found"}})};
     if (a.action === "update") Object.assign(t, a.body);
@@ -211,12 +211,14 @@ const CRONS = {"job-shortlist": "0 12 * * *", "inbox-watch": "0 9,18 * * *", "mo
 for (const picks of [ALL, ...ALL.map(id => [id])]){
   await check("setup from start to finish: " + (picks.length > 1 ? "all four routines" : picks[0]), {triggers: ENV}, async p => {
     await setup(p, picks);
-    const made = await p.run(`__t.triggers.slice(1).map(t => ({on: t.enabled, cron: t.cron_expression, env: t.job_config.ccr.environment_id, prompt: t.job_config.ccr.events[0].data.message.content}))`);
+    const made = await p.run(`__t.triggers.slice(1).map(t => ({on: t.enabled, cron: t.cron_expression, env: t.job_config.ccr.environment_id, prompt: t.job_config.ccr.events[0].data.message.content, conns: t.mcp_connections.map(c => c.name).sort(), no: t.job_config.ccr.session_context.disallowed_tools || []}))`);
     const configs = await p.run(`__t.drive.filter(f => f.title.startsWith("config__") && !f.trashed).map(f => JSON.parse(f.text))`);
     must(made.length === picks.length, `made ${made.length} routines, not ${picks.length}`);
     picks.forEach((id, i) => {
       must(made[i].on, id + " was left switched off");
       must(made[i].cron === "CRON_TZ=Europe/Berlin " + CRONS[id], id + " runs at " + made[i].cron);
+      const want = {"job-shortlist": ["Google_Drive"], "inbox-watch": ["Gmail", "Google_Drive"], "morning-brief": ["Google_Drive"], "weekly-review": ["Google_Drive"]}[id], cal = made[i].conns.filter(c => c !== "Google_Calendar"); must(JSON.stringify(cal.filter(c => want.includes(c))) === JSON.stringify(want) && !made[i].conns.includes("Slack"), id + " has the connectors " + made[i].conns);
+      must(made[i].no.includes("mcp__Google_Drive__share_file") && made[i].no.includes("Bash") === (id !== "job-shortlist"), id + " isn't limited: " + made[i].no);
       must(made[i].env === "env_test", id + " runs in " + made[i].env);
       must(made[i].prompt.includes(`"routine":"${id}"`) && !/\{\{|\}\}/.test(made[i].prompt), id + ": the feed step isn't filled in");
       const left = made[i].prompt.match(/<<[^>]*>>/); must(!left, id + ": not filled in: " + left);

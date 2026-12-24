@@ -212,7 +212,7 @@ await check("refuses what the page never needs", used(), async (a, pc) => {
   for (const [what, js] of Object.entries({
     "reading outside": `desk.fs.readFile(${H} + "${sep}secret.txt", "utf8")`, "writing outside": `desk.fs.writeFile(${H} + "${sep}x.txt", "x", "utf8")`, "a way out with ..": `desk.fs.readFile(${H} + "${sep}.worklaude${sep}..${sep}secret.txt", "utf8")`,
     "deleting the home folder": `desk.fs.rm(${H}, {recursive: true, force: true})`, "a shell": `new Promise((ok, no) => { const c = desk.childProcess.spawn("/bin/sh", ["-c", "id"]); c.on("error", no); c.on("close", ok); })`,
-    "Claude without its checks": claudeRun(["-p", "--dangerously-skip-permissions", "--", "hi"]), "Claude with Bash": claudeRun(["-p", "--allowedTools", "Bash", "--", "hi"]),
+    "Claude without its checks": claudeRun(["-p", "--dangerously-skip-permissions", "--", "hi"]), "Claude with Bash": claudeRun(["-p", "--tools=", "--allowedTools", "Bash", "--", "hi"]), "Claude without a list of tools": claudeRun(["-p", "--", "hi"]), "the whole browser": claudeRun(["-p", "--chrome", "--tools", "Read", "--allowedTools", "mcp__claude-in-chrome", "--", "hi"]),
     "http": `desk.host.openLink("http://example.com")`, "a file link": `desk.host.openLink("file:///etc/passwd")`, "claude://": `desk.host.openLink("claude://x")`, "a Drive tool the page doesn't use": `mcp.callTool("Google Drive", "share_file", {})`,
   })) must(await a.asks(js) === "not_allowed", "not refused: " + what + ": " + await a.asks(js));
   must(await a.asks(`wlDoor.ask("process.exit", []).then(r => { if (!r.ok) throw r; })`) === "not_allowed", "an unknown request was answered");
@@ -230,7 +230,7 @@ await check("an own application log: chosen, used, and back to the normal one", 
   await a.run(`wlHost.clearFile("log")`).catch(() => {}); await a.until("the page again", `window.wlHost && wlHost.settings.applicationsCsv.endsWith("applications.csv")`);
   must(await a.asks(`desk.fs.readFile(${JSON.stringify(pc.p("home/Documents/log.csv"))}, "utf8")`) === "not_allowed", "the old log can still be read");
 });
-const form = a => a.run(`(async () => { const desk = await claude.use("desktop"); window.__c = desk.childProcess.spawn("claude", ["-p", "--chrome", "--output-format", "json", "--permission-mode", "dontAsk", "--allowedTools", "mcp__claude-in-chrome,Read(./**)", "--", "Read fill.md in the current folder and do exactly what it says."], {cwd: ${JSON.stringify("~/.worklaude")}.replace("~", await desk.os.homedir())}); __c.on("close", () => { window.__done = 1; }); await __c.pid; })()`);
+const form = a => a.run(`(async () => { const desk = await claude.use("desktop"); window.__c = desk.childProcess.spawn("claude", ["-p", "--chrome", "--output-format", "json", "--setting-sources=", "--strict-mcp-config", "--permission-mode", "dontAsk", "--tools", "Read,Edit,Write", "--allowedTools", "mcp__claude-in-chrome__navigate,Read(./**)", "--", "Read fill.md in the current folder and do exactly what it says."], {cwd: ${JSON.stringify("~/.worklaude")}.replace("~", await desk.os.homedir())}); __c.on("close", () => { window.__done = 1; }); await __c.pid; })()`);
 for (const [name, n] of [["Keep going: the app stays until the form is done, then closes", 0], ["Stop and close: Claude ends with the app", 1]])
   await check(name, {...used(), answers: {close: n}}, async (a, pc) => {
     await loaded(a); pc.put("fake/mode.json", {slowMs: 6000}); const t = Date.now(); await form(a); await a.close();

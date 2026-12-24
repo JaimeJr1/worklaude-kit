@@ -207,7 +207,7 @@ function trigger(a){
   if (a.action === "list") return j(200, {data: db.triggers.map(x => ({...x, derived_state: {prompt: ((((x.job_config||{}).ccr||{}).events||[])[0]||{data:{message:{}}}).data.message.content}}))});
   if (a.action === "create"){
     if (a.body && a.body.enabled) return j(400, {error: {message: "a routine must be created switched off"}}); // as the stand-in in tests/browser-check.mjs
-    db.triggers.push(t = {id: "trig_" + crypto.randomBytes(5).toString("hex"), created_at: new Date().toISOString(), mcp_connections: ["Google Drive", "Gmail", "Google Calendar"].map(name => ({name})), ...a.body}); wr("routines.json", db); return j(200, {trigger: t}); }
+    db.triggers.push(t = {id: "trig_" + crypto.randomBytes(5).toString("hex"), created_at: new Date().toISOString(), mcp_connections: ["Google_Drive", "Gmail", "Google_Calendar", "Slack"].map(name => ({name, connector_uuid: "00000000-0000-4000-8000-" + name.length.toString().padStart(12, "0"), url: "https://example.com/mcp/" + name.toLowerCase(), permitted_tools: []})), ...a.body}); wr("routines.json", db); return j(200, {trigger: t}); }
   if (!t) return j(404, {error: {message: "not found"}});
   if (a.action === "update"){ Object.assign(t, a.body); wr("routines.json", db); }
   if (a.action === "run" && mode.runFail) return j(500, {error: {message: "server <b>busy</b>"}});
