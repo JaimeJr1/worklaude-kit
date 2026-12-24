@@ -26,7 +26,7 @@ const basics = src("js/02-basics.js"), shell = src("js/13-ui-shell.js");
 const css = ["01-base", "02-screens", "03-jobs", "04-setup", "05-six"].map(f => src(`css/${f}.css`)).join("\n");
 const page = `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:">
-<style>${css}</style><main data-page="setup"><nav id="nav"></nav><button type="button" id="behind">behind</button></main><div id="box"></div>
+<style>${css}</style><main data-page="setup"><nav id="nav"></nav><button type="button" id="behind">behind</button><button type="button" class="themebtn" id="theme" aria-label="theme"></button></main><div id="box"></div>
 <script>
 const APP_NAME = "Workamigo";
 ${piece(basics, "const esc = ")}
@@ -278,6 +278,14 @@ for (const [w, h] of [[1180, 880], [380, 700]]) for (const dark of [false, true]
     await Q.close();
   }
   check("in a window 480 px high it scrolls and the buttons can be pressed (wide and narrow)", !msg, msg);
+  { let m = ""; for (const [w, h] of [[1180, 848], [380, 700], [800, 700]]){ const Q = await open({width: w, height: h});
+      for (const k of NAMES){ await draw(Q, V[k]); await sleep(150);
+        const r = await Q.run(`(() => { const t = document.getElementById("theme").getBoundingClientRect(), hit = [...${box}.querySelectorAll("button, .six-drop, .six-pic .six-bob")].some(e => { const r = e.getBoundingClientRect(); return r.width && !(r.right < t.left || r.left > t.right || r.bottom < t.top || r.top > t.bottom); });
+          const g = ${box}.querySelector(".six-go"), gr = g && g.getBoundingClientRect(), tops = [...${box}.querySelectorAll(".six-steps button")].map(b => Math.round(b.getBoundingClientRect().top)), wrap = [...${box}.querySelectorAll(".six-go, .six-quiet, .six-steps button")].filter(b => b.getClientRects().length && b.getBoundingClientRect().height > 60).length;
+          const sb = [...${box}.querySelectorAll(".six-steps button")].map(b => b.getBoundingClientRect()); const touch = sb.some((r, i) => i && r.left < sb[i - 1].right);
+          return {hit, low: !!gr && (gr.bottom > innerHeight || gr.top < 0), same: new Set(tops).size > 1 && ${box}.querySelector(".six-prog").hidden === false, wrap, touch}; })()`);
+        if (r.hit || r.low || r.same || r.wrap || r.touch) m += `${w}x${h} ${k}: ${JSON.stringify(r)} `; } await Q.close(); }
+    check("the theme button covers no logo or button, the main button stays in view, labels don't wrap, step bars line up and don't touch", !m, m); }
   check("the picture goes on top in a narrow window, beside the text in a wide one", await (async () => { const Q = await open({width: 380, height: 700}); await draw(Q, V.welcome); const a = await Q.run(`${box}.querySelector(".six-pic").getBoundingClientRect().top < ${box}.querySelector(".six-left").getBoundingClientRect().top`); await Q.close();
     const W = await open(); await draw(W, V.welcome); const b = await W.run(`${box}.querySelector(".six-pic").getBoundingClientRect().left > ${box}.querySelector(".six-left").getBoundingClientRect().left`); await W.close(); return a && b; })());
   check("  ... without script errors", !P.errors.length, P.errors.join(" | "));
