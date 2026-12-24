@@ -177,20 +177,37 @@ for (const old of ["1.0.0", "0.9.9", "0.99.99"]){
   const w = mk(); offer(w.u, "1.1.0"); await w.up.check(); w.t += 9e6; await nap(40);
   ok(w.u.installs.length === 0 && w.u.autoInstallOnAppQuit === true, "ready but not pressed: only on closing the app");
 }
-{ // closing while a form is being filled
-  const w = mk(); offer(w.u, "1.1.0"); await w.up.check();
-  w.busy = true; w.up.closing(); ok(w.u.autoInstallOnAppQuit === false, "closing while Claude fills in a form: no install on quit");
-  w.busy = false; w.up.closing(); ok(w.u.autoInstallOnAppQuit === true, "closing when nothing runs: installs on quit");
+{ // the window is closed while the update waits for a form: it goes in when the app ends, and nothing opens by itself
+  const w = mk(); offer(w.u, "1.1.0"); await w.up.check(); w.busy = true; w.up.installNow(); w.up.forget(); w.busy = false; w.t += 9e6; await nap(40);
+  ok(w.u.installs.length === 0 && w.up.state().status === "ready" && !w.up.state().waiting && w.u.autoInstallOnAppQuit === true, "closed instead: no restart, and still installed when the app ends");
+}
+{ // servers that stop answering
+  const w = mk({answerMs: 30, stallMs: 30}); let forgot = 0; w.u.forget = () => { forgot++; w.u.hold = null; }; w.u.hold = new Promise(() => {});
+  await w.up.check(); ok(forgot === 1 && w.up.state().status === "none", "no answer to the question: given up, and the updater forgets it");
+  offer(w.u, "1.1.0"); let canceled = 0; const w2 = mk({answerMs: 30, stallMs: 60, token: () => ({cancel(){ canceled++; }})}); offer(w2.u, "1.1.0"); const good = w2.u.downloadUpdate; w2.u.downloadUpdate = () => new Promise(() => {});
+  await w2.up.check(); ok(canceled === 1 && w2.up.state().status === "none", "a download that stops halfway is cancelled");
+  w2.u.downloadUpdate = async () => { for (let i = 0; i < 8; i++){ await nap(30); w2.u.emit("download-progress", {percent: i}); } return good(); };
+  await w2.up.check(); ok(w2.up.state().status === "ready", "a slow one that goes on arriving isn't");
+}
+{ // how often a failing one is tried in ten days
+  const w = mk({tickMs: 1}); offer(w.u, "1.1.0"); w.u.dlFail = Object.assign(new Error("sha512 checksum mismatch"), {code: "ERR_CHECKSUM_MISMATCH"}); w.up.start(); await until(() => w.u.downloads === 1);
+  for (let h = 0; h < 480; h++){ w.t += 18e5; await nap(3); } ok(w.u.downloads >= 8 && w.u.downloads <= 15, "a damaged file is fetched about once a day, not every half hour: " + w.u.downloads + " times in ten days"); w.up.stop();
+}
+{ // the clock is set back a month
+  const w = mk(); w.t = 5e9; w.up.start(); await until(() => w.u.checks === 1); await nap(20); w.t -= 30 * 864e5; await until(() => w.u.checks > 1, 300); await nap(30); ok(w.u.checks === 2, "a clock set back: one look, not none for a month: " + w.u.checks); w.up.stop();
+}
+{ // a Mac says it late: the file arrived, but it can't be put in place
+  const w = mk(); offer(w.u, "1.1.0"); await w.up.check(); w.u.emit("error", new Error("Could not get code signature")); ok(w.up.state().status === "none", "ready, and then an error: the button goes away");
+  await w.up.check(); ok(w.up.state().status === "ready", "and it is fetched again");
 }
 { // a busy() that breaks counts as busy
   const w = mk({busy: () => { throw new Error("x"); }}); offer(w.u, "1.1.0"); await w.up.check();
   ok(w.up.installNow().waiting === true && w.u.installs.length === 0, "a busy() that fails counts as busy");
-  w.up.closing(); ok(w.u.autoInstallOnAppQuit === false, "and so does it when closing");
 }
 { // quitAndInstall throws
   const w = mk(); offer(w.u, "1.1.0"); await w.up.check(); w.u.quitAndInstall = () => { throw new Error("/Users/me/x"); };
   let threw = false; try { w.up.installNow(); } catch { threw = true; }
-  ok(!threw && w.up.state().status === "ready" && !JSON.stringify(w.logs).includes("/Users"), "an install that fails leaves the app working, and a short code in the log");
+  ok(!threw && w.up.state().status === "none" && !JSON.stringify(w.logs).includes("/Users"), "an install that fails leaves the app working and fetches it again, and a short code in the log");
 }
 
 // ---- the REAL electron-updater (its Linux .deb updater: the same check, download, size and sha512 checks, saving to its cache folder) against a

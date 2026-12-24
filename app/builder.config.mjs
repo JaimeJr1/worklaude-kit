@@ -4,6 +4,7 @@
 // but people have to allow it by hand, and a Mac copy can't update itself (main.mjs reads `signed` below).
 const mac = !!process.env.CSC_LINK, azure = process.env.WL_AZURE ? JSON.parse(process.env.WL_AZURE) : null; // {publisherName, endpoint, certificateProfileName, codeSigningAccountName}
 const next = process.env.WL_NEXT_VERSION; // the installer test makes a second, newer build in dist-next, to update to
+if (mac && !["APPLE_API_KEY", "APPLE_API_KEY_ID", "APPLE_API_ISSUER"].every(k => process.env[k])) throw new Error("CSC_LINK is set but Apple's API key isn't: Apple wouldn't check the app, and people couldn't open it");
 
 export default {
   appId: "io.github.workamigo", // never changes, whatever the app is called

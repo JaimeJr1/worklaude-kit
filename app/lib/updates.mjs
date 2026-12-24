@@ -14,9 +14,9 @@ const kindOf = e => {
   return "network";
 };
 
-export function createUpdates({updater, version, canInstall, busy, openDownload, log = () => {}, now = Date.now,
-  firstMs = 20000, everyMs = 6 * 36e5, retryMs = 30 * 6e4, tickMs = 60000, quietMs = 60000, pollMs = 5000}){
-  let status = "none", ver = null, running = null, strikes = 0, last = null, asked = false, going = false, quietSince = null, nextAt = 0;
+export function createUpdates({updater, version, canInstall, busy, openDownload, token = () => null, log = () => {}, now = Date.now,
+  firstMs = 20000, everyMs = 6 * 36e5, retryMs = 30 * 6e4, maxMs = 24 * 36e5, tickMs = 60000, quietMs = 60000, pollMs = 5000, answerMs = 60000, stallMs = 120000}){
+  let status = "none", ver = null, running = null, strikes = 0, last = null, asked = false, going = false, quietSince = null, nextAt = 0, setAt = 0, fails = 0;
   let first = null, tick = null, wait = null;
   const say = code => { try { log({updates: code}); } catch {} };
   const isBusy = () => { try { return !!busy(); } catch { return true; } }; // when in doubt, Claude is busy
@@ -25,6 +25,16 @@ export function createUpdates({updater, version, canInstall, busy, openDownload,
   updater.autoDownload = false; // after the version is checked here, not before
   updater.autoInstallOnAppQuit = true;
   updater.allowDowngrade = false; updater.allowPrerelease = false;
+
+  // The next look, some time from now. Remembers when that was decided, so a clock that is set back can't put it off for days.
+  const later = ms => { setAt = now(); nextAt = setAt + ms; };
+  const isDue = () => now() >= nextAt || now() < setAt - 60000;
+  // The updater itself waits for ever for a server that stops answering.
+  const within = (p, ms, alive) => new Promise((ok, no) => {
+    let end = Date.now() + ms; if (alive) alive(() => { end = Date.now() + ms; });
+    const t = setInterval(() => { if (Date.now() > end){ clearInterval(t); no(Object.assign(new Error("no answer"), {code: "ETIMEDOUT", stalled: true})); } }, Math.min(1000, ms));
+    p.then(ok, no).finally(() => clearInterval(t));
+  });
 
   // An error from the updater's event or from its promise: the same one is counted once.
   function bad(e){
@@ -35,38 +45,42 @@ export function createUpdates({updater, version, canInstall, busy, openDownload,
     if (was === "downloading"){
       strikes = kind === "network" ? 0 : strikes + 1;
       if (strikes >= 2) set("failed", ver); else set("none");
-    }
+    } else if (was === "ready" && !running){ set("none"); forget(); later(retryMs); } // it couldn't be put in place (a Mac says so late): fetched again
   }
   updater.on("error", e => { try { bad(e); } catch {} });
   updater.on("update-downloaded", ev => { try { if (status === "downloading" && ev && ev.version === ver) set("ready", ver); } catch {} });
 
   async function run(){
     last = null; // the same error is counted once per look, not once ever
-    nextAt = now() + everyMs;
+    later(everyMs); let cancel = null;
     try {
-      const r = await updater.checkForUpdates();
+      const r = await within(updater.checkForUpdates(), answerMs);
       const v = r && r.isUpdateAvailable && r.updateInfo ? r.updateInfo.version : null;
       if (status === "ready") return; // one is waiting already; the next one comes after it
-      if (!v){ if (status !== "none") set("none"); strikes = 0; return; }
+      if (!v){ fails = 0; if (status !== "none") set("none"); strikes = 0; return; }
       if (typeof v !== "string" || !VERSION.test(v) || !newer(v, version)){ say("ignored"); if (status !== "none") set("none"); return; }
       if (!canInstall){ set("manual", v); return; } // an app that can't replace itself only says so
       set("downloading", v);
-      await updater.downloadUpdate();
-      if (status === "downloading"){ set("ready", v); strikes = 0; }
+      cancel = token(); let beat = () => {}; const on = () => beat(); updater.on("download-progress", on);
+      try { await within(updater.downloadUpdate(...(cancel ? [cancel] : [])), stallMs, f => { beat = f; }); } finally { updater.off("download-progress", on); }
+      if (status === "downloading") set("ready", v);
+      if (status === "ready") strikes = fails = 0;
     } catch (e){
       bad(e);
       if (status === "downloading") set("none");
-      nextAt = now() + retryMs;
+      if (e && e.stalled){ try { if (cancel) cancel.cancel(); if (updater.forget) updater.forget(); } catch {} }
+      later(Math.min(maxMs, retryMs * 4 ** fails++)); // half an hour, two hours, eight, then once a day: each try can be the whole file
     }
   }
   const check = () => running ||= run().finally(() => { running = null; });
 
+  function forget(){ clearInterval(wait); wait = null; asked = false; }
   function go(){
     if (going) return {ok: true};
-    clearInterval(wait); wait = null; asked = false;
+    forget();
     if (isBusy()) return {waiting: true};
     going = true;
-    try { updater.quitAndInstall(true, true); } catch { going = false; say("install"); return {ok: false}; }
+    try { updater.quitAndInstall(true, true); } catch { going = false; say("install"); set("none"); later(0); return {ok: false}; } // the file is gone, for example: fetched again
     return {ok: true};
   }
   function installNow(){
@@ -88,16 +102,15 @@ export function createUpdates({updater, version, canInstall, busy, openDownload,
   return {
     state: () => ({status, version: ver, waiting: asked && status === "ready"}),
     check, installNow,
-    // To call when the app is about to close: an update installed on quit would end a form Claude is still filling in.
-    closing(){ updater.autoInstallOnAppQuit = !isBusy(); },
+    forget, // the person closed the window instead: the update goes in when the app ends, and nothing opens again by itself
     start(){
       if (tick) return;
-      nextAt = now() + firstMs;
-      const due = () => { if (now() >= nextAt) check(); };
+      later(firstMs);
+      const due = () => { if (isDue()) check(); };
       first = setTimeout(() => check(), firstMs);
       tick = setInterval(due, tickMs); // a computer that slept comes back here with the clock far ahead
       for (const t of [first, tick]) if (t.unref) t.unref();
     },
-    stop(){ clearTimeout(first); clearInterval(tick); clearInterval(wait); first = tick = wait = null; asked = false; },
+    stop(){ clearTimeout(first); clearInterval(tick); first = tick = null; forget(); },
   };
 }

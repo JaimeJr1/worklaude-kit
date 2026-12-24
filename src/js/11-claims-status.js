@@ -334,6 +334,7 @@ async function tidyRoutines(force){
   try {
     const bin = await findClaude(), list = ((await remoteTrigger(bin, {action:"list"})) || {}).data;
     if (!Array.isArray(list)) return;
+    if (HOST) seenRoutines(list);
     const used = new Set(routines.map(trigOf).filter(Boolean)), byKey = new Map(routines.map(r => [r.key, r]));
     const old = new Map(); // routine id -> {t, drop: the feed routine that leaves the feed with it}
     for (const t of list){

@@ -33,7 +33,7 @@ function showProblem(err){
 function clearProblem(){ if (problem){ problem = null; $("notice").innerHTML = ""; } }
 
 // --- data loading ---------------------------------------------------------------
-const rememberFolder = () => { if (HOST && folderId) lsSet("folderId", folderId); }; // the app opens with the kept list before Drive answers
+const rememberFolder = () => { if (HOST && folderId){ lsSet("folderId", folderId); lsSet("folderName", folderName); } }; // the app opens with the kept list before Drive answers
 async function findFolder(){ // by its name, the newest name first; a folder with an older name goes on being used
   const found = (await Promise.all(FOLDER_NAMES.map(async name => {
     const res = await mcp.callTool(DRIVE, "search_files", {query:`title = '${name}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and owner = 'me'`, excludeContentSnippets:true, pageSize:10}, {cache:false});
@@ -162,7 +162,7 @@ async function checkFolder(run){ // in the background: is the remembered folder 
   try {
     const id = await findFolder();
     if (run !== bootRun || id === folderId) return;
-    folderId = id; lsSet("folderId", id); folderState = id ? "ready" : "missing"; unwatch && unwatch(); unwatch = null; files = []; replyFiles = []; configFiles = []; routines = []; entries.clear();
+    folderId = id; lsSet("folderId", id); if (id) rememberFolder(); folderState = id ? "ready" : "missing"; unwatch && unwatch(); unwatch = null; files = []; replyFiles = []; configFiles = []; routines = []; entries.clear();
     startWatch(); render();
   } catch {}
 }
@@ -175,7 +175,7 @@ async function boot2(){
     const perms = window.claude && window.claude.use ? await window.claude.use("permissions").catch(() => null) : null;
     askDrive(perms, "prompt");
   }, 20000);
-  const kept = HOST ? lsGet("folderId") : null;
+  const kept = HOST ? lsGet("folderId") : null; if (kept && FOLDER_NAMES.includes(lsGet("folderName"))) folderName = lsGet("folderName");
   if (kept && !folderId){ // the kept list shows at once; Drive then says what is new, or that there is no internet
     folderId = kept; folderState = "ready"; clearTimeout(watchdog);
     stage = "reading results"; footer(); startWatch(); render();

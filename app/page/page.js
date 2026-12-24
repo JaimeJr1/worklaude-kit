@@ -2196,6 +2196,7 @@ async function tidyRoutines(force){
   try {
     const bin = await findClaude(), list = ((await remoteTrigger(bin, {action:"list"})) || {}).data;
     if (!Array.isArray(list)) return;
+    if (HOST) seenRoutines(list);
     const used = new Set(routines.map(trigOf).filter(Boolean)), byKey = new Map(routines.map(r => [r.key, r]));
     const old = new Map(); // routine id -> {t, drop: the feed routine that leaves the feed with it}
     for (const t of list){
@@ -4971,14 +4972,15 @@ for (const k of ["dragover", "drop"]) document.addEventListener(k, ev => { // a 
 // its own drawing in its own box, so the rest of the page is never redrawn and a focused button keeps its focus.
 if (HOST && HOST.updateState){
   const VER = /^\d{1,4}(\.\d{1,4}){2}$/, STATES = ["none", "downloading", "ready", "manual", "failed"];
-  let upd = {status: "none", version: "", waiting: false}, line = null, shown = null, going = false, pressing = false;
+  let upd = {status: "none", version: "", waiting: false}, line = null, shown = null, going = false, pressing = false, want = false;
+  const applying = () => filling.size + prechecking.size + upNext.length > 0; // also between two steps of an application, when no program runs
   const take = s => s && typeof s === "object" && STATES.includes(s.status) ? {status: s.status, version: typeof s.version === "string" && VER.test(s.version) ? s.version : "", waiting: s.waiting === true} : {status: "none", version: "", waiting: false};
   const btn = label => `<button type="button" class="btn" data-appupd="1">${label}</button>`;
   function words(){
     if (sixOn()) return ""; // the first setup screens have the whole window
     const {status, version, waiting} = upd, name = esc(APP_NAME);
     if (going) return `<p>${name} is restarting.</p>`;
-    if (status === "ready" && version) return waiting ? `<p>It updates when Claude finishes the form it is on.</p>` : `<p>${name} ${version} is ready.</p>${btn("Restart to update")}`;
+    if (status === "ready" && version) return waiting || want ? `<p>It updates when Claude finishes the form it is on.</p>` : `<p>${name} ${version} is ready.</p>${btn("Restart to update")}`;
     if (status === "manual" && version) return `<p>${name} ${version} is here.</p>${btn("Get it")}`;
     if (status === "failed") return `<p>The update didn't arrive. ${name} tries again later.</p>`;
     return "";
@@ -5002,17 +5004,21 @@ if (HOST && HOST.updateState){
   }
   document.addEventListener("click", async ev => {
     const b = ev.target && ev.target.closest && ev.target.closest("[data-appupd]"); if (!b || pressing) return;
-    pressing = true;
+    if (upd.status === "ready" && applying()){ want = true; draw(); return; } // draw() goes on with it
+    press();
+  });
+  async function press(){
+    pressing = true; want = false; let said = false;
     try {
-      const r = await HOST.updateNow();
+      const r = await HOST.updateNow(); said = !!r && (r.waiting === true || r.ok === true);
       if (r && r.waiting === true) upd = {...upd, waiting: true}; else if (r && r.ok === true && upd.status === "ready") going = true;
     } catch {} // the button stays; the app already said why in its own log
-    pressing = false; draw();
-  });
+    pressing = false; if (said) draw(); else poll(); // it didn't work: ask what there is now
+  }
   window.addEventListener("focus", poll);
   setTimeout(poll, 0);
   setInterval(poll, 10 * 6e4);
-  setInterval(draw, 2000); // the setup screens end without telling this file
+  setInterval(() => { if (want && !pressing && !applying()) press(); else draw(); }, 2000); // the setup screens and an application end without telling this file
 }
 function appLinkOf(web){
   if (typeof web !== "string" || !web.startsWith("https://claude.ai/")) return "";
@@ -5604,11 +5610,20 @@ function detailHtml(x){
 // --- manage panel ------------------------------------------------------------
 // The app's own settings: the two files that used to be edited in the page, and the switch. After a change the app reloads the page.
 // The routines run in Claude's cloud, so removing the app doesn't end them. This switches off every routine of this feed, and
-// remembers which, so they can be started again.
+// starts them again. What is on is what Claude's own list says; "stopped" only keeps which ones to start, and shows it offline.
 let stopWork = "", stopErr = "";
 function stoppedIds(){ try { const a = JSON.parse(lsGet("stopped") || "[]"); return Array.isArray(a) ? a.filter(x => /^trig_[A-Za-z0-9]+$/.test(x)) : []; } catch { return []; } }
+function mineIn(list){ // this feed's routines in Claude, without old copies that were switched off for good
+  const used = new Set(routines.map(trigOf).filter(Boolean));
+  return list.filter(t => /^trig_[A-Za-z0-9]+$/.test(t.id || "") && (used.has(t.id) || feedKeyOf(t)) && (t.enabled !== false || !LEFT_RE.test(t.name || "")));
+}
+function seenRoutines(list){ // one is on: they aren't stopped. All are off, also from another computer: they can be started here
+  const mine = mineIn(list), off = mine.filter(t => t.enabled === false).map(t => t.id), was = lsGet("stopped");
+  lsSet("stopped", mine.length > off.length || !off.length ? null : JSON.stringify(off));
+  if (lsGet("stopped") !== was) render();
+}
 function stopHtml(){
-  const off = stoppedIds().length && lsGet("stopleft") !== "1"; // some didn't stop: Stop stays on the button
+  const off = stoppedIds().length;
   return `<h2>Before you remove ${esc(APP_NAME)}</h2><div class="rrow"><div class="txt"><b>${off ? "Your routines are stopped" : "Stop your routines first"}</b>
     <p class="sm">${off ? `You can remove ${esc(APP_NAME)} now. Your results stay in the ${esc(folderName)} folder in your Google Drive, and your CV and application log in the .worklaude folder on this computer. Delete them too if you don't want them.` : "They run in Claude's cloud, also when this computer is off. If you only remove the app, they go on using your Claude plan."}</p>
     ${stopErr ? `<p class="err-msg" role="alert">${esc(stopErr)}</p>` : ""}</div>
@@ -5617,22 +5632,17 @@ function stopHtml(){
 async function stopRoutines(stop){
   if (stopWork) return;
   stopWork = stop ? "Stopping…" : "Starting…"; stopErr = ""; render();
-  let left = 0;
+  const PAGE = "claude.ai/code/routines";
   try {
-    const bin = await findClaude(), ids = new Set(stoppedIds()), todo = new Set(ids);
-    if (stop){
-      const list = ((await remoteTrigger(bin, {action:"list"})) || {}).data; if (!Array.isArray(list)) throw new Error("no list");
-      const used = new Set(routines.map(trigOf).filter(Boolean)); todo.clear();
-      for (const t of list) if (t.enabled !== false && /^trig_[A-Za-z0-9]+$/.test(t.id || "") && (used.has(t.id) || feedKeyOf(t))) todo.add(t.id);
-      for (const id of used) if (!list.some(t => t.id === id)) todo.add(id);
-      if (!todo.size && !ids.size) stopErr = "None of your routines is running.";
-    }
-    for (const id of todo){
-      try { await remoteTrigger(bin, {action:"update", trigger_id:id, body:{enabled:!stop}}); stop ? ids.add(id) : ids.delete(id); lsSet("stopped", ids.size ? JSON.stringify([...ids]) : null); } catch { left++; }
-    }
-    lsSet("stopleft", stop && left ? "1" : null);
-    if (left) stopErr = `Claude didn't ${stop ? "stop" : "start"} ${plural(left, "routine")}. Press ${stop ? "Stop" : "Start"} again, or do it on claude.ai/code/routines.`;
-  } catch { stopErr = `Claude didn't answer, so nothing changed. Check your internet and try again, or do it on claude.ai/code/routines.`; }
+    const bin = await findClaude(), look = async () => { const l = ((await remoteTrigger(bin, {action:"list"})) || {}).data; if (!Array.isArray(l)) throw new Error("no list"); return l; };
+    const todo = mineIn(await look()).filter(t => (t.enabled !== false) === stop);
+    if (!todo.length) stopErr = stop ? "" : `There is no routine to start. Look on ${PAGE}, or add one here.`;
+    for (const t of todo) await remoteTrigger(bin, {action:"update", trigger_id:t.id, body:{enabled:!stop}}).catch(() => {}); // what counts is the list afterwards
+    const now = await look(), left = todo.filter(t => now.some(n => n.id === t.id && (n.enabled !== false) === stop)).length;
+    seenRoutines(now);
+    if (stop && !stoppedIds().length && !left) stopErr = "None of your routines is running. You can remove the app.";
+    if (left) stopErr = `Claude didn't ${stop ? "stop" : "start"} ${plural(left, "routine")}. Try again, or do it on ${PAGE}.`;
+  } catch { stopErr = `Claude didn't answer, so it isn't sure what changed. Check your internet and try again, or look on ${PAGE}.`; }
   stopWork = ""; render();
 }
 function hostSettingsHtml(){
@@ -6079,7 +6089,7 @@ function showProblem(err){
 function clearProblem(){ if (problem){ problem = null; $("notice").innerHTML = ""; } }
 
 // --- data loading ---------------------------------------------------------------
-const rememberFolder = () => { if (HOST && folderId) lsSet("folderId", folderId); }; // the app opens with the kept list before Drive answers
+const rememberFolder = () => { if (HOST && folderId){ lsSet("folderId", folderId); lsSet("folderName", folderName); } }; // the app opens with the kept list before Drive answers
 async function findFolder(){ // by its name, the newest name first; a folder with an older name goes on being used
   const found = (await Promise.all(FOLDER_NAMES.map(async name => {
     const res = await mcp.callTool(DRIVE, "search_files", {query:`title = '${name}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and owner = 'me'`, excludeContentSnippets:true, pageSize:10}, {cache:false});
@@ -6208,7 +6218,7 @@ async function checkFolder(run){ // in the background: is the remembered folder 
   try {
     const id = await findFolder();
     if (run !== bootRun || id === folderId) return;
-    folderId = id; lsSet("folderId", id); folderState = id ? "ready" : "missing"; unwatch && unwatch(); unwatch = null; files = []; replyFiles = []; configFiles = []; routines = []; entries.clear();
+    folderId = id; lsSet("folderId", id); if (id) rememberFolder(); folderState = id ? "ready" : "missing"; unwatch && unwatch(); unwatch = null; files = []; replyFiles = []; configFiles = []; routines = []; entries.clear();
     startWatch(); render();
   } catch {}
 }
@@ -6221,7 +6231,7 @@ async function boot2(){
     const perms = window.claude && window.claude.use ? await window.claude.use("permissions").catch(() => null) : null;
     askDrive(perms, "prompt");
   }, 20000);
-  const kept = HOST ? lsGet("folderId") : null;
+  const kept = HOST ? lsGet("folderId") : null; if (kept && FOLDER_NAMES.includes(lsGet("folderName"))) folderName = lsGet("folderName");
   if (kept && !folderId){ // the kept list shows at once; Drive then says what is new, or that there is no internet
     folderId = kept; folderState = "ready"; clearTimeout(watchdog);
     stage = "reading results"; footer(); startWatch(); render();

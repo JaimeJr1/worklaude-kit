@@ -4,14 +4,15 @@
 // its own drawing in its own box, so the rest of the page is never redrawn and a focused button keeps its focus.
 if (HOST && HOST.updateState){
   const VER = /^\d{1,4}(\.\d{1,4}){2}$/, STATES = ["none", "downloading", "ready", "manual", "failed"];
-  let upd = {status: "none", version: "", waiting: false}, line = null, shown = null, going = false, pressing = false;
+  let upd = {status: "none", version: "", waiting: false}, line = null, shown = null, going = false, pressing = false, want = false;
+  const applying = () => filling.size + prechecking.size + upNext.length > 0; // also between two steps of an application, when no program runs
   const take = s => s && typeof s === "object" && STATES.includes(s.status) ? {status: s.status, version: typeof s.version === "string" && VER.test(s.version) ? s.version : "", waiting: s.waiting === true} : {status: "none", version: "", waiting: false};
   const btn = label => `<button type="button" class="btn" data-appupd="1">${label}</button>`;
   function words(){
     if (sixOn()) return ""; // the first setup screens have the whole window
     const {status, version, waiting} = upd, name = esc(APP_NAME);
     if (going) return `<p>${name} is restarting.</p>`;
-    if (status === "ready" && version) return waiting ? `<p>It updates when Claude finishes the form it is on.</p>` : `<p>${name} ${version} is ready.</p>${btn("Restart to update")}`;
+    if (status === "ready" && version) return waiting || want ? `<p>It updates when Claude finishes the form it is on.</p>` : `<p>${name} ${version} is ready.</p>${btn("Restart to update")}`;
     if (status === "manual" && version) return `<p>${name} ${version} is here.</p>${btn("Get it")}`;
     if (status === "failed") return `<p>The update didn't arrive. ${name} tries again later.</p>`;
     return "";
@@ -35,15 +36,19 @@ if (HOST && HOST.updateState){
   }
   document.addEventListener("click", async ev => {
     const b = ev.target && ev.target.closest && ev.target.closest("[data-appupd]"); if (!b || pressing) return;
-    pressing = true;
+    if (upd.status === "ready" && applying()){ want = true; draw(); return; } // draw() goes on with it
+    press();
+  });
+  async function press(){
+    pressing = true; want = false; let said = false;
     try {
-      const r = await HOST.updateNow();
+      const r = await HOST.updateNow(); said = !!r && (r.waiting === true || r.ok === true);
       if (r && r.waiting === true) upd = {...upd, waiting: true}; else if (r && r.ok === true && upd.status === "ready") going = true;
     } catch {} // the button stays; the app already said why in its own log
-    pressing = false; draw();
-  });
+    pressing = false; if (said) draw(); else poll(); // it didn't work: ask what there is now
+  }
   window.addEventListener("focus", poll);
   setTimeout(poll, 0);
   setInterval(poll, 10 * 6e4);
-  setInterval(draw, 2000); // the setup screens end without telling this file
+  setInterval(() => { if (want && !pressing && !applying()) press(); else draw(); }, 2000); // the setup screens and an application end without telling this file
 }

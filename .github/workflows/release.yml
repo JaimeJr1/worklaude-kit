@@ -2,7 +2,7 @@ name: Release
 # Makes the files people download, tries them on empty computers, and leaves them as a DRAFT release in the Workamigo organization.
 # Nobody can download a draft: a person looks at it there and presses Publish. It only starts by hand, never from a change or a pull request.
 #
-# Settings it reads from the "release" environment of this repository (Settings, Environments). All are optional:
+# Settings it reads from the "release" environment of this repository (Settings, Environments; let only the branch main use it there). All are optional:
 #   WL_RELEASE_TOKEN   lets it write releases in Workamigo/workamigo.github.io only (a fine-grained token: Contents, read and write). Without it: no draft, only the tested files.
 #   CSC_LINK, CSC_KEY_PASSWORD, APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER   sign the Mac app and have Apple check it. Without them it is unsigned.
 on:
@@ -12,6 +12,7 @@ permissions:
 concurrency: release
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:

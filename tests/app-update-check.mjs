@@ -20,7 +20,7 @@ function world({state = {status: "none", version: null, waiting: false}, six = f
   const doc = {createElement: () => el(""), getElementById: id => id === "notice" ? notice : null, addEventListener: (k, f) => (w.on[k] ||= []).push(f), get activeElement(){ return w.active; }};
   const HOST = host ? {name, updateState: async () => { w.calls.push("state"); if (w.state instanceof Error) throw w.state; return w.state; }, updateNow: async (...a) => { w.presses++; w.args = a; return typeof w.now === "function" ? w.now() : w.now; }} : null;
   const env = {HOST, APP_NAME: name, document: doc, window: {addEventListener: (k, f) => (w.win[k] ||= []).push(f)}, $: id => doc.getElementById(id), esc: s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])),
-    sixOn: () => w.six, render: () => { w.renders++; },
+    filling: w.filling = new Map(), prechecking: new Set(), upNext: [], sixOn: () => w.six, render: () => { w.renders++; },
     setTimeout: (f, ms) => { w.timers.push({f, ms, once: true}); return w.timers.length; }, setInterval: (f, ms) => { w.timers.push({f, ms}); return w.timers.length; }, clearTimeout(){}, clearInterval(){}};
   new Function(...Object.keys(env), src)(...Object.values(env));
   w.fire = ms => { for (const t of w.timers.filter(t => t.ms === ms)) t.f(); };
@@ -88,6 +88,10 @@ await check("The button asks for the update once, with no arguments; a second pr
 await check("While a form is being filled: the line changes to the waiting words", async () => {
   const w = world({state: READY, now: {waiting: true}}); w.first(); await w.settle(); w.click(); await w.settle();
   same(w.text(), "It updates when Claude finishes the form it is on.", "after the press"); must(!w.box.btn, "button still there");
+});
+await check("Between two steps of an application no program runs: the press still waits, and goes on by itself afterwards", async () => {
+  const w = world({state: READY}); w.first(); await w.settle(); w.filling.set("list", [1, 2]); w.click(); await w.settle(); same(w.presses, 0, "asked the app in the middle of an application");
+  same(w.text(), "It updates when Claude finishes the form it is on.", "text"); w.fire(2000); await w.settle(); same(w.presses, 0, "too early"); w.filling.clear(); w.fire(2000); await w.settle(); same(w.presses, 1, "after the application");
 });
 await check("A press that fails leaves the button, and no error text reaches the page", async () => {
   const w = world({state: READY, now: () => { throw new Error("/Users/me/secret"); }}); w.first(); await w.settle(); w.click(); await w.settle();

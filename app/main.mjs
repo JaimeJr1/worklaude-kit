@@ -75,8 +75,10 @@ ipcMain.handle("wl:ask", async (e, what, args) => {
 // electron-updater, but everything the app started ends before the new version takes over.
 function updater(endAll){
   const {autoUpdater: u} = electronUpdater, install = u.quitAndInstall.bind(u); u.logger = null;
-  u.quitAndInstall = (...a) => { leaving = true; stopWaiting(); endAll().then(() => {
-    install(...a); setTimeout(() => { note({update: "didn't take over"}); app.relaunch(); app.exit(0); }, process.platform === "darwin" ? 120000 : 20000); }); }; // still here: the same version opens again
+  u.forget = () => { u.checkForUpdatesPromise = u.downloadPromise = null; }; // after a server that never answered: without this every later look would wait for that same answer
+  u.quitAndInstall = (...a) => { if (process.platform === "win32" && !fs.existsSync(u.installerPath || "")) throw new Error("the file is gone"); // before anything ends
+    leaving = true; stopWaiting(); endAll().then(() => {
+    install(...a); setTimeout(() => { note({update: "didn't take over"}); app.relaunch(); app.exit(0); }, process.platform === "darwin" ? 60000 : 20000); }); }; // still here: the same version opens again
   return u;
 }
 
@@ -106,10 +108,13 @@ async function closing(e){
   const ask = {type: "question", message: "Claude is still filling in a form", detail: "Keep going: the window closes, and Claude finishes in Chrome. Stop and close: the form stays as it is now.", buttons: ["Keep going", "Stop and close", "Cancel"], defaultId: 0, cancelId: 2, noLink: true};
   const r = T.answers ? answer("close") ?? 2 : (await dialog.showMessageBox(win, ask)).response;
   note({closing: n, answer: r});
-  if (r === 0){ win.hide(); wait(); } else if (r === 1) quit();
+  if (r === 0){ updates.forget(); win.hide(); wait(); } else if (r === 1) quit();
 }
 const QUIET = T.data ? 1500 : 60000; // the page saves the result, and starts the next form, right after one ends
 function wait(){ let since = Date.now(); clearInterval(waiting); waiting = setInterval(() => { if (computer.busy()) since = Date.now(); else if (Date.now() - since > QUIET) quit(); }, 500); }
+let usedAt = 0; // when Claude last worked in Chrome. Between getting an application ready and filling it in, nothing runs for a moment
+function inUse(){ if (computer.busy()) usedAt = Date.now(); return Date.now() - usedAt < QUIET; }
+setInterval(() => { if (computer) inUse(); }, 1000).unref();
 function stopWaiting(){ clearInterval(waiting); waiting = null; }
 function quit(){ leaving = true; stopWaiting(); app.quit(); }
 const back = () => { if (!win) openWindow(); else { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } };
@@ -122,7 +127,7 @@ else {
   let ended = false;
   const endAll = () => { ended = true; updates.stop(); return Promise.race([Promise.all([computer.stopAll(), drive.close(), setup.stopAll()]), new Promise(ok => setTimeout(ok, 5000))]).catch(() => {}).then(() => { tidy(t => t < began); note({quit: true}); }); }; // nothing of ours stays running
   app.on("will-quit", e => {
-    if (ended || !computer) return; e.preventDefault(); updates.closing(); // here, not when the window closes: Claude may have finished since
+    if (ended || !computer) return; e.preventDefault();
     endAll().then(() => app.exit(0)); // not quit(): asked for while it is quitting already, that did nothing
   });
   const began = Date.now(), tidy = keep => { try { for (const f of fs.readdirSync(tmp)){ const t = Number((/^worklaude-fill-(\d{13})$/.exec(f) || [])[1]); if (t && !keep(t)) fs.rmSync(path.join(tmp, f), {recursive: true, force: true}); } } catch {} }; // copies of a CV that a closed app left while Claude was reading them
@@ -144,7 +149,7 @@ else {
       ...(T.data ? {openTerminal: async s => note({openTerminal: !!(s.file || s.cmd)}), notify: async m => note({notify: m.body})} : {notify: m => { const n = new Notification(m); n.on("click", back); n.show(); }})});
     // An app without Apple's signature can't replace itself on a Mac, and neither can one that was opened from the disk image: they only say that a new one is there.
     const signed = (() => { try { return JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8")).signed || {}; } catch { return {}; } })();
-    updates = createUpdates({updater: app.isPackaged ? updater(endAll) : Object.assign(new EventEmitter(), {checkForUpdates: async () => null}), version: app.getVersion(), busy: () => computer.busy() > 0,
+    updates = createUpdates({updater: app.isPackaged ? updater(endAll) : Object.assign(new EventEmitter(), {checkForUpdates: async () => null}), version: app.getVersion(), busy: inUse, token: () => new electronUpdater.CancellationToken(),
       canInstall: process.platform === "win32" || process.platform === "darwin" && !!signed.darwin && app.isInApplicationsFolder(), openDownload: () => computer.host.openLink(DOWNLOAD), log: note});
     if (app.isPackaged) updates.start();
     drive = createDrive({claude, env, tmp, visible, cacheDir: path.join(data, "drive-files"), log: note});

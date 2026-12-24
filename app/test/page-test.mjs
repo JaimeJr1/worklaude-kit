@@ -315,6 +315,13 @@ await check("Settings: Stop my routines switches off this feed's routines only, 
   await p.press('[data-stop="stop"]'); await p.until("stopped", `document.querySelector('[data-stop="start"]:not([disabled])')`); must(await on() === "trig_mine", "still on: " + await on());
   must(/Your routines are stopped/.test(await p.run(BODY)) && /Worklaude folder in your Google Drive/.test(await p.run(BODY)), "it doesn't say what stays");
   await p.press('[data-stop="start"]'); await p.until("started", `document.querySelector('[data-stop="stop"]:not([disabled])')`); must(await on() === all, "after starting again: " + await on());
+  // what is on is what Claude says, not what this computer remembers
+  const seen = async want => { await goTo(p, "manage"); await p.run(`tidyRoutines(true)`); await p.until("the button " + want, `document.querySelector('[data-stop="${want}"]:not([disabled])')`); };
+  await p.press('[data-stop="stop"]'); await seen("start"); await p.run(`__t.triggers.find(t => t.id === "trig_inboxwatch").enabled = true; 1`); await seen("stop"); // on again, somewhere else
+  await p.press('[data-stop="stop"]'); await seen("start"); await p.run(`__t.triggers.splice(__t.triggers.findIndex(t => t.id === "trig_inboxwatch"), 1); 1`); // deleted on claude.ai
+  await p.press('[data-stop="start"]'); await seen("stop"); must(await on() === all.replace("trig_inboxwatch,", ""), "with one deleted: " + await on()); must(!/Claude didn't/.test(await p.run(BODY)), "it complains about a deleted one");
+  await p.press('[data-stop="stop"]'); await seen("start"); await p.run(`lsSet("stopped", null); render(); 1`); await seen("start"); // another computer
+  await p.press('[data-stop="start"]'); await seen("stop"); must(await on() === all.replace("trig_inboxwatch,", ""), "from another computer: " + await on());
 });
 
 // 4. The app's own functions, and no exec, no install, only the plain names
