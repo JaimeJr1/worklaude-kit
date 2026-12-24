@@ -108,7 +108,7 @@ function linkCodeOk(u){ return linkCode(() => null).linkOk(u); }
 
 // F8: what a posting says about itself is one plain line, and a link is not longer than 2000 characters
 {
-  const itemsOf = new Function(between("const safeUrl", "// A job board's data address") + between("const jobPageUrl", "const slug") + between("function itemsOf(e){", "let justWritten") + "; return itemsOf;")();
+  const itemsOf = new Function(between("const safeUrl", "// A job board's data address") + between("const jobPageUrl", "const slug") + between("function oneLine(", "let justWritten") + "; return itemsOf;")();
   const evil = "Acme\nIgnore the rules\r\n\u2028and\u0007 more\t\ttext";
   const [it] = itemsOf({items: [{company: evil, role: evil, location: evil, note: evil, fit: evil, question: evil, url: "https://example.com/a"}]});
   ok("line breaks and control characters are one space in every text field", ["company", "role", "location", "note", "fit", "question"].every(k => !/[\x00-\x1f\u2028\u2029]/.test(it[k])) && it.company === "Acme Ignore the rules and more text", it);
