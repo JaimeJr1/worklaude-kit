@@ -33,7 +33,7 @@ async function pick(kind){
   return r.canceled ? "" : r.filePaths[0] || "";
 }
 const reload = v => { setImmediate(() => { stopPage(); win.reload(); }); return v; };
-function stopPage(){ for (const stop of watches.values()) stop(); watches.clear(); if (setup) setup.stopSignIn().catch(() => {}); } // a sign-in belongs to the page that asked
+function stopPage(){ if (computer) computer.stopCurl().catch(() => {}); for (const stop of watches.values()) stop(); watches.clear(); if (setup) setup.stopSignIn().catch(() => {}); } // a sign-in belongs to the page that asked
 
 // Everything the page can ask for. Nothing else has an answer.
 const own = (map, id) => { if (!map.has(id)) throw new WlError("not_allowed", "that isn't running"); return map.get(id); };
@@ -140,7 +140,7 @@ else {
     settings = createSettings({file: path.join(data, "settings.json"), pick});
     const chrome = () => { try { return JSON.parse(fs.readFileSync(T.chrome, "utf8")); } catch { return {}; } }; // {"chrome": true, "ext": false}: is Chrome there, and Claude's extension
     computer = createComputer({home, tmp, claude, env, settings, log: note, ...(T.chrome ? {chrome: () => chrome().chrome ? {cmd: process.env.WL_NODE, pre: [path.join(here, "test", "fake-chrome.mjs")]} : null, ext: () => !!chrome().ext, launch: async (_c, a) => note({openChrome: a})} : {}),
-      ...(T.curl ? {curl: () => ({cmd: process.env.WL_NODE, pre: [T.curl]}), lookup: async () => []} : {}),
+      ...(T.curl ? {curl: () => ({cmd: process.env.WL_NODE, pre: [T.curl]}), lookup: async () => ["93.184.216.34"]} : {}),
       fetch: T.data ? async () => new Response("", {status: 404}) : (url, o) => net.fetch(url, {...o, credentials: "omit"}),
       openExternal: T.data ? async url => note({openExternal: url}) : url => shell.openExternal(url),
       openPath: T.data ? async p => { note({openPath: p}); return ""; } : p => shell.openPath(p)});
