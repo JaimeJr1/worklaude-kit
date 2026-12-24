@@ -2,15 +2,17 @@
 ; minutes. This is its other way, for computers without PowerShell: it asks tasklist, by the program's name and this person's.
 ; Every program it starts is named with its full path in the Windows folder. A bare name is looked up in the folder the setup
 ; program was opened from first (Downloads), where something else could be waiting under that name.
+; /S and the extra pair of quotes around the whole line belong together: without them cmd takes the first and the last quote away
+; when a line starts with a quoted path, and the look-up never runs.
 !include "getProcessInfo.nsh"
 Var pid
 Var IsPowerShellAvailable
 
 !macro wlFindProcess _FILE _RETURN
   !ifdef INSTALL_MODE_PER_ALL_USERS
-    nsExec::Exec `"$SYSDIR\cmd.exe" /C "$SYSDIR\tasklist.exe" /FI "IMAGENAME eq ${_FILE}" /FO CSV /NH | "$SYSDIR\findstr.exe" /B /I /C:"\"${_FILE}\""`
+    nsExec::Exec `"$SYSDIR\cmd.exe" /D /S /C ""$SYSDIR\tasklist.exe" /FI "IMAGENAME eq ${_FILE}" /FO CSV /NH | "$SYSDIR\findstr.exe" /B /I /C:"\"${_FILE}\"""`
   !else
-    nsExec::Exec `"$SYSDIR\cmd.exe" /C "$SYSDIR\tasklist.exe" /FI "USERNAME eq %USERNAME%" /FI "IMAGENAME eq ${_FILE}" /FO CSV /NH | "$SYSDIR\findstr.exe" /B /I /C:"\"${_FILE}\""`
+    nsExec::Exec `"$SYSDIR\cmd.exe" /D /S /C ""$SYSDIR\tasklist.exe" /FI "USERNAME eq %USERNAME%" /FI "IMAGENAME eq ${_FILE}" /FO CSV /NH | "$SYSDIR\findstr.exe" /B /I /C:"\"${_FILE}\"""`
   !endif
   Pop ${_RETURN}
 !macroend
@@ -25,7 +27,7 @@ Var IsPowerShellAvailable
   !ifdef INSTALL_MODE_PER_ALL_USERS
     nsExec::Exec `"$SYSDIR\taskkill.exe" $0 /IM "${_FILE}" /FI "PID ne $pid"`
   !else
-    nsExec::Exec `"$SYSDIR\cmd.exe" /C "$SYSDIR\taskkill.exe" $0 /IM "${_FILE}" /FI "PID ne $pid" /FI "USERNAME eq %USERNAME%"`
+    nsExec::Exec `"$SYSDIR\cmd.exe" /D /S /C ""$SYSDIR\taskkill.exe" $0 /IM "${_FILE}" /FI "PID ne $pid" /FI "USERNAME eq %USERNAME%""`
   !endif
   Pop $0
 !macroend
