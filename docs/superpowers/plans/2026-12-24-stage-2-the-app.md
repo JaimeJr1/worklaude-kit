@@ -123,3 +123,8 @@ A separate reviewer that built none of it tried to break in. Text from strangers
 4. The usual folder skipped the check for `.claude` and the like. It is checked now.
 
 Left as it is: while filling in a form, Claude reads the whole `.worklaude` folder and uses Chrome. A job ad could try to talk it into misusing that. The person's own Claude settings for sites in Chrome and the instruction never to submit are what limits it.
+
+Then a scan of the branch's changes with Anthropic's Claude Security plugin (89 files, 15 researchers, a panel that tries to refute each finding). It confirmed two:
+
+5. After making the "Worklaude" folder, the app looked for doubles by name only. A folder with that name shared by somebody else, made just before, would have been used, and the person's own binned. Now only the person's own files and folders count (`oldest` in `app/lib/drive.mjs`).
+6. The check that a job is still open followed redirects anywhere on https, also into the person's own network. Now each stop is checked like the first address, and a name that leads to a private address is refused (`runCurl` in `app/lib/computer.mjs`).

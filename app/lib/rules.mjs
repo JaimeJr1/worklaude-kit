@@ -2,6 +2,7 @@
 // (callers use that, never the original) or throws WlError("not_allowed"). Lists of what is allowed, never of what is
 // forbidden; anything not on a list is refused. Messages never repeat what was given (it may be a stranger's text).
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import {WlError} from "./common.mjs";
 
@@ -163,6 +164,23 @@ const CURL_FIXED = ["-sL", "-m", "15", "--max-redirs", "6", "--proto", "=https",
 export function curlArgs(args){
   if (!Array.isArray(args) || args.length !== CURL_FIXED.length + 1 || CURL_FIXED.some((x, i) => args[i] !== x)) no("That check isn't allowed.");
   return [...CURL_FIXED, parseHttps(args[CURL_FIXED.length], false).href];
+}
+// Where a redirect may lead: the same rules as for the first address.
+export const nextHop = raw => parseHttps(raw, false).href;
+// An address in somebody's home or office network, or this computer itself. Anything that isn't plainly public counts as one.
+const PRIVATE = new net.BlockList();
+for (const [a, n] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3]]) PRIVATE.addSubnet(a, n, "ipv4");
+for (const [a, n] of [["::", 127], ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8]]) PRIVATE.addSubnet(a, n, "ipv6");
+export function publicAddress(ip){
+  const s = String(ip).split("%")[0], kind = net.isIP(s); if (!kind) return false;
+  if (kind === 4) return !PRIVATE.check(s, "ipv4");
+  const inside = /^(?:::ffff:|64:ff9b::)(.+)$/i.exec(s); // an IPv4 address written as IPv6
+  if (inside){
+    let v4 = inside[1]; const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(v4);
+    if (hex){ const [a, b] = [parseInt(hex[1], 16), parseInt(hex[2], 16)]; v4 = [a >> 8, a & 255, b >> 8, b & 255].join("."); }
+    return net.isIP(v4) === 4 && !PRIVATE.check(v4, "ipv4");
+  }
+  return !PRIVATE.check(s, "ipv6");
 }
 
 // ---- files --------------------------------------------------------------------------------------------------------

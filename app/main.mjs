@@ -113,7 +113,7 @@ else {
   app.whenReady().then(() => {
     const data = app.getPath("userData"), env = cleanEnv(process.env, home);
     settings = createSettings({file: path.join(data, "settings.json"), pick});
-    computer = createComputer({home, tmp, claude, env, settings, log: note, ...(T.curl ? {curl: () => ({cmd: process.env.WL_NODE, pre: [T.curl]})} : {}),
+    computer = createComputer({home, tmp, claude, env, settings, log: note, ...(T.curl ? {curl: () => ({cmd: process.env.WL_NODE, pre: [T.curl]}), lookup: async () => []} : {}),
       fetch: T.data ? async () => new Response("", {status: 404}) : (url, o) => net.fetch(url, {...o, credentials: "omit"}),
       openExternal: T.data ? async url => note({openExternal: url}) : url => shell.openExternal(url),
       openPath: T.data ? async p => { note({openPath: p}); return ""; } : p => shell.openPath(p)});

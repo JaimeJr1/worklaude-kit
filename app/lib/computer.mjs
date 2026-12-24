@@ -2,6 +2,7 @@
 // checked by rules.mjs first and uses the checked value. No shell anywhere: programs get their arguments as a list.
 import cp from "node:child_process";
 import fs from "node:fs";
+import dns from "node:dns";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {StringDecoder} from "node:string_decoder";
@@ -13,7 +14,7 @@ const MAX_FILE = 64 * 1024 * 1024, MAX_LINE = 4 * 1024 * 1024;
 const GOOGLE_HOST = /^(?:[a-z0-9-]+\.)*(?:google\.com|gstatic\.com|googleusercontent\.com)$/;
 
 // extra (not in the plan's signature, for tests): launch(cmd, args) starts Chrome to show a page, chromePath names a stand-in program, curl is () => {cmd, pre} like claude.
-export function createComputer({home, tmp, claude, env, settings, openExternal, openPath, fetch: doFetch, log = () => {}, launch, chromePath, curl}){
+export function createComputer({home, tmp, claude, env, settings, openExternal, openPath, fetch: doFetch, log = () => {}, launch, chromePath, curl, lookup}){
   const ctx = {home, tmp, settings};
   const P = (p, how) => rules.filePath(p, how, ctx);
   const running = new Set();
@@ -60,9 +61,50 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
   }
   const curlCmd = curl || (() => ({cmd: win ? path.join(E.SystemRoot || E.SYSTEMROOT || "C:\\Windows", "System32", "curl.exe") : process.platform === "darwin" ? "/usr/bin/curl" : "curl", pre: []}));
 
+  // ---- curl ----
+  // One address at a time: curl doesn't follow a redirect by itself. Each stop is checked like the first address, the name
+  // is looked up here, and curl gets that answer, so a job link can't lead to something in the person's own network.
+  const find = lookup || (async h => (await dns.promises.lookup(h, {all: true})).map(x => x.address));
+  function runCurl(args, cb){
+    const c = curlCmd(); if (!c) throw new WlError("no_curl", "curl isn't available.");
+    const first = rules.curlArgs(args).at(-1), end = Date.now() + 15000, e = {chrome: false, over: false, child: null};
+    const safe = (fn, ...a) => { try { if (fn) fn(...a); } catch (err){ log("callback failed: " + (err && err.code || "error")); } };
+    e.done = new Promise(res => { e.finish = res; }); running.add(e);
+    const stop = (out, code, signal) => { if (e.over) return; e.over = true; running.delete(e); if (out) safe(cb.onOut, out); e.finish(); safe(cb.onExit, code, signal || null); };
+    const once = async url => {
+      const h = new URL(url).hostname; let ips = []; try { ips = await find(h); } catch {} // not found: curl says so itself
+      if (e.over) return null;
+      if (ips.some(ip => !rules.publicAddress(ip))) return {no: true};
+      const pin = ips.length ? ["--resolve", `${h}:443:${ips.map(ip => ip.includes(":") ? `[${ip}]` : ip).join(",")}`] : [];
+      return new Promise(res => {
+        const child = e.child = cp.spawn(c.cmd, [...(c.pre || []), "-s", "-m", String(Math.max(1, Math.ceil((end - Date.now()) / 1000))), "--proto", "=https", "-A", "Mozilla/5.0", ...pin, "-w", "\\n%{http_code} %{url_effective}\\n%{redirect_url}", url], {env: E, stdio: ["ignore", "pipe", "ignore"], windowsHide: true, shell: false});
+        const dec = new StringDecoder("utf8"); let head = "", tail = "";
+        const add = t => { if (head.length < 5e6) head += t; else tail = (tail + t).slice(-20000); };
+        child.stdout.on("data", d => add(dec.write(d))); child.on("error", () => res(null)); child.on("close", code => { add(dec.end()); res({code, out: head + tail}); });
+      });
+    };
+    (async () => {
+      let url = first, last = "";
+      for (let hop = 0; hop < 7; hop++){
+        if (Date.now() >= end) return stop(last, 28);
+        const r = await once(url);
+        if (e.over) return;
+        if (!r) return stop(last, 2);
+        if (r.no) return stop(last, 7);
+        const cut = r.out.lastIndexOf("\n"), to = r.out.slice(cut + 1).trim(); last = r.out.slice(0, Math.max(0, cut));
+        if (r.code !== 0 || !to) return stop(last, r.code === null ? 1 : r.code);
+        try { url = rules.nextHop(to); } catch { return stop(last, 1); }
+      }
+      stop(last, 47); // too many redirects, as curl says it
+    })().catch(() => stop("", 1));
+    e.kill = async () => { const k = e.child; stop("", null, "SIGTERM"); if (k && k.exitCode === null){ const gone = new Promise(r => k.once("close", r)); k.kill("SIGKILL"); await Promise.race([gone, new Promise(r => setTimeout(r, 2000).unref())]); } };
+    return {pid: undefined, write: async () => {}, end: async () => {}, kill: e.kill};
+  }
+
   // ---- spawn ----
   function spawn(name, args, o, cb){
     o = o || {}; cb = cb || {};
+    if (name === "curl") return runCurl(args, cb);
     let cmd, pre = [], argv, printDir = "";
     if (name === "claude"){
       const c = claude(); if (!c) throw new WlError("no_claude", "Claude Code isn't installed.");
@@ -70,8 +112,7 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
     } else if (name === "chrome"){
       const c = findChrome(); if (!c) throw new WlError("no_chrome", "Chrome isn't installed.");
       argv = rules.chromeArgs(args, home); cmd = c.bin;
-    } else if (name === "curl"){ const c = curlCmd(); if (!c) throw new WlError("no_curl", "curl isn't available."); argv = rules.curlArgs(args); cmd = c.cmd; pre = c.pre || []; }
-    else throw new WlError("not_allowed", "That program isn't allowed.");
+    } else throw new WlError("not_allowed", "That program isn't allowed.");
     let cwd;
     if (o.cwd === undefined || o.cwd === null || o.cwd === ""){ cwd = path.join(home, ".worklaude"); fs.mkdirSync(cwd, {recursive: true}); if (name === "claude") cwd = P(cwd, "cwd"); }
     else cwd = P(o.cwd, "cwd");

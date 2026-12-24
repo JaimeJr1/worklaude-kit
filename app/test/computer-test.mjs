@@ -427,6 +427,38 @@ await t("spawn: the usual folder is checked too: nothing starts beside a .claude
   const h = fs.mkdtempSync(path.join(base, "h-")); fs.mkdirSync(path.join(h, ".worklaude", ".claude"), {recursive: true});
   let e; try { createComputer({...mk("echo").o, home: h}).spawn("claude", ["auth", "status"], {}, {}); } catch (x){ e = x; } eq(e && e.code, "unsafe_folder");
 });
+// curl, one address at a time: each stop of a redirect is checked like the first
+{
+  const seen = path.join(work, "curl-seen"), web = path.join(work, "web.json"), fc = path.join(work, "fake-curl.mjs");
+  fs.writeFileSync(fc, `import fs from "node:fs"; const a = process.argv.slice(2), u = a.at(-1); fs.appendFileSync(${JSON.stringify(seen)}, JSON.stringify(a) + "\\n");
+const p = JSON.parse(fs.readFileSync(${JSON.stringify(web)}, "utf8"))[u] || {code: 200, body: "page of " + u}; const w = a[a.indexOf("-w") + 1];
+if (p.hang) setInterval(() => {}, 1000); else process.stdout.write((p.body || "") + w.replaceAll("\\\\n", "\\n").replace("%{http_code}", String(p.code)).replace("%{url_effective}", u).replace("%{redirect_url}", p.to || ""));`);
+  const names = {"private.example.com": ["10.0.0.5"], "mixed.example.com": ["93.184.216.34", "127.0.0.1"], "six.example.com": ["::1"], "mapped.example.com": ["::ffff:192.168.1.1"], "link.example.com": ["fe80::1"], "gone.example.com": null};
+  const go = async (pages, first, o = {}) => { fs.writeFileSync(web, JSON.stringify(pages)); fs.rmSync(seen, {force: true});
+    const c = createComputer({...mk("echo").o, curl: () => ({cmd: process.execPath, pre: [fc]}), lookup: async h => { if (names[h] === null) throw new Error("ENOTFOUND"); return names[h] || ["93.184.216.34"]; }});
+    const r = o.with ? await o.with(c, first) : await run(c, "curl", [...CURL, first]); let asked = []; try { asked = fs.readFileSync(seen, "utf8").trim().split("\n").map(l => JSON.parse(l)); } catch {} return {...r, asked, urls: asked.map(a => a.at(-1))}; };
+  await t("curl: a page comes back in the shape the page reads, asked for once, without following by itself", async () => {
+    const r = await go({}, "https://jobs.example.com/1"); eq(r.out, "page of https://jobs.example.com/1\n200 https://jobs.example.com/1"); eq(r.code, 0); eq(r.urls, ["https://jobs.example.com/1"]);
+    yes(!r.asked[0].some(x => /L|location/.test(x) && x.startsWith("-")), "no -L"); yes(r.asked[0].join(" ").includes("--resolve jobs.example.com:443:93.184.216.34"), "the address that was checked is the one used");
+  });
+  await t("curl: follows a redirect to another public address, and says where it ended", async () => {
+    const r = await go({"https://a.example.com/": {code: 302, to: "https://b.example.com/x", body: "moved"}}, "https://a.example.com/"); eq(r.out, "page of https://b.example.com/x\n200 https://b.example.com/x"); eq(r.urls.length, 2);
+  });
+  await t("curl: never goes on to a private, local or other-port address, nor to a name that leads to one", async () => {
+    for (const to of ["https://192.168.1.10/x", "https://192.168.1.10:8443/x", "https://127.0.0.1/", "https://[::1]/", "https://service.internal/", "https://printer.local/", "https://b.example.com:8443/", "http://b.example.com/", "file:///etc/passwd", "https://u:p@b.example.com/",
+      "https://private.example.com/", "https://mixed.example.com/", "https://six.example.com/", "https://mapped.example.com/", "https://link.example.com/"]){
+      const r = await go({"https://a.example.com/": {code: 302, to}}, "https://a.example.com/"); eq(r.urls, ["https://a.example.com/"], to); yes(r.code !== 0, "ends as failed: " + to); eq(r.out.split("\n").at(-1), "302 https://a.example.com/", to);
+    }
+    const r = await go({}, "https://private.example.com/"); eq(r.urls, [], "the first name too"); yes(r.code !== 0);
+  });
+  await t("curl: stops after six redirects; a name that can't be looked up is left to curl", async () => {
+    const pages = {}; for (let i = 0; i < 20; i++) pages["https://a.example.com/" + i] = {code: 301, to: "https://a.example.com/" + (i + 1)};
+    const r = await go(pages, "https://a.example.com/0"); eq(r.urls.length, 7); yes(r.code !== 0); eq((await go({}, "https://gone.example.com/")).urls.length, 1);
+  });
+  await t("curl: kill() and stopAll() end it, also between two addresses", async () => {
+    for (const how of ["kill", "stopAll"]){ const r = await go({"https://a.example.com/": {code: 302, to: "https://b.example.com/"}, "https://b.example.com/": {hang: true}}, "https://a.example.com/", {with: (c, u) => new Promise(res => { let h; h = c.spawn("curl", [...CURL, u], {}, {onExit: code => res({code})}); h.end(); setTimeout(() => how === "kill" ? h.kill() : c.stopAll(), 700); })}); yes(r.code !== 0, how); }
+  });
+}
 await t("spawn refuses names that are not claude, chrome or curl, and paths", () => {
   const {c} = mk("echo");
   for (const n of ["bash", "sh", "node", "/bin/sh", "/opt/homebrew/bin/claude", "claude.exe", "../claude", "Claude", "cmd", "powershell", "open", "", undefined, "constructor"]) refuses(() => c.spawn(n, ["auth", "status"], {}, {}), String(n));

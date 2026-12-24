@@ -203,15 +203,17 @@ export function createDrive({claude, cacheDir, env = process.env, tmp = os.tmpdi
     throw errorFor(a, hook);
   }
   // ---- saving
+  const FOLDER = "application/vnd.google-apps.folder";
   function titleQuery(title, parentId){
     const parts = ["trashed = false"]; if (parentId) parts.unshift(`parentId = '${esc(String(parentId))}'`);
     if (!title.includes("${")) parts.push(`title = '${esc(title)}'`);
     else { const seg = title.split("${").sort((a, b) => b.length - a.length)[0]; if (seg) parts.push(`title contains '${esc(seg)}'`); } // the query can't hold ${; the exact title is checked here
     return parts.join(" and ");
   }
+  // Only the person's own: anyone can share a "Worklaude" folder with them, and Drive's search shows that too.
   // The oldest file with that title in that folder (made in the last two minutes); newer ones are binned, as Claude Code may run a hook twice.
   async function oldest(server, args, t0, dflt){
-    const r = await plain(server, "search_files", {query: titleQuery(args.title, args.parentId), excludeContentSnippets: true, pageSize: 50});
+    const r = await plain(server, "search_files", {query: `${titleQuery(args.title, args.parentId)} and mimeType ${args.contentMimeType === FOLDER ? "=" : "!="} '${FOLDER}' and owner = 'me'`, excludeContentSnippets: true, pageSize: 50});
     const found = ((r && r.files) || []).filter(f => f.title === args.title && !(Date.parse(f.createdTime) < t0 - 120000)).sort((x, y) => Date.parse(x.createdTime) - Date.parse(y.createdTime));
     if (!found.length) return dflt;
     for (const extra of found.slice(1)) await plain(server, "trash_file", {fileId: extra.id}).catch(() => {});
@@ -222,7 +224,7 @@ export function createDrive({claude, cacheDir, env = process.env, tmp = os.tmpdi
     const a = swap ? await swapSave(hook, args) : await raw(hook, "create_file", args);
     cache.invalidate("search_files");
     if (a.ok && a.value && a.value.id && a.value.title === args.title){
-      if (args.contentMimeType !== "application/vnd.google-apps.folder") return a.value;
+      if (args.contentMimeType !== FOLDER) return a.value;
       try { return await oldest(server, args, t0, a.value); } catch { return a.value; } // two folders would split somebody's results
     }
     if (!a.ok && !a.none && !a.bad){ // a clear answer from Drive or from before it: not saved

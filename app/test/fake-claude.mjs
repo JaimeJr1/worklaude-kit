@@ -53,7 +53,7 @@ function search(q){
     let m;
     if (p === "trashed = false") return !f.trashed;
     if (p === "trashed = true") return !!f.trashed;
-    if (p === "owner = 'me'") return true;
+    if (p === "owner = 'me'") return !f.shared; // shared: somebody else's, shown to this person
     if ((m = /^title = '((?:[^'\\]|\\.)*)'$/.exec(p))) return f.title === m[1].replace(/\\(.)/g, "$1");
     if ((m = /^title contains '((?:[^'\\]|\\.)*)'$/.exec(p))) return f.title.includes(m[1].replace(/\\(.)/g, "$1"));
     if ((m = /^parentId = '(.*)'$/.exec(p))) return f.parentId === m[1];

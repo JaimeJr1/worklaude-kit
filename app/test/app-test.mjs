@@ -12,7 +12,7 @@ function place({drive = [], triggers = [], home = {}, mode = {}, answers = {}} =
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wl-app-test-"))), p = (...a) => path.join(dir, ...a);
   for (const d of ["home/.worklaude", "tmp", "data", "fake"]) fs.mkdirSync(p(d), {recursive: true});
   const put = (f, v) => { fs.mkdirSync(path.dirname(p(f)), {recursive: true}); fs.writeFileSync(p(f), typeof v === "string" ? v : JSON.stringify(v)); };
-  put("fake/drive.json", drive); put("fake/routines.json", {triggers}); put("fake/mode.json", mode); put("answers.json", answers); put("curl.mjs", `process.stdout.write("<title>Software Intern</title>\\n200 " + process.argv.at(-1));`); // every job is still open
+  put("fake/drive.json", drive); put("fake/routines.json", {triggers}); put("fake/mode.json", mode); put("answers.json", answers); put("curl.mjs", `process.stdout.write("<title>Software Intern</title>\\n200 " + process.argv.at(-1) + "\\n");`); // every job is still open
   for (const [f, v] of Object.entries(home)) put("home/" + f, v);
   return {dir, p, put, drive: () => readJson(p("fake/drive.json")), triggers: () => readJson(p("fake/routines.json")).triggers, calls: () => lines(p("fake/calls.log")), log: () => lines(p("app.log")), gone: () => fs.rmSync(dir, {recursive: true, force: true, maxRetries: 20, retryDelay: 200})};
 }

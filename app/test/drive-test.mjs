@@ -125,6 +125,15 @@ const liveFiles = (w, title) => w.files().filter(f => f.title === title && !f.tr
   ok(liveFiles(w, "Folder").length === 1 && r.payload.id === liveFiles(w, "Folder")[0].id, "a doubled folder is found and only the oldest is kept");
   await w.drive.close();
 }
+{ // a stranger shares a folder or file with the same name, made just before: it is never taken for the person's own, nor touched
+  const w = world(), at = new Date(Date.now() - 30000).toISOString(), FOLDER = "application/vnd.google-apps.folder"; w.t = Date.now();
+  w.files([file("theirs", "Worklaude", "", {parentId: undefined, mimeType: FOLDER, createdTime: at, shared: true}), file("doc", "Worklaude", "x", {parentId: undefined, createdTime: at}), file("cv", "cv.txt", "theirs", {createdTime: at, shared: true})]);
+  const r = await create(w, {title: "Worklaude", contentMimeType: FOLDER, parentId: undefined}), kept = id => !w.files().find(f => f.id === id).trashed;
+  ok(!["theirs", "doc"].includes(r.payload.id) && kept(r.payload.id) && kept("theirs") && kept("doc"), "a stranger's shared folder with the same name is not used, and nothing is binned");
+  w.mode({unclearSave: true}); const c = await create(w, {title: "cv.txt", textContent: "mine"});
+  ok(c.payload.id !== "cv" && kept(c.payload.id) && kept("cv"), "after an unclear save, a stranger's file with the same name is not taken for it");
+  await w.drive.close();
+}
 {
   const w = world(), text = "${prompt} ${cwd} ${session_id} $HOME `date` $(date) %PATH% \\ \\n";
   await create(w, {title: "dollar.txt", textContent: text});
