@@ -113,6 +113,7 @@ function standIn(world){
       await later();
       if (T.broken) return fail("upstream_error", "Drive is down");
       if (tool === "list_labels" || tool === "list_calendars") return {payload: {}};
+      if (tool === "search_files" && a.orderBy && !/^(modifiedTime|viewedByMeTime)( (asc|desc))?$/.test(a.orderBy)) return fail("tool_error", "unsupported orderBy"); // as the real Drive connector
       if (tool === "search_files") return {payload: {files: search(a.query).map(listed)}, cache: {storedAt: Date.now()}};
       if (tool === "read_file_content"){ const f = T.drive.find(x => x.id === a.fileId); return f ? {payload: {fileContent: f.text || ""}} : fail("tool_error", "not found"); }
       if (tool === "create_file"){ const f = {id: "f" + ++n, title: a.title, parentId: a.parentId, mimeType: a.contentMimeType, text: a.textContent || "", createdTime: new Date().toISOString()}; T.drive.push(f); return {payload: listed(f)}; }

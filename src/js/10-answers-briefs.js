@@ -33,7 +33,7 @@ function onAnswerFiles(list){
   if (!f || f.id === answersFileId || ownIds().includes(f.id) || answersJudged.has(f.id) || Date.parse(f.createdTime) < Number(lsGet("answersAt") || 0) - 6e4) return; // the copy here is newer than what Drive lists so far
   answersJudged.add(f.id);
   (async () => {
-    const mine = await mcp.callTool(DRIVE, "search_files", {query: `parentId = '${folderId}' and title contains 'answers__' and trashed = false and owner = 'me'`, excludeContentSnippets: true, pageSize: 20, orderBy: "createdTime desc"}, {cache: false});
+    const mine = await mcp.callTool(DRIVE, "search_files", {query: `parentId = '${folderId}' and title contains 'answers__' and trashed = false and owner = 'me'`, excludeContentSnippets: true, pageSize: 20, orderBy: "modifiedTime desc"}, {cache: false});
     if (!((mine.payload && mine.payload.files) || []).some(x => x.id === f.id)) return; // not made by this Google account
     const res = await mcp.callTool(DRIVE, "read_file_content", {fileId: f.id}, {cache: {staleTime: 6048e5, gcTime: 6048e5}});
     const p = res.payload, got = parseJsonText(p && typeof p === "object" ? p.fileContent : p);

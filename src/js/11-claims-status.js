@@ -170,21 +170,12 @@ function fillError(e, key){
     : /^TIMEOUT\b/.test(raw) ? "Stopped after an hour. Check the tabs in Chrome, then press Apply again for any left." : "Not done: " + raw.replace(/^\w+: /, "").slice(0, 200) + ".");
   if (/isn't installed/.test(raw)) ccHere = {err:"missing"};
 }
-// One Chrome tab group for each kind of job. Every new Claude run gets a Chrome window and tab group of its own, and only a
-// run that carries on an earlier session (--resume) keeps that session's group and tabs. So this computer keeps one
-// session going for the plain forms and one for the forms behind a sign-in, and each job's later runs (after you sign in,
-// after you answer a question) carry on the session that has its tab, so nothing opens twice. A tab stays open only
-// when it needs you: a filled form that waits for your Submit, a sign-in page, a bot check. Claude closes the tab of a
-// job it crossed off, could not fill or has a question about, and opens that form again once you have answered.
-// A session is left behind after an hour without use or 6 jobs, so no run has to read a long history first.
-const LANE_FOR = 36e5, LANE_JOBS = 6, OWN_FOR = 864e5;
-function laneGet(lane){ try { const o = JSON.parse(lsGet("lane:" + lane) || "null"); return o && typeof o.sid === "string" && o.sid ? o : null; } catch { return null; } }
-const laneSess = lane => { const o = laneGet(lane); return o && Date.now() - o.at < LANE_FOR && o.n < LANE_JOBS ? o.sid : ""; };
-function laneSave(lane, sid, jobs){ // after a run. jobs: how many new jobs it started on; 0 only keeps that session's clock going
-  const o = laneGet(lane), same = o && o.sid === sid;
-  if (!sid || (!jobs && !same)) return;
-  lsSet("lane:" + lane, JSON.stringify({sid, at: Date.now(), n: (same ? o.n : 0) + jobs}));
-}
+// Every job has a Claude session of its own, and so a Chrome tab group of its own: what one employer's page says is never
+// in the conversation when another employer's form is filled. The job's later runs (after you sign in, after you answer a
+// question) carry on that session (--resume), which has its tab, so nothing opens twice. A tab stays open only when it
+// needs you: a filled form that waits for your Submit, a sign-in page, a bot check. Claude closes the tab of a job it
+// crossed off, could not fill or has a question about, and opens that form again once you have answered.
+const OWN_FOR = 864e5;
 const ownSess = s => s && s.sess && Date.now() - (s.at || 0) < OWN_FOR ? s.sess : ""; // the session that has this job's tab
 // --- one shortlist open at a time --------------------------------------------------------------------------------
 // The feed shows a routine's newest result, and Apply keeps each job's progress under the list it was pressed on. A

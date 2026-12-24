@@ -88,6 +88,7 @@ function tool(server, name, input){
   if (m.notConnectedTimes > 0){ m.notConnectedTimes--; wr("mode.json", m); throw new Fail(`MCP server '${server}' not connected`); }
   if (server === "claude.ai Gmail") { if (name === "list_labels") return {labels: []}; }
   if (server === "claude.ai Google Calendar") { if (name === "list_calendars") return {calendars: []}; }
+  if (name === "search_files" && input.orderBy && !/^(modifiedTime|viewedByMeTime)( (asc|desc))?$/.test(input.orderBy)) throw new Fail("Unsupported orderBy: " + input.orderBy); // as the real one
   if (name === "search_files") return {files: search(input.query).slice(0, input.pageSize || 50).reverse().map(listed)}; // newest first
   if (name === "read_file_content"){
     const f = files().find(x => x.id === input.fileId); if (!f) throw new Fail("File not found: " + input.fileId);

@@ -129,6 +129,7 @@ function bridgeStandIn(w){
       await later();
       if (offline() && tool === "search_files" && opts && opts.cache === false) return fail("server_unavailable", "no internet");
       if (tool === "list_labels" || tool === "list_calendars") return {payload: {}};
+      if (tool === "search_files" && a.orderBy && !/^(modifiedTime|viewedByMeTime)( (asc|desc))?$/.test(a.orderBy)) return fail("tool_error", "unsupported orderBy"); // as the real Drive connector
       if (tool === "search_files") return {payload: {files: search(a.query).map(listed)}, cache: {storedAt: w.storedAt || Date.now(), ...(w.copyOffline ? {offline: true} : {})}};
       if (tool === "read_file_content"){ const f = T.drive.find(x => x.id === a.fileId); return f ? {payload: {fileContent: f.text || ""}} : fail("tool_error", "not found"); }
       if (offline()) return fail("server_unavailable", "no internet");

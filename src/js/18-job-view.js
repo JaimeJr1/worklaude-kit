@@ -248,7 +248,7 @@ async function translatePostings(){
     const mark = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join(""); // new at every run: a posting can't guess it
     while (toEnglish.size){
       const some = [...toEnglish].slice(0, 3);
-      const r = await runClaude(bin, ["-p", "--model", "haiku", "--output-format", "json", "--max-turns", "1", "--strict-mcp-config", "--tools=", "--", TRANSLATE(some.length, mark)],
+      const r = await runClaude(bin, ["-p", "--model", "haiku", "--output-format", "json", "--max-turns", "1", ...LOCKED, "--tools=", "--", TRANSLATE(some.length, mark)],
         {cwd: dir, input: some.map(([u, t], i) => `===POSTING ${mark} ${i + 1}===\n${jobTitles.get(u) ? "Job title: " + clip(jobTitles.get(u), 160) + "\n" : ""}${String(t).replace(/^=+/gm, "")}`).join("\n\n")}, 3*6e4);
       let txt = "", got = []; try { txt = String(JSON.parse(String(r.out).trim()).result || ""); got = JSON.parse(txt.slice(txt.indexOf("{"), txt.lastIndexOf("}") + 1)).jobs; } catch {}
       some.forEach(([u, t], i) => { toEnglish.delete(u); const x = (Array.isArray(got) ? got : []).find(j => j && Number(j.n) === i + 1); if (x) saveFacts(u, inEnglish(factsMap()[u] || {}, x, t)); });

@@ -38,6 +38,7 @@ const CONTRACT = ["-g", "-s", "-m", "15", "--proto", "=https", "-A", "Mozilla/5.
     ok("pageText on 3 MB of " + name + " is quick (" + ms + " ms)", ms < 500 && typeof t === "string", ms);
   }
   is("pageText still reads words, scripts out, entities in", L.pageText('<p>nicht mehr verf&uuml;gbar</p><script>"no longer available"</script><style>.a{}</style> <b>x</b>'), "nicht mehr verfügbar x");
+  ok("words after a megabyte of script are still read", /no longer available/.test(L.pageText("<script>" + "x=1;".repeat(3e5) + "</script><p>no longer available</p>")));
   ok("pageText cuts the text before reading it", L.pageText("a".repeat(2e6)).length <= 5e5);
   // a whole check of a hostile page: the closed-words pattern and the page's facts are quick too
   const evil = "<script ".repeat(4e5) + "<".repeat(2e5);
@@ -145,7 +146,7 @@ function linkCodeOk(u){ return linkCode(() => null).linkOk(u); }
 
 // F33/F36: translating postings
 {
-  const stored = new Map(), src = [page.split("\n").find(l => l.startsWith("const clip")), between("const str1", "let jobFacts"), between("let jobFacts", "function keepFacts"), between("function inEnglish(", "const factsOf"), between("const TRANSLATE", "async function translatePostings"), between("async function translatePostings", "function inEnglish")].join("\n");
+  const stored = new Map(), src = [page.split("\n").find(l => l.startsWith("const LOCKED")), page.split("\n").find(l => l.startsWith("const clip")), between("const str1", "let jobFacts"), between("let jobFacts", "function keepFacts"), between("function inEnglish(", "const factsOf"), between("const TRANSLATE", "async function translatePostings"), between("async function translatePostings", "function inEnglish")].join("\n");
   const inputs = [];
   const mk = (saved) => new Function("lsGet", "lsSet", "render", "findClaude", "workDir", "runClaude", "jobTitles", "toEnglish", "saveFacts", "crypto",
     "let translating = false;\n" + src.replace("const toEnglish = new Map();", "") + "\nreturn {translatePostings, inEnglish, factsMap, factsOf: null, getTr: () => translating};")(k => saved, () => {}, () => {}, async () => "claude", async () => ({dir: "/x"}),
@@ -236,6 +237,7 @@ function linkCodeOk(u){ return linkCode(() => null).linkOk(u); }
 function drive(files, content){ // files: [{id, title, createdTime, mine}]; content: id -> text
   const calls = [], tool = async (server, name, args) => {
     calls.push([name, args]);
+    if (name === "search_files" && args.orderBy && !/^(modifiedTime|viewedByMeTime)( (asc|desc))?$/.test(args.orderBy)) throw new Error("unsupported orderBy"); // as the real Drive connector
     if (name === "search_files"){ const q = args.query, list = files.filter(f => !f.trashed && (!/owner = 'me'/.test(q) || f.mine) && q.includes("title contains '" + f.title.split("__")[0] + "__'")); return {payload: {files: list.map(f => ({id: f.id, title: f.title, createdTime: f.createdTime}))}}; }
     if (name === "read_file_content") return {payload: {fileContent: content[args.fileId]}};
     if (name === "create_file"){ const id = "new" + calls.length; files.push({id, title: args.title, createdTime: new Date().toISOString(), mine: true}); content[id] = args.textContent; return {payload: {id}}; }

@@ -63,7 +63,7 @@ Reply with this JSON and nothing else: {"say":"","edits":[{"old":"","new":""}]}`
 async function askResume(bin, dir, html, pages, notes, chat, fix){
   const said = chat.map(c => c.me ? `They: ${c.me}` : `You: ${c.say || ""}${c.undone ? " (they undid this change)" : ""}`).join("\n");
   const input = `===TODAY===\n${new Date().toLocaleDateString("en-CA")}\n\n===RESUME===\n${html}\n\n${notes ? `===NOTES===\n${notes}\n\n` : ""}===CONVERSATION===\n${said}${fix ? `\n\n===FIX===\n${fix}` : ""}`;
-  const r = await runClaude(bin, ["-p", "--model", "sonnet", "--output-format", "json", "--max-turns", "1", "--strict-mcp-config", "--tools=", "--", RESUME_PROMPT(pages)], {cwd: dir, input}, 4*6e4);
+  const r = await runClaude(bin, ["-p", "--model", "sonnet", "--output-format", "json", "--max-turns", "1", ...LOCKED, "--tools=", "--", RESUME_PROMPT(pages)], {cwd: dir, input}, 4*6e4);
   let txt = "", got = null; try { txt = String(JSON.parse(String(r.out).trim()).result || ""); got = JSON.parse(txt.slice(txt.indexOf("{"), txt.lastIndexOf("}") + 1)); } catch {}
   if (!got || typeof got !== "object" || (!got.say && !(got.edits || []).length)) throw new Error(/limit/i.test(txt) ? "Your Claude plan is out of usage for now" : "Claude didn't answer");
   return got;
@@ -151,7 +151,7 @@ const resumeJudged = new Set();
 async function newerResume(){ // a version made elsewhere since: used here when this computer has none yet, otherwise offered
   if (!folderId || !mcp || filling.size) return false;
   try {
-    const r = await mcp.callTool(DRIVE, "search_files", {query: `parentId = '${folderId}' and title contains 'my-resume__' and trashed = false and owner = 'me'`, excludeContentSnippets: true, pageSize: 20, orderBy: "createdTime desc"}, {cache: false});
+    const r = await mcp.callTool(DRIVE, "search_files", {query: `parentId = '${folderId}' and title contains 'my-resume__' and trashed = false and owner = 'me'`, excludeContentSnippets: true, pageSize: 20, orderBy: "modifiedTime desc"}, {cache: false});
     const at = f => (/^my-resume__(.+)\.html$/.exec(String(f.title || "")) || [])[1] || "", mine = String(lsGet("resumeStamp") || "").replace(/[:.]/g, "-");
     const hit = ((r.payload && r.payload.files) || []).filter(f => at(f) && stampOk(stampMs(f.title, /^my-resume__(.+)\.html$/))).sort((a, b) => Date.parse(b.createdTime) - Date.parse(a.createdTime))[0];
     if (!hit || at(hit) <= mine || ownIds().includes(hit.id) || (resumeNewer && resumeNewer.id === hit.id)) return false;

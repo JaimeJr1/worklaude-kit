@@ -7,7 +7,7 @@ const page = readPage();
 const piece = start => pieceOf(page, start);
 const a = page.indexOf("function postingFacts("), END = "\n} catch { return null; } }", facts = page.slice(a, page.indexOf(END, a) + END.length);
 const make = new Function("runClaude", "store", `const findClaude = async () => "claude", workDir = async () => ({dir:"/tmp"}), render = () => {}, lsGet = k => store[k], lsSet = (k, v) => { store[k] = v; };
-let jobFacts = null;\n` + [facts, ...["const clip = ", "const str1 = ", "function cleanFacts(f){", "function factsMap(){", "function keepFacts(u, text){", "function saveFacts(u, n){", "const LANG_WORDS = ", "function foreignLang(t){", "const jobTitles = ", "const toEnglish = ", "let translating = ", "const TRANSLATE = ", "async function translatePostings(){", "function inEnglish(f, x, t){"].map(piece)].join("\n")
+let jobFacts = null;\n` + [facts, ...["const LOCKED = ", "const clip = ", "const str1 = ", "function cleanFacts(f){", "function factsMap(){", "function keepFacts(u, text){", "function saveFacts(u, n){", "const LANG_WORDS = ", "function foreignLang(t){", "const jobTitles = ", "const toEnglish = ", "let translating = ", "const TRANSLATE = ", "async function translatePostings(){", "function inEnglish(f, x, t){"].map(piece)].join("\n")
   + "\nreturn {foreignLang, keepFacts, translatePostings, factsMap, inEnglish, jobTitles};");
 let bad = 0;
 const is = (name, got, want) => { const yes = JSON.stringify(got) === JSON.stringify(want); console.log((yes ? "ok   " : "FAIL ") + name + (yes ? "" : "  got " + JSON.stringify(got))); if (!yes) bad++; };

@@ -14,7 +14,7 @@ function place({drive = [], triggers = [], home = {}, mode = {}, answers = {}} =
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wl-app-test-"))), p = (...a) => path.join(dir, ...a);
   for (const d of ["home/.worklaude", "tmp", "data", "fake"]) fs.mkdirSync(p(d), {recursive: true});
   const put = (f, v) => { fs.mkdirSync(path.dirname(p(f)), {recursive: true}); fs.writeFileSync(p(f), typeof v === "string" ? v : JSON.stringify(v)); };
-  put("fake/drive.json", drive); put("fake/routines.json", {triggers}); put("fake/mode.json", mode); put("answers.json", answers); put("curl.mjs", `process.stdout.write("<title>Software Intern</title>\\n200 " + process.argv.at(-1) + "\\n");`); // every job is still open
+  put("fake/drive.json", drive); put("fake/routines.json", {triggers}); put("fake/mode.json", mode); put("answers.json", answers); put("curl.mjs", `process.stdout.write("<title>Software Intern</title>\\n200 ");`); // every job is still open
   for (const [f, v] of Object.entries(home)) put("home/" + f, v);
   let cs = {chrome: false, ext: false}; const seen = o => { cs = {...cs, ...o}; put("chrome.json", cs); }; seen({});
   put("fake2.mjs", FAKE2.replace("%FAKE%", JSON.stringify(pathToFileURL(path.join(here, "fake-claude.mjs")).href)));
@@ -156,7 +156,7 @@ await check("9. no Chrome: the Resume tab says that Chrome is needed and Claude 
   must(!pc.runs().some(r => r.kind === "resume") && !/Claude Code isn't set up/.test(await a.text()), "Claude was started, or the wrong thing was said: " + (await a.text()).slice(0, 300)); });
 await check("10. a job closed while the press waited is left out", W(), async (a, pc) => {
   pc.chrome(0); await loaded(a); await ls(a, ASIS); await apply(a); await a.until("card", `/Before the first form/.test(document.querySelector("#access").innerText)`);
-  pc.put("curl.mjs", `process.stdout.write("gone\\n404 " + process.argv.at(-1) + "\\n");`); pc.chrome(1); pc.ext(1); await sleep(7000);
+  pc.put("curl.mjs", `process.stdout.write("gone\\n404 ");`); pc.chrome(1); pc.ext(1); await sleep(7000);
   must(!pc.runs().some(r => r.kind === "prepare" && r.jobs.length), "a closed job was sent: " + JSON.stringify(pc.runs().map(r => r.jobs))); });
 
 console.log(bad ? `\n${bad} failed` : "\nall passed"); process.exit(bad ? 1 : 0);
