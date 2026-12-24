@@ -136,7 +136,8 @@ async function shareResume(html, stamp, dir, sep){ // "all" | "apply": no CV of 
   try {
     const find = async q => { const r = await mcp.callTool(DRIVE, "search_files", {query: `parentId = '${folderId}' and title contains '${q}' and trashed = false`, excludeContentSnippets: true, pageSize: 20}, {cache: false}); return (r.payload && r.payload.files) || []; };
     const olds = (await find("my-resume__")).filter(f => /^my-resume__/.test(f.title)), cvs = (await find("CV - ")).filter(f => /^CV - /.test(f.title));
-    await mcp.callTool(DRIVE, "create_file", {title: `my-resume__${stamp.replace(/[:.]/g, "-")}.html`, parentId: folderId, contentMimeType: "text/html", disableConversionToGoogleType: true, textContent: html});
+    const made = await mcp.callTool(DRIVE, "create_file", {title: `my-resume__${stamp.replace(/[:.]/g, "-")}.html`, parentId: folderId, contentMimeType: "text/html", disableConversionToGoogleType: true, textContent: html});
+    ownFile(made && made.payload && made.payload.id); resumeNewer = null;
     for (const f of olds) mcp.callTool(DRIVE, "trash_file", {fileId: f.id}).catch(() => {});
     if (!cvs.length) return "apply";
     const title = cvs[0].title, bytes = Uint8Array.from(atob(await desk.fs.readFile(dir + sep + "base-resume.pdf", "base64")), c => c.charCodeAt(0));
@@ -145,16 +146,56 @@ async function shareResume(html, stamp, dir, sep){ // "all" | "apply": no CV of 
     return "all";
   } catch { return "here"; }
 }
-async function newerResume(){ // a version you made on another computer since: use it here too
+let resumeNewer = null; // {id, stamp, html}: a resume in Drive that this computer did not write, waiting for a choice
+const resumeJudged = new Set();
+async function newerResume(){ // a version made elsewhere since: used here when this computer has none yet, otherwise offered
   if (!folderId || !mcp || filling.size) return false;
   try {
-    const r = await mcp.callTool(DRIVE, "search_files", {query: `parentId = '${folderId}' and title contains 'my-resume__' and trashed = false`, excludeContentSnippets: true, pageSize: 20}, {cache: false});
-    const at = f => (/^my-resume__(.+)\.html$/.exec(String(f.title || "")) || [])[1] || "", hit = ((r.payload && r.payload.files) || []).filter(at).sort((a, b) => at(b).localeCompare(at(a)))[0], mine = String(lsGet("resumeStamp") || "").replace(/[:.]/g, "-");
-    if (!hit || at(hit) <= mine) return false;
+    const r = await mcp.callTool(DRIVE, "search_files", {query: `parentId = '${folderId}' and title contains 'my-resume__' and trashed = false and owner = 'me'`, excludeContentSnippets: true, pageSize: 20, orderBy: "createdTime desc"}, {cache: false});
+    const at = f => (/^my-resume__(.+)\.html$/.exec(String(f.title || "")) || [])[1] || "", mine = String(lsGet("resumeStamp") || "").replace(/[:.]/g, "-");
+    const hit = ((r.payload && r.payload.files) || []).filter(f => at(f) && stampOk(stampMs(f.title, /^my-resume__(.+)\.html$/))).sort((a, b) => Date.parse(b.createdTime) - Date.parse(a.createdTime))[0];
+    if (!hit || at(hit) <= mine || ownIds().includes(hit.id) || (resumeNewer && resumeNewer.id === hit.id)) return false;
+    if (mine && resumeJudged.has(hit.id)) return false; // the person looked at this one and kept their own
     const c = await mcp.callTool(DRIVE, "read_file_content", {fileId: hit.id}, {cache: false}), html = driveHtml(c.payload); // Drive's reader escapes some marks: they are taken out again
     if (!html) return false;
+    if (mine){ resumeNewer = {id: hit.id, stamp: at(hit), html, made: hit.createdTime}; render(); return false; } // this computer has one: nothing changes until the person says so
     await setResume(html, at(hit)); return true;
   } catch { return false; }
+}
+async function useNewResume(){
+  const n = resumeNewer; if (!n || resumeWork) return;
+  resumeWork = "save"; render();
+  try { await setResume(n.html, n.stamp); resumeNewer = null; } catch (e){ resumeErr = String(e && e.message || e).slice(0, 160) + ". Nothing was changed"; }
+  resumeWork = ""; chromeHere = null; render(); checkChromeHere();
+}
+async function keepMyResume(){ // this computer's copy becomes the newest again
+  const n = resumeNewer; if (!n || resumeWork) return;
+  resumeJudged.add(n.id); resumeNewer = null; render();
+  try {
+    const {dir, sep} = await workDir(), html = resumeSaved ? resumeSaved.html : await desk.fs.readFile(dir + sep + "base-resume.html", "utf8"), stamp = new Date().toISOString();
+    lsSet("resumeStamp", stamp); await shareResume(html, stamp, dir, sep);
+  } catch {}
+}
+function lookAtNewResume(){ // shown in the Resume tab like any new version, with its changes marked
+  const n = resumeNewer, old = resumeSaved && resumeSaved.html; if (!n) return;
+  const d = resumeDraft(), lines = old ? resumeDiff(resumeLines(old), resumeLines(n.html)) : [];
+  d.steps.push({html: n.html, pages: resumeSaved ? resumeSaved.pages : 1}); d.chat.push({say: "This is the version found in your Google Drive. Use this version to keep it, or Undo.", lines: lines.slice(0, 12), more: Math.max(0, lines.length - 12), nums: []});
+  saveDraft(d); openPage("resume");
+}
+function newerCardHtml(){ // on every screen, above the page: a newer copy that this computer didn't write
+  const bits = [];
+  if (answersNewer){
+    const d = answersNewer.diff, rows = d.slice(0, 5).map(x => `<li><b>${esc(x.q)}</b> ${x.was && x.now ? `was <q>${esc(x.was)}</q>, newer: <q>${esc(x.now)}</q>` : x.now ? `only in the newer one: <q>${esc(x.now)}</q>` : `not in the newer one (here: <q>${esc(x.was)}</q>)`}</li>`).join("");
+    bits.push(`<div class="note"><p><b>A newer set of saved answers was found in your Google Drive.</b> It may come from your other computer. ${APP_NAME} keeps using the answers on this computer until you choose.</p>
+      <ul class="steps">${rows}</ul>${d.length > 5 ? `<p class="sm">and ${d.length - 5} more.</p>` : ""}
+      <div class="links"><button type="button" class="btn primary" data-act="answersnew">Use the new one</button><button type="button" class="btn" data-act="answerskeep">Keep mine</button></div></div>`);
+  }
+  if (resumeNewer){
+    const when = Date.parse(resumeNewer.made) || Date.parse(String(resumeNewer.stamp).replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z$/, "T$1:$2:$3.$4Z")) || 0;
+    bits.push(`<div class="note"><p><b>A newer version of your resume was found in your Google Drive.</b> It was changed on ${when ? esc(new Date(when).toLocaleDateString([], {month: "short", day: "numeric", year: "numeric"})) : "another day"}, maybe on your other computer. Apply keeps using the one on this computer until you choose.</p>
+      <div class="links"><button type="button" class="btn" data-act="resumelook">Look at it</button><button type="button" class="btn primary" data-act="resumenew"${resumeWork ? " disabled" : ""}>Use the new one</button><button type="button" class="btn" data-act="resumekeep"${resumeWork ? " disabled" : ""}>Keep mine</button></div></div>`);
+  }
+  return bits.join("");
 }
 function resumeBack(){ // the version before the last one, as a new version to look at
   const old = lsGet("resumeBack"), d = resumeDraft(); if (!old || resumeWork || !resumeSaved) return;
@@ -191,18 +232,47 @@ function resumeTalkHtml(d){
 }
 function talkDown(){ const s = $("says"); if (s) s.scrollTop = s.scrollHeight; }
 // The resume is drawn inside its own shadow root, so its styles and the app's don't touch each other. Only its text and
-// look are taken: no scripts, pictures or links to other files.
+// look are taken, and only what is on a list: the page is read in a parser with scripts off, and what is allowed is
+// moved over node by node (never written out as text and read again, which can turn a comment into live markup).
+const RESUME_TAGS = new Set("div span p br hr a h1 h2 h3 h4 h5 h6 ul ol li b strong i em u s small sub sup table thead tbody tfoot tr td th col colgroup caption section article header footer main nav aside blockquote pre code dl dt dd address figure figcaption time mark abbr center".split(" "));
+const RESUME_DROP = new Set("script style noscript template svg math xmp noembed noframes title textarea iframe object embed link meta base img picture video audio source track canvas map area form input button select option optgroup datalist frame frameset applet head plaintext portal dialog slot".split(" "));
+function cleanCss(css){ // a style that can't load anything from the network
+  css = String(css).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi, (m, h, c) => h ? (parseInt(h, 16) > 0 && parseInt(h, 16) <= 0x10ffff ? String.fromCodePoint(parseInt(h, 16)) : " ") : c); // escapes written out first: \75rl( is url(
+  return css.replace(/@font-face\s*\{[^}]*\}/gi, "").replace(/@(?:import|namespace|charset)[^;{]*;?/gi, "").replace(/(?:-webkit-|-moz-)?(?:url|image-set|image|src|element|cross-fade|paint|expression)\s*\([^)]*\)/gi, "none").replace(/-moz-binding|behavior\s*:/gi, "x-blocked").replace(/position\s*:\s*(?:fixed|sticky)/gi, "position:static"); // nothing from a resume may cover the page around it
+}
+function resumeSheet(html, mark){ // {css, cls, node}: the resume's own style, the body's class, and its clean content
+  const doc = new DOMParser().parseFromString(String(html), "text/html");
+  const css = [...doc.querySelectorAll("style")].filter(x => !x.closest("noscript,template,svg,math,xmp,noembed,noframes,title,textarea")).map(x => cleanCss(x.textContent)).join("\n").replace(/(^|[\s,}])(?:html|body)(?=\s*[,{.:\s>])/gi, "$1.rbody");
+  if (mark) mark(doc);
+  const node = document.createElement("div"), take = (from, into, depth) => {
+    for (const n of [...from.childNodes]){
+      if (n.nodeType === 3) into.append(document.importNode(n, false));
+      else if (n.nodeType === 1 && depth < 100){
+        const t = n.localName;
+        if (n.namespaceURI !== "http://www.w3.org/1999/xhtml" || RESUME_DROP.has(t)) continue;
+        if (!RESUME_TAGS.has(t)){ take(n, into, depth + 1); continue; }
+        const e = document.importNode(n, false);
+        for (const a of [...e.attributes]){
+          const v = a.value;
+          const keep = a.name === "class" ? v.length < 300 : a.name === "id" ? /^[A-Za-z][\w-]{0,60}$/.test(v) : a.name === "data-new" ? true : (a.name === "colspan" || a.name === "rowspan") ? /^\d{1,3}$/.test(v) : a.name === "style" ? cleanCss(v) === v.replace(/\/\*[\s\S]*?\*\//g, "") : false;
+          if (!keep) e.removeAttribute(a.name);
+        }
+        take(n, e, depth + 1); into.append(e);
+      }
+    }
+  };
+  take(doc.body, node, 0);
+  return {css, cls: String(doc.body.getAttribute("class") || "").slice(0, 300), node};
+}
 function paintSheet(){
   const box = document.querySelector("[data-sheet]"); if (!box || box.shadowRoot) return;
   const d = resumeDraft(), v = resumeStep(d); if (!v) return;
-  const doc = new DOMParser().parseFromString(v.html, "text/html");
-  const css = [...doc.querySelectorAll("style")].map(s => s.textContent).join("\n").replace(/@import[^;]*;/gi, "").replace(/url\s*\([^)]*\)/gi, "none").replace(/(^|[\s,}])(?:html|body)(?=\s*[,{.:\s>])/gi, "$1.rbody");
-  doc.querySelectorAll("script,style,iframe,object,embed,link,meta,base,img,svg,form,input,button").forEach(x => x.remove());
-  doc.querySelectorAll("*").forEach(x => { for (const a of [...x.attributes]) if (!/^(class|style)$/.test(a.name) || (a.name === "style" && /url\s*\(/i.test(a.value))) x.removeAttribute(a.name); });
-  if (d.steps.length && resumeSaved){ const was = resumeLines(resumeSaved.html); for (const x of resumeBlocks(doc.body)){ const i = was.indexOf(lineOf(x)); if (i >= 0) was.splice(i, 1); else x.setAttribute("data-new", ""); } }
+  const sheet = resumeSheet(v.html, doc => {
+    if (d.steps.length && resumeSaved){ const was = resumeLines(resumeSaved.html); for (const x of resumeBlocks(doc.body)){ const i = was.indexOf(lineOf(x)); if (i >= 0) was.splice(i, 1); else x.setAttribute("data-new", ""); } }
+  });
   const root = box.attachShadow({mode: "open"}), page = document.createElement("div"), style = document.createElement("style");
-  style.textContent = `:host{color-scheme:light}${css}\n.paper{width:816px;min-height:1056px;overflow:hidden;background:#fff}.rbody{margin:0!important}[data-new]{background:#ffe9df;box-shadow:-4px 0 0 #ffe9df,4px 0 0 #ffe9df}`;
-  page.className = "rbody " + (doc.body.getAttribute("class") || ""); page.innerHTML = doc.body.innerHTML;
+  style.textContent = `:host{color-scheme:light}${sheet.css}\n.paper{width:816px;min-height:1056px;overflow:hidden;background:#fff}.rbody{margin:0!important}[data-new]{background:#ffe9df;box-shadow:-4px 0 0 #ffe9df,4px 0 0 #ffe9df}`;
+  page.className = "rbody " + sheet.cls; page.append(...sheet.node.childNodes);
   const paper = document.createElement("div"); paper.className = "paper"; paper.append(page); root.append(style, paper);
   const fit = () => { if (box.clientWidth) paper.style.zoom = box.clientWidth / 816; };
   fit(); new ResizeObserver(fit).observe(box);
@@ -237,12 +307,13 @@ function renderAccess(){
   const ch = !HOST && today && !need && !cc && access === "granted" && chromeHere && chromeHere.err ? chromeHere : null;
   const card = HOST && today && !need && !cc && access === "granted" && lsGet("applyAsked") === "1" ? applyCardHtml() : ""; // the app: one checklist, after the first press of Apply
   applyCard = !!card; if (HOST) applyWatch(applyCard);
-  box.hidden = !need && !cc && !ch && !card;
-  setHtml(box, need ? `<div class="note"><p><b>Messaging is off.</b> Press Turn on full access, then Allow. It lets the page run programs and change files on this computer.${OS === "darwin" ? ` In full screen Claude can't show the box: use the menu bar instead, ${APP_NAME}, then Permissions.` : ""}</p>${PERMS_BTN}</div>`
+  const newer = canChat() && access === "granted" ? newerCardHtml() : "";
+  box.hidden = !need && !cc && !ch && !card && !newer;
+  setHtml(box, (need ? `<div class="note"><p><b>Messaging is off.</b> Press Turn on full access, then Allow. It lets the page run programs and change files on this computer.${OS === "darwin" ? ` In full screen Claude can't show the box: use the menu bar instead, ${APP_NAME}, then Permissions.` : ""}</p>${PERMS_BTN}</div>`
     : cc ? `<div class="note"><p><b>Set up Claude Code on this computer.</b> Apply, Run it now and sending your picks use it. It's the same Claude account, nothing new to pay for.</p>
       ${ccSteps(cc.err, cc.bin, cc.api)}<div class="links"><button type="button" class="btn primary" data-wiz="cchere">Check again</button></div></div>`
     : ch ? `<div class="note"><p><b>Set up applying on this computer.</b> Apply tailors your resume for each job and fills in each application in Chrome here, with Claude's Chrome extension. It never submits: you check each form and press Submit yourself.</p>
-      ${chromeSteps(ch.err)}${ch.err === "resume" ? "" : `<div class="links"><button type="button" class="btn primary" data-wiz="chromehere">Check again</button></div>`}</div>` : card);
+      ${chromeSteps(ch.err)}${ch.err === "resume" ? "" : `<div class="links"><button type="button" class="btn primary" data-wiz="chromehere">Check again</button></div>`}</div>` : card) + (need ? "" : newer));
   if (card && /data-mk=/.test(card)) makingTick();
 }
 window.addEventListener("focus", () => checkAccess());

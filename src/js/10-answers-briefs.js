@@ -1,8 +1,17 @@
 // A question the run needs answered before it can fill a form
 // Saved answers: what the person filled in for a job once. Kept in the feed folder (the newest "answers__" file), which
 // every routine reads before it starts (see the feed block), so the same thing is never asked twice. Kept here too, to fill in a box at once.
-let answers = (() => { try { const a = JSON.parse(lsGet("answers") || "[]"); return Array.isArray(a) ? a.filter(x => x && x.q && x.a) : []; } catch { return []; } })();
+const cleanAnswers = a => (Array.isArray(a) ? a : []).filter(x => x && x.q && x.a).map(x => ({q: oneLine(x.q, 200), a: oneLine(x.a, 600), at: String(x.at || "").slice(0, 40)})).filter(x => x.q && x.a); // one plain line each: a saved answer never carries its own line breaks
+let answers = (() => { try { return cleanAnswers(JSON.parse(lsGet("answers") || "[]")); } catch { return []; } })();
 let answerFiles = [], answersFileId = null;
+// A file in the Drive folder that this computer did not write is not used silently (anyone with a share of the folder, or a
+// routine that read a stranger's page, can put one there). The ids of the files this computer wrote are kept.
+const ownIds = () => { try { const a = JSON.parse(lsGet("ownfiles") || "[]"); return Array.isArray(a) ? a.filter(x => typeof x === "string") : []; } catch { return []; } };
+const ownFile = id => { if (typeof id === "string" && id) lsSet("ownfiles", JSON.stringify([...new Set([...ownIds(), id])].slice(-80))); };
+const stampMs = (title, re) => { const m = re.exec(String(title || "")); return m ? Date.parse(m[1].replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z$/, "T$1:$2:$3.$4Z")) : NaN; }; // the time in a file's name
+const stampOk = ms => ms <= Date.now() + 864e5; // a name stamp more than a day ahead (or none) is refused
+let answersNewer = null;       // {id, list, diff, at}: a newer answers file from elsewhere, waiting for a choice
+const answersJudged = new Set(); // the ids looked at this time
 const normQ = q => String(q || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const Q_STOP = new Set("a an the is are was what whats which who your you yours my me i do does did have has please can could would share provide give send tell us for of to in on at with and or s it this that there".split(" "));
 const keyWords = q => new Set(normQ(q).split(" ").filter(w => w.length > 1 && !Q_STOP.has(w)));
@@ -12,26 +21,43 @@ function savedAnswer(q){ // the saved answer whose question shares most of its k
   for (const x of answers){ if (/\(used by the job search\)$/.test(x.q)) continue; /* never typed into a job form */ const m = keyWords(x.q); if (!m.size) continue; const sc = [...k].filter(w => m.has(w)).length / Math.max(k.size, m.size); if (sc > score){ score = sc; best = x; } }
   return score >= 0.6 ? best : null;
 }
+function answerDiff(mine, theirs){ // what differs: [{q, was, now}], "" where one side has no such question
+  const m = new Map(mine.map(x => [normQ(x.q), x])), t = new Map(theirs.map(x => [normQ(x.q), x])), out = [];
+  for (const [k, x] of t){ const o = m.get(k); if (!o) out.push({q: x.q, was: "", now: x.a}); else if (o.a !== x.a) out.push({q: x.q, was: o.a, now: x.a}); }
+  for (const [k, x] of m) if (!t.has(k)) out.push({q: x.q, was: x.a, now: ""});
+  return out;
+}
 function onAnswerFiles(list){
   answerFiles = list;
-  const f = list[0];
-  if (!f || f.id === answersFileId || Date.parse(f.createdTime) < Number(lsGet("answersAt") || 0) - 6e4) return; // the copy here is newer than what Drive lists so far
-  answersFileId = f.id;
-  mcp.callTool(DRIVE, "read_file_content", {fileId:f.id}, {cache:{staleTime:6048e5, gcTime:6048e5}}).then(res => {
+  const f = list.find(x => stampOk(stampMs(x.title, /^answers__(.+)\.json$/)));
+  if (!f || f.id === answersFileId || ownIds().includes(f.id) || answersJudged.has(f.id) || Date.parse(f.createdTime) < Number(lsGet("answersAt") || 0) - 6e4) return; // the copy here is newer than what Drive lists so far
+  answersJudged.add(f.id);
+  (async () => {
+    const mine = await mcp.callTool(DRIVE, "search_files", {query: `parentId = '${folderId}' and title contains 'answers__' and trashed = false and owner = 'me'`, excludeContentSnippets: true, pageSize: 20, orderBy: "createdTime desc"}, {cache: false});
+    if (!((mine.payload && mine.payload.files) || []).some(x => x.id === f.id)) return; // not made by this Google account
+    const res = await mcp.callTool(DRIVE, "read_file_content", {fileId: f.id}, {cache: {staleTime: 6048e5, gcTime: 6048e5}});
     const p = res.payload, got = parseJsonText(p && typeof p === "object" ? p.fileContent : p);
     if (!got || !Array.isArray(got.answers)) return;
-    answers = got.answers.filter(x => x && x.q && x.a).map(x => ({q:String(x.q).slice(0, 200), a:String(x.a).slice(0, 600), at:String(x.at || "")}));
-    lsSet("answers", JSON.stringify(answers)); render();
-  }).catch(() => {});
+    const theirs = cleanAnswers(got.answers);
+    if (!answers.length) return takeAnswers(f.id, theirs, f.createdTime); // nothing here yet: the newest is taken
+    const diff = answerDiff(answers, theirs);
+    if (!diff.length){ answersFileId = f.id; return; }
+    answersNewer = {id: f.id, list: theirs, diff, at: f.createdTime}; render(); // this computer goes on with its own until the person chooses
+  })().catch(() => { answersJudged.delete(f.id); });
 }
+function takeAnswers(id, list, at){
+  answers = list; answersFileId = id; answersNewer = null;
+  lsSet("answers", JSON.stringify(answers)); lsSet("answersAt", String(Math.max(Number(lsGet("answersAt") || 0), Date.parse(at) || 0))); render();
+}
+function keepMyAnswers(){ answersNewer = null; render(); saveAnswers().catch(() => {}); } // this computer's copy becomes the newest again
 async function saveAnswers(){
   lsSet("answers", JSON.stringify(answers)); lsSet("answersAt", String(Date.now()));
   if (!folderId || !mcp) return;
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const res = await mcp.callTool(DRIVE, "create_file", {title:`answers__${stamp}.json`, parentId:folderId, contentMimeType:"application/json", disableConversionToGoogleType:true, textContent:JSON.stringify({answers})});
-  const id = res.payload && res.payload.id; if (id) answersFileId = id;
+  const id = res.payload && res.payload.id; if (id){ answersFileId = id; ownFile(id); }
   for (const o of answerFiles.filter(f => f.id !== id)) mcp.callTool(DRIVE, "trash_file", {fileId:o.id}).catch(() => {});
-  answerFiles = [];
+  answerFiles = []; answersNewer = null;
 }
 function rememberAnswer(q, a){
   const n = normQ(q);

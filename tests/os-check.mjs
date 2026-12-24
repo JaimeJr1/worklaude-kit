@@ -70,7 +70,7 @@ const src = [
   piece("function remoteTrigger(bin, args){"), piece("function runClaude(bin, args, opts, ms = 90000){"),
   piece("const CURL = "), piece("async function fetchLogo(domain){"),
   piece("const RUN_RE = "), piece("function runForFile(runs, f){"), piece("const CHROME_KEY = "), piece("const WIN_HAS_CHROME = "),
-  piece("function parseCsv(text){"), piece("function csvGrid(text){"), piece("const csvCell = "), piece("function editText(text, match, change){"),
+  piece("const csvRead = "), piece("function parseCsv(text){"), piece("function csvGrid(text){"), piece("const csvCell = "), piece("function editText(text, match, change){"),
   piece("async function sha256(text){"), piece("async function gzipB64(text){"), piece("async function gunzipB64(b64){"),
   "return {setOS: v => { OS = v; }, findClaude, runClaude, remoteTrigger, CURL, fetchLogo, runForFile, CHROME_KEY, WIN_HAS_CHROME, parseCsv, editText, sha256, gzipB64, gunzipB64};",
 ].join("\n");
@@ -228,8 +228,9 @@ await check("Daily quote downloads", async () => {
 await check("Job links: closed jobs are hidden, open pages stay", async () => {
   const one = s => { const i = page.indexOf("\n" + s); return page.slice(i + 1, page.indexOf("\n", i + 1)); };
   const block = s => { const i = page.indexOf("\n" + s); return page.slice(i + 1, page.indexOf("\n}\n", i) + 2); };
-  const L = new Function("desk", "CURL", [one("const LINK_OK_RE"), one("const CLOSED_RE"), one("const ENTITIES"), block("function pageText(h){"), one("function curlUrl(u){"),
-    one("const linkOk"), block("function curlGet(url){"), block("async function checkLink(u){"), "const keepFacts = () => {};", "return {linkOk, curlGet, checkLink, pageText, CLOSED_RE};"].join("\n"))(desk, P.CURL);
+  const from = page.indexOf("\nconst LINK_OK_RE"), upto = page.indexOf("\nlet sitesCopied");
+  const L = new Function("desk", "CURL", "lsGet", "lsSet", "canChat", "render", "keepFacts", "factsMap", "toEnglish", "translatePostings", "access", "jobTitles",
+    page.slice(from + 1, upto) + "\nreturn {linkOk, curlGet, checkLink, pageText, CLOSED_RE};")(desk, P.CURL, () => null, () => {}, () => true, () => {}, () => {}, () => ({}), new Map(), () => {}, "granted", new Map());
   must(!L.linkOk("https://localhost/x") && !L.linkOk("https://192.168.1.1/x") && !L.linkOk("https://printer.local/x") && !L.linkOk("http://jobs.lever.co/a/b")
     && !L.linkOk("https://me@jobs.lever.co/a") && L.linkOk("https://jobs.lever.co/a/b") && L.linkOk("https://jobs.dlr.de/job/K%C3%B6ln-(wmd)/1/"), "local addresses must never be opened, and job links with % or ( must be");
   for (const t of ["Sie können diese Stelle nicht anzeigen, da sie derzeit nicht verfügbar ist.", "Cette offre n’est plus disponible.", "Esta oferta ya no está disponible.",
@@ -239,8 +240,8 @@ await check("Job links: closed jobs are hidden, open pages stay", async () => {
   must(L.pageText('<p>nicht mehr verf&uuml;gbar</p><script>"no longer available"</script>') === "nicht mehr verfügbar", "page words are read wrong");
   const odd = await L.curlGet('https://example.com/worklaude-check?a=%PATH%&b=$HOME&c="x"'); // no shell: nothing in a link is expanded or run
   const gone = await L.checkLink("https://job-boards.greenhouse.io/worklaude-check-no-such-company/jobs/1");
-  const missing = await L.checkLink("https://github.com/worklaude-check-no-such-page");
-  const ok = await L.checkLink("https://github.com/");
+  const missing = await L.checkLink("https://github.com/worklaude-check-no-such-page", true);
+  const ok = await L.checkLink("https://github.com/", true);
   if (!odd.code && gone === null && missing === null && ok === null) return {st: "WARN", detail: "the sites didn't answer here"};
   must(odd.last.includes("%PATH%") && odd.last.includes("$HOME") && odd.last.includes('"x"'), "a link reached curl changed: " + odd.last);
   must(gone === "dead", "a closed Greenhouse job came back " + gone);
