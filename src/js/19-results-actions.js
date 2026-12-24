@@ -293,6 +293,11 @@ document.addEventListener("click", async ev => {
     if (act === "resumeask") return tellResume(key);
     if (act === "resumeundo") return undoResume();
     if (act === "resumeuse") return useResume();
+    if (act === "answersnew") return answersNewer && takeAnswers(answersNewer.id, answersNewer.list, answersNewer.at);
+    if (act === "answerskeep") return keepMyAnswers();
+    if (act === "resumenew") return useNewResume();
+    if (act === "resumekeep") return keepMyResume();
+    if (act === "resumelook") return lookAtNewResume();
     if (act === "resumeback") return resumeBack();
     if (act === "resumeagain"){ resumeErr = ""; if (resumeMaking !== "busy") resumeMaking = null; return render(); }
     if (act === "resumepdf"){ workDir().then(({dir, sep}) => openPath(dir + sep + "base-resume.pdf")).catch(() => { b.textContent = "It didn't open"; }); return; }

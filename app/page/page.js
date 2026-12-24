@@ -1165,7 +1165,8 @@ async function shareResume(html, stamp, dir, sep){ // "all" | "apply": no CV of 
   try {
     const find = async q => { const r = await mcp.callTool(DRIVE, "search_files", {query: `parentId = '${folderId}' and title contains '${q}' and trashed = false`, excludeContentSnippets: true, pageSize: 20}, {cache: false}); return (r.payload && r.payload.files) || []; };
     const olds = (await find("my-resume__")).filter(f => /^my-resume__/.test(f.title)), cvs = (await find("CV - ")).filter(f => /^CV - /.test(f.title));
-    await mcp.callTool(DRIVE, "create_file", {title: `my-resume__${stamp.replace(/[:.]/g, "-")}.html`, parentId: folderId, contentMimeType: "text/html", disableConversionToGoogleType: true, textContent: html});
+    const made = await mcp.callTool(DRIVE, "create_file", {title: `my-resume__${stamp.replace(/[:.]/g, "-")}.html`, parentId: folderId, contentMimeType: "text/html", disableConversionToGoogleType: true, textContent: html});
+    ownFile(made && made.payload && made.payload.id); resumeNewer = null;
     for (const f of olds) mcp.callTool(DRIVE, "trash_file", {fileId: f.id}).catch(() => {});
     if (!cvs.length) return "apply";
     const title = cvs[0].title, bytes = Uint8Array.from(atob(await desk.fs.readFile(dir + sep + "base-resume.pdf", "base64")), c => c.charCodeAt(0));
@@ -1174,16 +1175,56 @@ async function shareResume(html, stamp, dir, sep){ // "all" | "apply": no CV of 
     return "all";
   } catch { return "here"; }
 }
-async function newerResume(){ // a version you made on another computer since: use it here too
+let resumeNewer = null; // {id, stamp, html}: a resume in Drive that this computer did not write, waiting for a choice
+const resumeJudged = new Set();
+async function newerResume(){ // a version made elsewhere since: used here when this computer has none yet, otherwise offered
   if (!folderId || !mcp || filling.size) return false;
   try {
-    const r = await mcp.callTool(DRIVE, "search_files", {query: `parentId = '${folderId}' and title contains 'my-resume__' and trashed = false`, excludeContentSnippets: true, pageSize: 20}, {cache: false});
-    const at = f => (/^my-resume__(.+)\.html$/.exec(String(f.title || "")) || [])[1] || "", hit = ((r.payload && r.payload.files) || []).filter(at).sort((a, b) => at(b).localeCompare(at(a)))[0], mine = String(lsGet("resumeStamp") || "").replace(/[:.]/g, "-");
-    if (!hit || at(hit) <= mine) return false;
+    const r = await mcp.callTool(DRIVE, "search_files", {query: `parentId = '${folderId}' and title contains 'my-resume__' and trashed = false and owner = 'me'`, excludeContentSnippets: true, pageSize: 20, orderBy: "createdTime desc"}, {cache: false});
+    const at = f => (/^my-resume__(.+)\.html$/.exec(String(f.title || "")) || [])[1] || "", mine = String(lsGet("resumeStamp") || "").replace(/[:.]/g, "-");
+    const hit = ((r.payload && r.payload.files) || []).filter(f => at(f) && stampOk(stampMs(f.title, /^my-resume__(.+)\.html$/))).sort((a, b) => Date.parse(b.createdTime) - Date.parse(a.createdTime))[0];
+    if (!hit || at(hit) <= mine || ownIds().includes(hit.id) || (resumeNewer && resumeNewer.id === hit.id)) return false;
+    if (mine && resumeJudged.has(hit.id)) return false; // the person looked at this one and kept their own
     const c = await mcp.callTool(DRIVE, "read_file_content", {fileId: hit.id}, {cache: false}), html = driveHtml(c.payload); // Drive's reader escapes some marks: they are taken out again
     if (!html) return false;
+    if (mine){ resumeNewer = {id: hit.id, stamp: at(hit), html, made: hit.createdTime}; render(); return false; } // this computer has one: nothing changes until the person says so
     await setResume(html, at(hit)); return true;
   } catch { return false; }
+}
+async function useNewResume(){
+  const n = resumeNewer; if (!n || resumeWork) return;
+  resumeWork = "save"; render();
+  try { await setResume(n.html, n.stamp); resumeNewer = null; } catch (e){ resumeErr = String(e && e.message || e).slice(0, 160) + ". Nothing was changed"; }
+  resumeWork = ""; chromeHere = null; render(); checkChromeHere();
+}
+async function keepMyResume(){ // this computer's copy becomes the newest again
+  const n = resumeNewer; if (!n || resumeWork) return;
+  resumeJudged.add(n.id); resumeNewer = null; render();
+  try {
+    const {dir, sep} = await workDir(), html = resumeSaved ? resumeSaved.html : await desk.fs.readFile(dir + sep + "base-resume.html", "utf8"), stamp = new Date().toISOString();
+    lsSet("resumeStamp", stamp); await shareResume(html, stamp, dir, sep);
+  } catch {}
+}
+function lookAtNewResume(){ // shown in the Resume tab like any new version, with its changes marked
+  const n = resumeNewer, old = resumeSaved && resumeSaved.html; if (!n) return;
+  const d = resumeDraft(), lines = old ? resumeDiff(resumeLines(old), resumeLines(n.html)) : [];
+  d.steps.push({html: n.html, pages: resumeSaved ? resumeSaved.pages : 1}); d.chat.push({say: "This is the version found in your Google Drive. Use this version to keep it, or Undo.", lines: lines.slice(0, 12), more: Math.max(0, lines.length - 12), nums: []});
+  saveDraft(d); openPage("resume");
+}
+function newerCardHtml(){ // on every screen, above the page: a newer copy that this computer didn't write
+  const bits = [];
+  if (answersNewer){
+    const d = answersNewer.diff, rows = d.slice(0, 5).map(x => `<li><b>${esc(x.q)}</b> ${x.was && x.now ? `was <q>${esc(x.was)}</q>, newer: <q>${esc(x.now)}</q>` : x.now ? `only in the newer one: <q>${esc(x.now)}</q>` : `not in the newer one (here: <q>${esc(x.was)}</q>)`}</li>`).join("");
+    bits.push(`<div class="note"><p><b>A newer set of saved answers was found in your Google Drive.</b> It may come from your other computer. ${APP_NAME} keeps using the answers on this computer until you choose.</p>
+      <ul class="steps">${rows}</ul>${d.length > 5 ? `<p class="sm">and ${d.length - 5} more.</p>` : ""}
+      <div class="links"><button type="button" class="btn primary" data-act="answersnew">Use the new one</button><button type="button" class="btn" data-act="answerskeep">Keep mine</button></div></div>`);
+  }
+  if (resumeNewer){
+    const when = Date.parse(resumeNewer.made) || Date.parse(String(resumeNewer.stamp).replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z$/, "T$1:$2:$3.$4Z")) || 0;
+    bits.push(`<div class="note"><p><b>A newer version of your resume was found in your Google Drive.</b> It was changed on ${when ? esc(new Date(when).toLocaleDateString([], {month: "short", day: "numeric", year: "numeric"})) : "another day"}, maybe on your other computer. Apply keeps using the one on this computer until you choose.</p>
+      <div class="links"><button type="button" class="btn" data-act="resumelook">Look at it</button><button type="button" class="btn primary" data-act="resumenew"${resumeWork ? " disabled" : ""}>Use the new one</button><button type="button" class="btn" data-act="resumekeep"${resumeWork ? " disabled" : ""}>Keep mine</button></div></div>`);
+  }
+  return bits.join("");
 }
 function resumeBack(){ // the version before the last one, as a new version to look at
   const old = lsGet("resumeBack"), d = resumeDraft(); if (!old || resumeWork || !resumeSaved) return;
@@ -1295,12 +1336,13 @@ function renderAccess(){
   const ch = !HOST && today && !need && !cc && access === "granted" && chromeHere && chromeHere.err ? chromeHere : null;
   const card = HOST && today && !need && !cc && access === "granted" && lsGet("applyAsked") === "1" ? applyCardHtml() : ""; // the app: one checklist, after the first press of Apply
   applyCard = !!card; if (HOST) applyWatch(applyCard);
-  box.hidden = !need && !cc && !ch && !card;
-  setHtml(box, need ? `<div class="note"><p><b>Messaging is off.</b> Press Turn on full access, then Allow. It lets the page run programs and change files on this computer.${OS === "darwin" ? ` In full screen Claude can't show the box: use the menu bar instead, ${APP_NAME}, then Permissions.` : ""}</p>${PERMS_BTN}</div>`
+  const newer = canChat() && access === "granted" ? newerCardHtml() : "";
+  box.hidden = !need && !cc && !ch && !card && !newer;
+  setHtml(box, (need ? `<div class="note"><p><b>Messaging is off.</b> Press Turn on full access, then Allow. It lets the page run programs and change files on this computer.${OS === "darwin" ? ` In full screen Claude can't show the box: use the menu bar instead, ${APP_NAME}, then Permissions.` : ""}</p>${PERMS_BTN}</div>`
     : cc ? `<div class="note"><p><b>Set up Claude Code on this computer.</b> Apply, Run it now and sending your picks use it. It's the same Claude account, nothing new to pay for.</p>
       ${ccSteps(cc.err, cc.bin, cc.api)}<div class="links"><button type="button" class="btn primary" data-wiz="cchere">Check again</button></div></div>`
     : ch ? `<div class="note"><p><b>Set up applying on this computer.</b> Apply tailors your resume for each job and fills in each application in Chrome here, with Claude's Chrome extension. It never submits: you check each form and press Submit yourself.</p>
-      ${chromeSteps(ch.err)}${ch.err === "resume" ? "" : `<div class="links"><button type="button" class="btn primary" data-wiz="chromehere">Check again</button></div>`}</div>` : card);
+      ${chromeSteps(ch.err)}${ch.err === "resume" ? "" : `<div class="links"><button type="button" class="btn primary" data-wiz="chromehere">Check again</button></div>`}</div>` : card) + (need ? "" : newer));
   if (card && /data-mk=/.test(card)) makingTick();
 }
 window.addEventListener("focus", () => checkAccess());
@@ -1694,8 +1736,17 @@ async function sendPlanNow(id){
 // A question the run needs answered before it can fill a form
 // Saved answers: what the person filled in for a job once. Kept in the feed folder (the newest "answers__" file), which
 // every routine reads before it starts (see the feed block), so the same thing is never asked twice. Kept here too, to fill in a box at once.
-let answers = (() => { try { const a = JSON.parse(lsGet("answers") || "[]"); return Array.isArray(a) ? a.filter(x => x && x.q && x.a) : []; } catch { return []; } })();
+const cleanAnswers = a => (Array.isArray(a) ? a : []).filter(x => x && x.q && x.a).map(x => ({q: oneLine(x.q, 200), a: oneLine(x.a, 600), at: String(x.at || "").slice(0, 40)})).filter(x => x.q && x.a); // one plain line each: a saved answer never carries its own line breaks
+let answers = (() => { try { return cleanAnswers(JSON.parse(lsGet("answers") || "[]")); } catch { return []; } })();
 let answerFiles = [], answersFileId = null;
+// A file in the Drive folder that this computer did not write is not used silently (anyone with a share of the folder, or a
+// routine that read a stranger's page, can put one there). The ids of the files this computer wrote are kept.
+const ownIds = () => { try { const a = JSON.parse(lsGet("ownfiles") || "[]"); return Array.isArray(a) ? a.filter(x => typeof x === "string") : []; } catch { return []; } };
+const ownFile = id => { if (typeof id === "string" && id) lsSet("ownfiles", JSON.stringify([...new Set([...ownIds(), id])].slice(-80))); };
+const stampMs = (title, re) => { const m = re.exec(String(title || "")); return m ? Date.parse(m[1].replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z$/, "T$1:$2:$3.$4Z")) : NaN; }; // the time in a file's name
+const stampOk = ms => ms <= Date.now() + 864e5; // a name stamp more than a day ahead (or none) is refused
+let answersNewer = null;       // {id, list, diff, at}: a newer answers file from elsewhere, waiting for a choice
+const answersJudged = new Set(); // the ids looked at this time
 const normQ = q => String(q || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const Q_STOP = new Set("a an the is are was what whats which who your you yours my me i do does did have has please can could would share provide give send tell us for of to in on at with and or s it this that there".split(" "));
 const keyWords = q => new Set(normQ(q).split(" ").filter(w => w.length > 1 && !Q_STOP.has(w)));
@@ -1705,26 +1756,43 @@ function savedAnswer(q){ // the saved answer whose question shares most of its k
   for (const x of answers){ if (/\(used by the job search\)$/.test(x.q)) continue; /* never typed into a job form */ const m = keyWords(x.q); if (!m.size) continue; const sc = [...k].filter(w => m.has(w)).length / Math.max(k.size, m.size); if (sc > score){ score = sc; best = x; } }
   return score >= 0.6 ? best : null;
 }
+function answerDiff(mine, theirs){ // what differs: [{q, was, now}], "" where one side has no such question
+  const m = new Map(mine.map(x => [normQ(x.q), x])), t = new Map(theirs.map(x => [normQ(x.q), x])), out = [];
+  for (const [k, x] of t){ const o = m.get(k); if (!o) out.push({q: x.q, was: "", now: x.a}); else if (o.a !== x.a) out.push({q: x.q, was: o.a, now: x.a}); }
+  for (const [k, x] of m) if (!t.has(k)) out.push({q: x.q, was: x.a, now: ""});
+  return out;
+}
 function onAnswerFiles(list){
   answerFiles = list;
-  const f = list[0];
-  if (!f || f.id === answersFileId || Date.parse(f.createdTime) < Number(lsGet("answersAt") || 0) - 6e4) return; // the copy here is newer than what Drive lists so far
-  answersFileId = f.id;
-  mcp.callTool(DRIVE, "read_file_content", {fileId:f.id}, {cache:{staleTime:6048e5, gcTime:6048e5}}).then(res => {
+  const f = list.find(x => stampOk(stampMs(x.title, /^answers__(.+)\.json$/)));
+  if (!f || f.id === answersFileId || ownIds().includes(f.id) || answersJudged.has(f.id) || Date.parse(f.createdTime) < Number(lsGet("answersAt") || 0) - 6e4) return; // the copy here is newer than what Drive lists so far
+  answersJudged.add(f.id);
+  (async () => {
+    const mine = await mcp.callTool(DRIVE, "search_files", {query: `parentId = '${folderId}' and title contains 'answers__' and trashed = false and owner = 'me'`, excludeContentSnippets: true, pageSize: 20, orderBy: "createdTime desc"}, {cache: false});
+    if (!((mine.payload && mine.payload.files) || []).some(x => x.id === f.id)) return; // not made by this Google account
+    const res = await mcp.callTool(DRIVE, "read_file_content", {fileId: f.id}, {cache: {staleTime: 6048e5, gcTime: 6048e5}});
     const p = res.payload, got = parseJsonText(p && typeof p === "object" ? p.fileContent : p);
     if (!got || !Array.isArray(got.answers)) return;
-    answers = got.answers.filter(x => x && x.q && x.a).map(x => ({q:String(x.q).slice(0, 200), a:String(x.a).slice(0, 600), at:String(x.at || "")}));
-    lsSet("answers", JSON.stringify(answers)); render();
-  }).catch(() => {});
+    const theirs = cleanAnswers(got.answers);
+    if (!answers.length) return takeAnswers(f.id, theirs, f.createdTime); // nothing here yet: the newest is taken
+    const diff = answerDiff(answers, theirs);
+    if (!diff.length){ answersFileId = f.id; return; }
+    answersNewer = {id: f.id, list: theirs, diff, at: f.createdTime}; render(); // this computer goes on with its own until the person chooses
+  })().catch(() => { answersJudged.delete(f.id); });
 }
+function takeAnswers(id, list, at){
+  answers = list; answersFileId = id; answersNewer = null;
+  lsSet("answers", JSON.stringify(answers)); lsSet("answersAt", String(Math.max(Number(lsGet("answersAt") || 0), Date.parse(at) || 0))); render();
+}
+function keepMyAnswers(){ answersNewer = null; render(); saveAnswers().catch(() => {}); } // this computer's copy becomes the newest again
 async function saveAnswers(){
   lsSet("answers", JSON.stringify(answers)); lsSet("answersAt", String(Date.now()));
   if (!folderId || !mcp) return;
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const res = await mcp.callTool(DRIVE, "create_file", {title:`answers__${stamp}.json`, parentId:folderId, contentMimeType:"application/json", disableConversionToGoogleType:true, textContent:JSON.stringify({answers})});
-  const id = res.payload && res.payload.id; if (id) answersFileId = id;
+  const id = res.payload && res.payload.id; if (id){ answersFileId = id; ownFile(id); }
   for (const o of answerFiles.filter(f => f.id !== id)) mcp.callTool(DRIVE, "trash_file", {fileId:o.id}).catch(() => {});
-  answerFiles = [];
+  answerFiles = []; answersNewer = null;
 }
 function rememberAnswer(q, a){
   const n = normQ(q);
@@ -5909,6 +5977,11 @@ document.addEventListener("click", async ev => {
     if (act === "resumeask") return tellResume(key);
     if (act === "resumeundo") return undoResume();
     if (act === "resumeuse") return useResume();
+    if (act === "answersnew") return answersNewer && takeAnswers(answersNewer.id, answersNewer.list, answersNewer.at);
+    if (act === "answerskeep") return keepMyAnswers();
+    if (act === "resumenew") return useNewResume();
+    if (act === "resumekeep") return keepMyResume();
+    if (act === "resumelook") return lookAtNewResume();
     if (act === "resumeback") return resumeBack();
     if (act === "resumeagain"){ resumeErr = ""; if (resumeMaking !== "busy") resumeMaking = null; return render(); }
     if (act === "resumepdf"){ workDir().then(({dir, sep}) => openPath(dir + sep + "base-resume.pdf")).catch(() => { b.textContent = "It didn't open"; }); return; }
