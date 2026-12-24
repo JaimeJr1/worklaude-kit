@@ -181,7 +181,7 @@ function bridgeStandIn(w){
     fs: {exists: async p => p === "/Users/test/.worklaude" || T.files.has(p), readFile: async p => { T.reads.push(p); return T.files.has(p) ? T.files.get(p) : missing(p); },
       writeFile: async (p, d) => { T.files.set(p, d); }, mkdir: async () => {}, rm: async p => { T.files.delete(p); }, readdir: async () => [], copyFile: async (a, b) => { T.files.set(b, T.files.get(a)); }},
     childProcess: {spawn, get exec(){ return never("desk.childProcess.exec"); }},
-    app: {dock: {setIcon: async () => {}, setBadge: async () => {}}}, window: {place: async () => {}},
+    app: {dock: {setBadge: async () => {}}}, window: {place: async () => {}},
     get install(){ return never("desk.install")(); },
   };
   const has = hostCall("has", name => w.missing ? !w.missing.includes(name) : true);

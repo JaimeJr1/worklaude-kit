@@ -1,6 +1,6 @@
 // Workamigo: one window with the page, and the few things the page may ask for. The page shows text from strangers (job
 // ads, e-mails), so it runs shut off from the computer, and every request is checked here or in lib/, never only there.
-import {app, BrowserWindow, dialog, ipcMain, nativeImage, net, Notification, protocol, session, shell} from "electron";
+import {app, BrowserWindow, dialog, ipcMain, net, Notification, protocol, session, shell} from "electron";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import {fileURLToPath} from "node:url";
 import {cleanEnv, findClaude, WlError} from "./lib/common.mjs";
 import {createComputer} from "./lib/computer.mjs"; import {createDrive} from "./lib/drive.mjs"; import {createSettings} from "./lib/settings.mjs"; import {createSetup} from "./lib/setup.mjs";
@@ -53,7 +53,6 @@ const ASK = {
   "host.clearFile": async kind => reload(await settings.clear(kind)),
   "host.setOpenChrome": async on => reload(await settings.setOpenChrome(on === true)),
   "dock.setBadge": text => { if (app.dock) app.dock.setBadge(String(text || "").slice(0, 4)); },
-  "dock.setIcon": url => { if (app.dock && /^data:image\/png;base64,/.test(url)) app.dock.setIcon(nativeImage.createFromDataURL(url)); },
 };
 // The setup calls take nothing from the page (notify takes a kind and a number, checked in rules.mjs): what the page passes is dropped.
 for (const k of ["claudeState", "installClaude", "signIn", "stopSignIn", "signInOther", "driveState", "openConnectors"]) ASK["host." + k] = () => setup[k]();

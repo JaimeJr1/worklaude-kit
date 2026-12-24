@@ -93,6 +93,7 @@ await check("opens with the results, every tab, light and dark, nothing runs fro
   const t = await a.run("document.body.innerText"); must(!/Worklaude/.test(t.replace(/Worklaude folder|folder "?Worklaude/g, "")), "the old name is still there: " + (/.{0,60}Worklaude.{0,60}/.exec(t) || [""])[0]);
   must(!/full access|Install as app/i.test(t), "it talks about full access or installing");
   must(!pc.log().some(l => l.openExternal), "something opened by itself");
+  must(await a.run(`!!document.querySelector("#nav .brand linearGradient#six-gn")`), "it isn't the app's own logo"); must(await a.asks(`wlDoor.ask("dock.setIcon", [drawIcon()]).then(r => { if (!r.ok) throw r; })`) === "not_allowed", "the page can change the icon");
 });
 await check("opened again it shows the last list at once, also without internet, and says so", used(), async (a, pc) => {
   await loaded(a); await sleep(500); await a.end();

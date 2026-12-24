@@ -2576,7 +2576,7 @@ function renderNav(lists, w, rest = []){ // lists: the job shortlists on screen.
   const section = (name, tabs) => tabs.length ? `<div class="navsec" role="group" aria-label="${name}">${inOrder(tabs, order).map(tab).join("")}</div>` : "";
   const gear = `<button type="button" class="gear" data-act="page" data-key="manage" aria-label="Settings" title="Settings"${here("manage") ? ` aria-current="page"` : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/></svg></button>`;
   if (navDrag && navDrag.on) return; // a tab is being moved: drawn again when it's let go
-  setHtml($("nav"), `<div class="brand">${MARK}${APP_NAME}</div>
+  setHtml($("nav"), `<div class="brand">${HOST ? sixMark : MARK}${APP_NAME}</div>
     ${section("Jobs", jobs)}${section("Outreach", out ? [out] : [])}${section("Routines", others)}
     <div class="navfoot">${gear}<button type="button" class="navbtn streakline" data-act="page" data-key="${log ? "apps" : "manage"}">${days === 1 ? "1 day" : days + " days"} in a row</button></div>
     <span class="navtools">${gear}${document.querySelector(".themebtn.solo").outerHTML.replace(" solo", "")}</span>`); // a small window has the gear and the sun and moon here
@@ -4181,7 +4181,7 @@ const SCREENS = [
       ask = `<p>Open this page in the Claude desktop app (Mac or Windows). The install button shows up there.</p><p class="sm">Don't have the app? Get it free at <a href="https://claude.com/download" target="_blank" rel="noopener">claude.com/download</a>, sign in, then open this page again.</p>`;
       main = ["Check again", "recheckinstall"];
     }
-    return {first: true, html: `<div class="start"><div class="brand">${MARK}${APP_NAME}</div>
+    return {first: true, html: `<div class="start"><div class="brand">${HOST ? sixMark : MARK}${APP_NAME}</div>
       <h1>Internships that fit you, with the forms filled in</h1>
       <p class="lead">Every day it finds open internships that match your CV. You pick, Claude fills in each form, and you press Submit.</p>
       ${ask}
@@ -4413,7 +4413,7 @@ document.addEventListener("change", ev => {
 
 // --- the six setup screens: how they look (the app only) ---------------------------------------------------------------
 // sixDraw(box, v) draws screen v and changes only what differs; sixEnd(box) takes it all away. The helpers stay inside this block.
-const {sixDraw, sixEnd} = (() => {
+const {sixDraw, sixEnd, sixMark} = (() => {
 const ST = new WeakMap(), NAMES = ["Sign in", "Drive", "CV", "Answers", "Search"];
 const SCR = {
   welcome: {f: "#b84424", h: "Internships that fit you, with the forms filled in", sub: "Every day it finds open internships that match your CV. You pick, Claude fills in each form, and you press Submit.", note: "<b>You need</b> a paid Claude plan and a Google account."},
@@ -4591,7 +4591,7 @@ function sixEnd(box){
   if (s){ cancelAnimationFrame(s.frame); s.timers.forEach(clearTimeout); s.timers.clear(); ST.delete(box); }
   box.replaceChildren(); box.classList.remove("six"); if (!box.getAttribute("class")) box.removeAttribute("class");
 }
-return {sixDraw, sixEnd};
+return {sixDraw, sixEnd, sixMark: `<svg viewBox="100 100 824 824" aria-hidden="true">${TILE("six-gn")}</svg>`};
 })();
 // --- the six setup screens: what they do (the app only) ----------------------------------------------------------------
 // welcome, sign in to Claude, connect Drive, CV, answers, first search. 21-six-look.js draws them (sixDraw). What a screen
@@ -6088,7 +6088,7 @@ OS = (HOST && HOST.platform) || (/Windows/i.test(navigator.userAgent) ? "win32" 
     pollSoon();
     checkAccess();
     widenOnce();
-    if (desk.app) desk.app.dock.setIcon(drawIcon()).catch(() => {});
+    if (desk.app && !HOST) desk.app.dock.setIcon(drawIcon()).catch(() => {});
     render();
     return;
   }

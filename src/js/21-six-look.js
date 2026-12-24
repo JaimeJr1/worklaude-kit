@@ -1,6 +1,6 @@
 // --- the six setup screens: how they look (the app only) ---------------------------------------------------------------
 // sixDraw(box, v) draws screen v and changes only what differs; sixEnd(box) takes it all away. The helpers stay inside this block.
-const {sixDraw, sixEnd} = (() => {
+const {sixDraw, sixEnd, sixMark} = (() => {
 const ST = new WeakMap(), NAMES = ["Sign in", "Drive", "CV", "Answers", "Search"];
 const SCR = {
   welcome: {f: "#b84424", h: "Internships that fit you, with the forms filled in", sub: "Every day it finds open internships that match your CV. You pick, Claude fills in each form, and you press Submit.", note: "<b>You need</b> a paid Claude plan and a Google account."},
@@ -178,5 +178,5 @@ function sixEnd(box){
   if (s){ cancelAnimationFrame(s.frame); s.timers.forEach(clearTimeout); s.timers.clear(); ST.delete(box); }
   box.replaceChildren(); box.classList.remove("six"); if (!box.getAttribute("class")) box.removeAttribute("class");
 }
-return {sixDraw, sixEnd};
+return {sixDraw, sixEnd, sixMark: `<svg viewBox="100 100 824 824" aria-hidden="true">${TILE("six-gn")}</svg>`};
 })();

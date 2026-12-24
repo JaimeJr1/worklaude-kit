@@ -216,7 +216,7 @@ OS = (HOST && HOST.platform) || (/Windows/i.test(navigator.userAgent) ? "win32" 
     pollSoon();
     checkAccess();
     widenOnce();
-    if (desk.app) desk.app.dock.setIcon(drawIcon()).catch(() => {});
+    if (desk.app && !HOST) desk.app.dock.setIcon(drawIcon()).catch(() => {});
     render();
     return;
   }

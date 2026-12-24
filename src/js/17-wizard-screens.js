@@ -62,7 +62,7 @@ const SCREENS = [
       ask = `<p>Open this page in the Claude desktop app (Mac or Windows). The install button shows up there.</p><p class="sm">Don't have the app? Get it free at <a href="https://claude.com/download" target="_blank" rel="noopener">claude.com/download</a>, sign in, then open this page again.</p>`;
       main = ["Check again", "recheckinstall"];
     }
-    return {first: true, html: `<div class="start"><div class="brand">${MARK}${APP_NAME}</div>
+    return {first: true, html: `<div class="start"><div class="brand">${HOST ? sixMark : MARK}${APP_NAME}</div>
       <h1>Internships that fit you, with the forms filled in</h1>
       <p class="lead">Every day it finds open internships that match your CV. You pick, Claude fills in each form, and you press Submit.</p>
       ${ask}

@@ -36,7 +36,7 @@
     os: {platform: async () => platform, homedir: async () => home, tmpdir: async () => tmp},
     fs: all("fs", ["exists", "readFile", "writeFile", "rm", "mkdir", "readdir", "copyFile"]),
     childProcess: {spawn},
-    app: {dock: all("dock", ["setIcon", "setBadge"])}, window: {place: async () => {}}, // the app opens at a good size by itself
+    app: {dock: all("dock", ["setBadge"])}, window: {place: async () => {}}, // the app opens at a good size by itself
   };
   window.claude = {use: async what => ({mcp, permissions: perms, desktop: desk})[what] || null};
 })();
