@@ -4,7 +4,7 @@ name: App
 on:
   push:
     branches: [app-design]
-    paths: ["app/**", "src/**", "build.mjs", "tests/print-check.mjs", ".github/workflows/app.yml"]
+    paths: ["app/**", "src/**", "build.mjs", "tests/print-check.mjs", "tests/six-look-check.mjs", ".github/workflows/app.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,9 +29,13 @@ jobs:
       - run: node app/test/computer-test.mjs | grep -v '^ok'
       - run: node app/test/drive-test.mjs | grep -v '^ok'
         if: always()
+      - run: node app/test/setup-test.mjs | grep -v '^ok'
+        if: always()
       - run: node app/test/app-test.mjs
         if: always()
       - run: node tests/print-check.mjs
+        if: always() && matrix.os == 'windows-latest'
+      - run: node tests/six-look-check.mjs
         if: always() && matrix.os == 'windows-latest'
       - run: node app/test/page-test.mjs
         if: always() && matrix.os == 'windows-latest'
