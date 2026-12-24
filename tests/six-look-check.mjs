@@ -152,6 +152,14 @@ for (const [w, h] of [[1180, 880], [380, 700]]) for (const dark of [false, true]
   await P.run(`document.querySelector('[data-six="back"]').focus()`);
   await draw(P, {...V.signin, rows: [{st: "ok", title: "Signed in", text: "x@example.com"}], quiet: {act: "back", label: "Go back"}});
   check("a button that changes its words keeps the keyboard", await P.run(`document.activeElement.dataset.six === "back" && document.activeElement.textContent === "Go back"`));
+  { const mv = (n, typed) => ({...V.answers, moreTitle: "More (" + n + ")", more: `<details data-grp="a"><summary>Group A</summary><input id="six-x" value="${typed}"></details><details data-grp="b"><summary>Group B</summary><p>${n}</p></details>`});
+    await draw(P, mv(0, "")); await P.run(`${box}.querySelector(".six-more").open = true; ${box}.querySelector('[data-grp="a"]').open = true; window.__i = document.getElementById("six-x"); __i.focus()`);
+    await P.send("Input.insertText", {text: "a"}); await draw(P, mv(1, "a")); await P.send("Input.insertText", {text: "b"}); await draw(P, mv(2, "ab"));
+    const r = await P.run(`({same: document.getElementById("six-x") === __i, focus: document.activeElement === __i, v: __i.value, c: __i.selectionStart, t: ${box}.querySelector(".six-more summary").textContent, old: ${box}.querySelector('[data-grp="b"] p').textContent})`);
+    check("typing in the More section while it is redrawn: same field, focus and caret kept, only the title moves", r.same && r.focus && r.v === "ab" && r.c === 2 && r.t === "More (2)" && r.old === "0", JSON.stringify(r));
+    await P.run(`document.activeElement.blur()`); await sleep(100);
+    const r2 = await P.run(`({p: ${box}.querySelector('[data-grp="b"] p').textContent, open: ${box}.querySelector(".six-more").open, a: ${box}.querySelector('[data-grp="a"]').open, b: ${box}.querySelector('[data-grp="b"]').open, v: document.getElementById("six-x").value})`);
+    check("  ... after the keyboard leaves, the new content shows and what was open stays open", r2.p === "2" && r2.open && r2.a && !r2.b && r2.v === "ab", JSON.stringify(r2)); }
   check("  ... without script errors", !P.errors.length, P.errors.join(" | "));
   // an equal v: every node the same
   for (const k of NAMES){
