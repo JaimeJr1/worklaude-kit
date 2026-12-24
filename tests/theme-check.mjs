@@ -1,7 +1,7 @@
 // Checks the light and dark button: what a press does, what is remembered, and when it follows the computer again.
 //   node tests/theme-check.mjs        (exit code 1 if a check fails)
 import fs from "node:fs";
-const page = fs.readFileSync(new URL("../worklaude.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const page = fs.readFileSync(new URL("../workamigo.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const a = page.indexOf("let theme = lsGet("), b = page.indexOf("// The menu's tabs go where", a); if (a < 0 || b < 0) throw new Error("not in the page: the theme code");
 const make = new Function("store", "root", "sys", "MutationObserver", `const lsGet = k => store[k] ?? null, lsSet = (k, v) => { if (v == null) delete store[k]; else store[k] = v; },
 getComputedStyle = () => ({getPropertyValue: () => (root.dataset.theme || sys.now) === "dark" ? " block" : " none"});

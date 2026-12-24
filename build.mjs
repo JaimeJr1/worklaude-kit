@@ -1,15 +1,15 @@
-// Builds worklaude.html from src/index.html: each line "<!-- include css/x.css -->" is replaced by that file
+// Builds workamigo.html from src/index.html: each line "<!-- include css/x.css -->" is replaced by that file
 // from src/ ("<!-- include js/x.js app -->": only in the app's copy). It also writes the desktop app's copy of the page in app/page/ from the same pieces: the script in its
 // own file (page.js), the font packaged (font/) and no inline script, so the app's content policy can hold. Only Node built-ins.
-//   node build.mjs           writes worklaude.html and app/page/
-//   node build.mjs --check   exits 1 if worklaude.html or app/page/ and src/ differ (writes nothing)
+//   node build.mjs           writes workamigo.html and app/page/
+//   node build.mjs --check   exits 1 if workamigo.html or app/page/ and src/ differ (writes nothing)
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const src = path.join(root, "src");
-const page = path.join(root, "worklaude.html");
+const page = path.join(root, "workamigo.html");
 const appPage = path.join(root, "app", "page"), bridge = path.join(root, "app", "bridge.js");
 const read = file => fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n"); // a Windows checkout has \r\n
 
@@ -61,7 +61,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const html = build(), files = appFiles();
     if (process.argv.includes("--check")) {
       if (!fs.existsSync(page) || read(page) !== html) {
-        console.error("worklaude.html does not match src/. Run: node build.mjs   (then commit both)");
+        console.error("workamigo.html does not match src/. Run: node build.mjs   (then commit both)");
         process.exit(1);
       }
       const off = Object.keys(files).filter(f => !same(path.join(appPage, f), files[f])).concat(listFiles(appPage).filter(f => !(f in files)));
@@ -69,12 +69,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         console.error("app/page/ does not match src/ (" + off.join(", ") + "). Run: node build.mjs   (then commit it too)");
         process.exit(1);
       }
-      console.log("worklaude.html and app/page/ match src/");
+      console.log("workamigo.html and app/page/ match src/");
     } else {
       fs.writeFileSync(page, html);
       fs.rmSync(appPage, {recursive: true, force: true});
       for (const [f, data] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(appPage, f)), {recursive: true}); fs.writeFileSync(path.join(appPage, f), data); }
-      console.log(`wrote worklaude.html (${html.length} characters) and app/page/ (${Object.keys(files).length} files)`);
+      console.log(`wrote workamigo.html (${html.length} characters) and app/page/ (${Object.keys(files).length} files)`);
     }
   } catch (e) {
     console.error("build failed: " + e.message);

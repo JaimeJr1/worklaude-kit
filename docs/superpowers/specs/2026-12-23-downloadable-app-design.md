@@ -1,4 +1,4 @@
-# Worklaude as a downloadable app: design
+# Workamigo as a downloadable app: design
 
 Status: approved by the owner on 2026-12-23. Nothing here is built yet.
 
@@ -6,14 +6,14 @@ Marks used below: **[owner]** the owner decided it. **[call]** my choice, open t
 
 ## 1. What this is and why
 
-Worklaude finds internships, tailors your resume and fills in application forms, using your own Claude plan. It works, but getting it takes about 30 minutes: download an HTML file, have Claude publish it with a pasted message, install it from there, paste a command into Terminal, turn on full access.
+Workamigo finds internships, tailors your resume and fills in application forms, using your own Claude plan. It works, but getting it takes about 30 minutes: download an HTML file, have Claude publish it with a pasted message, install it from there, paste a command into Terminal, turn on full access.
 
 The owner wants to give it to people who know nothing about technology. So it becomes a normal app: download, open, follow six short screens. It keeps the capabilities it has now. **[owner]**
 
 ### Goals
 
 1. Someone who has never opened a terminal gets from opening the app to a running first search without help. Target: under 10 minutes, if they already have a paid Claude plan and a Google account. **[call]**
-2. Everything today's Worklaude does still works (section 8).
+2. Everything today's version does still works (section 8).
 3. Mac and Windows, one download each. **[owner]**
 4. Each person uses their own paid Claude plan. It costs the owner nothing per user. **[owner]**
 5. Updates arrive by themselves.
@@ -57,7 +57,7 @@ Six screens. Each has one main button, says what happens next, and remembers whe
 
  2 Claude         Sign in to Claude. Your browser opens; come back after.
                   This also installs Claude Code, Anthropic's free helper
-                  program. Worklaude uses it to work with your account.
+                  program. Workamigo uses it to work with your account.
                                                               [ Sign in ]
                   -> Signed in as sam@example.com. Not you? Switch account
 
@@ -81,7 +81,7 @@ Six screens. Each has one main button, says what happens next, and remembers whe
                   v Folder made   v CV saved   v Daily search set up
                   o Searching: usually 15 to 30 minutes
                   You can close the app. The search runs in the cloud.
-                                                      [ Go to Worklaude ]
+                                                      [ Go to Workamigo ]
 ```
 
 **1. Welcome.** Someone without a paid plan or a Google account gets a link to each here, before anything is installed.
@@ -97,9 +97,9 @@ The app never shows a box for a login code and never reads Claude's stored login
 
 **3. Google Drive.** Connect opens claude.ai/settings/connectors in the browser. Meanwhile the app runs `claude mcp list` every few seconds. That takes about 4 seconds, doesn't run the AI **[tested]**, and shows whether Drive is connected. The app moves on as soon as it is. `claude mcp login` might open Google's page directly and save a step **[to prove, with an account that has no Drive connected yet]**; if it does, Connect uses it.
 
-If the Drive already has a Worklaude folder with routines in it, setup ends here and the person's feed opens. That is how a second computer, or someone coming from today's version, starts.
+If the Drive already has a Workamigo folder with routines in it, setup ends here and the person's feed opens. That is how a second computer, or someone coming from today's version, starts.
 
-**4. Your CV.** The file is read on this computer by the person's own Claude Code, as today, in about 20 seconds. A Word file can't be read that way, so it is saved to Drive first and read from there, using the page's existing "CV in Google Drive" path; a PDF is asked for at the first Apply. The Worklaude folder is made here, when the CV is saved, or on screen 6 if the CV is skipped. **[call]** "Skip for now" leads to the same form, empty.
+**4. Your CV.** The file is read on this computer by the person's own Claude Code, as today, in about 20 seconds. A Word file can't be read that way, so it is saved to Drive first and read from there, using the page's existing "CV in Google Drive" path; a PDF is asked for at the first Apply. The Workamigo folder is made here, when the CV is saved, or on screen 6 if the CV is skipped. **[call]** "Skip for now" leads to the same form, empty.
 
 **5. Check answers.** Four questions always show: what, where, where you may work, and sponsorship. The last two, and citizenship and visa status under "See or change them", are never filled in from a CV or a LinkedIn page. The job search drops jobs because of these four, so a wrong guess would hide jobs. Today's form may fill them in from a CV that states them; this version leaves them to the person. **[call]** "What" and "where" are needed to go on. If either of the other two is left empty, one line says jobs will be marked for double-checking. Everything else (contact, education, experience, preferred employers, things to avoid) sits behind "See or change them", filled in where the CV had it. The search runs daily at 12:00 in the computer's time zone, changeable later in Settings.
 
@@ -114,7 +114,7 @@ If the Drive already has a Worklaude folder with routines in it, setup ends here
 | After the first list, if job sites were blocked | "Let your job shortlist open job sites", 5 clicks on claude.ai, once. I found no way to do this for people. Until then the app checks each job itself, as today |
 | Settings, whenever you like | Morning brief, Inbox watch, Weekly review. Gmail and Calendar are only asked for there |
 
-After setup, the app looks and works like today's Worklaude, minus everything about full access, installing the page and publishing updates.
+After setup, the app looks and works like today's version, minus everything about full access, installing the page and publishing updates.
 
 ## 4. How it is built
 
@@ -127,7 +127,7 @@ After setup, the app looks and works like today's Worklaude, minus everything ab
  |  Main process                                            |
  |     claude    install, sign in, routines, AI tasks       |
  |     drive     read, save, bin                            |
- |     computer  .worklaude folder, Chrome, links, updates  |
+ |     computer  .workamigo folder, Chrome, links, updates  |
  +-----|----------------------------------------------------+
        v
   Claude Code on this computer, signed in by its user
@@ -136,7 +136,7 @@ After setup, the app looks and works like today's Worklaude, minus everything ab
        '-- Chrome, through Claude's extension
 ```
 
-**One page, two homes.** `src/` stays the only source of the page. `build.mjs` still writes `worklaude.html`. From the same pieces it also writes the app's copy, which differs in three ways only: the font is packaged instead of loaded from Google, the script is in its own file, and there is no `onload` in the HTML, so the content policy in 4.3 can hold. The page knows it is in the app because the bridge has one extra part, `desk.host`. Where that exists, the page uses the six screens and the app's own functions. Where it doesn't, everything works as now. The app's code lives in a new `app/` folder in this repository. **[call]**
+**One page, two homes.** `src/` stays the only source of the page. `build.mjs` still writes `workamigo.html`. From the same pieces it also writes the app's copy, which differs in three ways only: the font is packaged instead of loaded from Google, the script is in its own file, and there is no `onload` in the HTML, so the content policy in 4.3 can hold. The page knows it is in the app because the bridge has one extra part, `desk.host`. Where that exists, the page uses the six screens and the app's own functions. Where it doesn't, everything works as now. The app's code lives in a new `app/` folder in this repository. **[call]**
 
 ### 4.1 The bridge
 
@@ -182,7 +182,7 @@ The app shows text from job sites, e-mails and AI runs, and it can also start pr
 
 - The page runs isolated and sandboxed, from the app's own files. A content policy allows only the page's own script. No remote scripts, no remote fonts (the font is packaged).
 - The window can't navigate away or open windows. Links open in the normal browser, after the main process has checked the address: `https` only, so no files, no programs, no `claude://`.
-- Files: only `.worklaude` in the home folder, the app's own folder, the temporary folder, and files the person picked themselves in the computer's own file window (4.7). Picking an application log also allows its dated backup and the outreach files next to it, nothing else in that folder. For Chrome's profile folder: only whether Claude's extension is there.
+- Files: only `.workamigo` in the home folder, the app's own folder, the temporary folder, and files the person picked themselves in the computer's own file window (4.7). Picking an application log also allows its dated backup and the outreach files next to it, nothing else in that folder. For Chrome's profile folder: only whether Claude's extension is there.
 - Claude Code starts only with the kinds of commands the page uses today. Anything that would switch off its permission checks is refused.
 - Every function checks what it is given in the main process, not only in the page.
 - Personal data stays on the computer, in the person's Drive and with their Claude account. There is no server of ours. Besides Claude and Google, the app contacts GitHub (updates), job sites (is the job open), Google's icon service (logos) and zenquotes.io (the daily quote). The download page says so.
@@ -220,12 +220,10 @@ The README lets people ask Claude to change three values in the page. A packaged
 
 ### 4.8 The name
 
-The page writes "Worklaude" in 89 lines. From stage 2 the visible name comes from one setting, so stage 4 changes one line. **[call]** When the name changes:
+The name is Workamigo, everywhere. The visible name comes from one setting. **[call]**
 
-- It changes in today's version too, since both come from the same source.
-- New people's Drive folder gets the new name, "Workamigo". The page looks for "Workamigo", then "Worklaude", then "Routine feed". Routines find the folder by its id, so a different name doesn't affect them.
-- Text used to recognize and upgrade older routines stays exactly as it is.
-- The repository keeps its name: every routine already running downloads the job scanner from that address.
+- The Drive folder is called "Workamigo". Folders from before the name was chosen are still found. Routines find the folder by its id, so its name doesn't affect them.
+- The repository's old address forwards to the new one, so routines already running still get the job scanner.
 
 ## 5. When something goes wrong
 
@@ -242,15 +240,15 @@ Each message says what happened and what to press next.
 | Claude plan limit reached | "You've reached your Claude plan's limit", with the reset time if Claude gives one. Nothing is lost |
 | Setup stops halfway | Opening the app again carries on from there. No second folder and no second routine, as in today's code |
 | First search fails or never reports | After 3 hours: "The search didn't finish", Run it again, Open the run in Claude |
-| A Claude Code update breaks something | "Worklaude can't talk to Claude right now", with the last known state still showing |
+| A Claude Code update breaks something | "Workamigo can't talk to Claude right now", with the last known state still showing |
 | Closing the window while Claude fills in forms | "Claude is still filling in 3 forms": Keep going, or Stop and close. On a Mac, Claude Code doesn't stop when the app closes, so "Stop" has to end it. On Windows it stops with the app, so "Keep going" needs it started on its own **[tested]** |
 
 ## 6. Risks
 
 1. **Anthropic's rules.** Apps may not offer Claude login. Starting the user's own unmodified Claude Code, signed in by them, looks allowed, but the rules don't cover this case clearly, and there is a separate condition about products that preinstall or run Claude Code. **Ask Anthropic in writing at the start of stage 1**, including risk 2 and reading Drive through hooks. **[call]** While waiting, stages 2 and 3 go ahead for the owner's own use. Nobody else gets a copy and no money is spent on signing before a clear yes. No answer after 4 weeks: ask again another way, and the owner decides whether to wait. If the answer is no, option B is the way back.
-2. **Claude Code will change a default.** Its docs say "bare" mode will become the default for `claude -p` in a future version. Bare mode doesn't use the Claude login or run hooks. That would break this app **and today's Worklaude**. No date and no opt-out is documented. Plan: ask about it, run a weekly check against the newest Claude Code on a computer that is signed in (GitHub's can't be), keep the Claude Code part in one place so one update fixes it.
-3. **The name.** Anthropic doesn't allow its names in other products' names, and "Worklaude" is close. The owner picks a new one before anyone else gets a copy (4.8). The app's internal id is neutral from day one, so a name change never breaks updates.
-4. **Two apps on one computer.** Today's version and the new app would share the `.worklaude` folder. The new app says once: "You can remove the old Worklaude now". What the old app kept in its own storage (ticks, chat history) doesn't move over; routines, answers, results, CV and the application log do. The CV and its resume copy are found in `.worklaude`; if the app can't tell they belong together, it asks for the CV once.
+2. **Claude Code will change a default.** Its docs say "bare" mode will become the default for `claude -p` in a future version. Bare mode doesn't use the Claude login or run hooks. That would break this app **and today's version**. No date and no opt-out is documented. Plan: ask about it, run a weekly check against the newest Claude Code on a computer that is signed in (GitHub's can't be), keep the Claude Code part in one place so one update fixes it.
+3. **The name.** Anthropic doesn't allow its names in other products' names. Workamigo has none in it (4.8). The app's internal id is neutral from day one, so a name change never breaks updates.
+4. **Two apps on one computer.** Today's version and the new app would share the `.workamigo` folder. The new app says once: "You can remove the old one now". What the old app kept in its own storage (ticks, chat history) doesn't move over; routines, answers, results, CV and the application log do. The CV and its resume copy are found in `.workamigo`; if the app can't tell they belong together, it asks for the CV once.
 5. **GitHub often has no Mac free** for our checks. Mac builds and checks must also run on the owner's Mac.
 
 ## 7. Testing

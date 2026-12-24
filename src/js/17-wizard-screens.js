@@ -34,7 +34,7 @@ function pasteSteps(cmd, wait){ // for people who have never opened a terminal: 
     <div class="links"><button type="button" class="btn" data-wiz="term">Open ${termName()}</button></div>`;
 }
 
-// The first screen says what Worklaude does before it asks for anything. In the browser it offers the app; in the app it
+// The first screen says what Workamigo does before it asks for anything. In the browser it offers the app; in the app it
 // asks for the CV and the three answers a search needs. Everything else can wait.
 const SHOW_JOBS = [["Example Robotics","Software engineer intern","Austin"],["Made-up Cloud","Infrastructure intern","Remote"],["Sample Motors","Mechanical intern","Detroit"],["Fake Finance","Analyst intern","New York"]];
 const tile = name => `<span class="logo letter" style="background:${TILE[[...name].reduce((a,c) => a + c.charCodeAt(0), 0) % TILE.length]}" aria-hidden="true">${name.split(" ").pop()[0]}</span>`;

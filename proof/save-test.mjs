@@ -4,7 +4,7 @@ import {execFileSync} from "node:child_process"; import fs from "node:fs"; impor
 import {parseDriveJson, asciiJson} from "./parse.mjs";
 import {driveCalls, readFiles, saveFile, saveBySwap, readExact, lastRun, DIRECT_MAX} from "./drive.mjs";
 
-const NAME = "Worklaude test (delete me)", one = async (tool, input) => { const a = (await driveCalls([{tool, input}])).answers[0]; if (!a.ok) throw new Error(tool + ": " + a.error); return a.value; };
+const NAME = "Workamigo test (delete me)", one = async (tool, input) => { const a = (await driveCalls([{tool, input}])).answers[0]; if (!a.ok) throw new Error(tool + ": " + a.error); return a.value; };
 const inFolder = async (id, more = "") => (await one("search_files", {query: `parentId = '${id}' and trashed = false${more}`, pageSize: 50, excludeContentSnippets: true})).files || [];
 const wait = ms => new Promise(r => setTimeout(r, ms));
 // A PDF with random bytes in it, so nothing can shorten it.

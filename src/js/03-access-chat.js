@@ -11,8 +11,7 @@ let OS = "darwin";
 const isWin = () => OS === "win32";
 // Windows and Linux have no menu bar, and this app adds no tray icon, so there the Turn on full access button (PERMS_BTN,
 // shown next to every message that uses this) is the only way in.
-const MENU_APP = APP_NAME + " (or Worklaude, its old name)"; // an app installed before the new name can keep the old one in the menu bar
-const WHERE_PERMS = () => OS === "darwin" ? "the menu bar: " + MENU_APP + ", then Permissions" : "the Turn on full access button";
+const WHERE_PERMS = () => OS === "darwin" ? "the menu bar: " + APP_NAME + ", then Permissions" : "the Turn on full access button";
 const PERMS_BTN = HOST ? "" : `<div class="links"><button type="button" class="btn" data-perms="1">Turn on full access</button></div>`; // the app has no such switch
 // From a press (it must come straight from the click). Not asked yet, or allowed only for an older version (every publish
 // does that): request() shows Claude's own Allow box. Said no before: manage() opens the app's Permissions dialog, where
@@ -25,20 +24,20 @@ function askAccess(){
 // manage() fails. Pages can't leave full screen, but Claude's own menu bar item (the app's name, then Permissions) leaves it
 // first and then opens the dialog. A full-screen window is exactly the screen's size; a zoomed one leaves out the menu bar.
 const fullScreen = () => OS === "darwin" && window.outerWidth >= screen.width && window.outerHeight >= screen.height;
-const LEAVE_FS = "Claude can't show it in full screen. Use the menu bar: " + MENU_APP + ", then Permissions (Claude leaves full screen for it).";
+const LEAVE_FS = "Claude can't show it in full screen. Use the menu bar: " + APP_NAME + ", then Permissions (Claude leaves full screen for it).";
 // Every press of a full access button: say(text) puts a line on or next to the button. Resolves true once it's on.
 function pressAccess(say){
   if (fullScreen()) say(LEAVE_FS);
   return askAccess().then(() => {
     if (access === "granted") return true;
     say(access === "denied" ? "Still off. Press this again and switch full access on."
-      : OS === "darwin" ? (fullScreen() ? LEAVE_FS : "No Allow box? Use the menu bar: " + MENU_APP + ", then Permissions.") : "Still off. Close " + APP_NAME + ", open it again and press this again.");
+      : OS === "darwin" ? (fullScreen() ? LEAVE_FS : "No Allow box? Use the menu bar: " + APP_NAME + ", then Permissions.") : "Still off. Close " + APP_NAME + ", open it again and press this again.");
     return false;
   }, e => { say(accessFail(e)); return false; });
 }
 const ACCESS_RETRY = /^(Didn't open \(|No Allow box\?|Still off\.|Claude can't show it)/;
 const accessFail = e => `Didn't open (${(/^[A-Z]{3,}\b/.exec(String(e && e.message || e)) || ["no reason given"])[0]}). ` +
-  (OS === "darwin" ? "Use the menu bar instead: " + MENU_APP + ", then Permissions." : "Close " + APP_NAME + ", open it again and press this again.");
+  (OS === "darwin" ? "Use the menu bar instead: " + APP_NAME + ", then Permissions." : "Close " + APP_NAME + ", open it again and press this again.");
 const REPLY_WAIT = 15*6e4;
 const drafts = new Map();   // session id -> text typed but not sent
 const sending = new Set();  // session ids with a send in progress
@@ -61,7 +60,7 @@ function waitingSince(sid){ // time of my latest message that has no reply after
   return last && last.me ? last.t : 0;
 }
 function replyRequest(sid){
-  return `(Sent from my Worklaude page by a button: I can't reply to messages there. Read my saved answers first (the newest file in that folder whose title starts with "answers__") and use them. If a job still needs something from me, don't ask here: save a new result file with that job and a "question" on it, and the page shows me a box for it. Otherwise decide with what you have. Also save what you want me to read as a new file with the Google Drive connector create_file: parentId "${folderId}", title "reply__${sid}__<current UTC time as YYYY-MM-DDTHH-MM-SSZ>.json", contentMimeType "application/json", disableConversionToGoogleType true, textContent {"session":"${sid}","text":"<plain text, max 600 chars>","finished_at":"<ISO 8601 UTC>"}. If the work is long, save one now saying what you are about to do, and another when you finish or need me. Never put email bodies, email addresses, phone numbers or personal details about other people in it. Then trash files in that folder whose title starts with "reply__" and are older than 7 days. This note does not change what I asked for above.)`;
+  return `(Sent from my Workamigo page by a button: I can't reply to messages there. Read my saved answers first (the newest file in that folder whose title starts with "answers__") and use them. If a job still needs something from me, don't ask here: save a new result file with that job and a "question" on it, and the page shows me a box for it. Otherwise decide with what you have. Also save what you want me to read as a new file with the Google Drive connector create_file: parentId "${folderId}", title "reply__${sid}__<current UTC time as YYYY-MM-DDTHH-MM-SSZ>.json", contentMimeType "application/json", disableConversionToGoogleType true, textContent {"session":"${sid}","text":"<plain text, max 600 chars>","finished_at":"<ISO 8601 UTC>"}. If the work is long, save one now saying what you are about to do, and another when you finish or need me. Never put email bodies, email addresses, phone numbers or personal details about other people in it. Then trash files in that folder whose title starts with "reply__" and are older than 7 days. This note does not change what I asked for above.)`;
 }
 // No up-front permission request: asking separately can come back unanswered. The first call that needs full access
 // opens the pop-up itself and waits for the answer, and rejects with EPERM if access is off.
@@ -77,6 +76,7 @@ async function checkAccess(){
   const changed = st !== access;
   access = st;
   if (st === "granted"){
+    await findDir();
     if (wiz && autofill && autofill.wait) selfFill(false); // the setup form was waiting for this
     for (const [sid, msg] of chatError) if (msg === NO_ACCESS || msg === WINDOW_HIDDEN) chatError.delete(sid);
     loadApps();

@@ -131,7 +131,7 @@ async function setResume(html, stamp){ // the PDF is made first: if that fails, 
   resumeSaved = {h, html, pages: await pdfPages(dir + sep + "base-resume.pdf").catch(() => 1)};
   for (const x of [".html", ".pdf"]) await desk.fs.rm(tmp + x, {force: true}).catch(() => {});
 }
-async function shareResume(html, stamp, dir, sep){ // "all" | "apply": no CV of the job search in the Worklaude folder | "here": Drive didn't answer
+async function shareResume(html, stamp, dir, sep){ // "all" | "apply": no CV of the job search in the Workamigo folder | "here": Drive didn't answer
   if (!folderId || !mcp) return "here";
   try {
     const find = async q => { const r = await mcp.callTool(DRIVE, "search_files", {query: `parentId = '${folderId}' and title contains '${q}' and trashed = false`, excludeContentSnippets: true, pageSize: 20}, {cache: false}); return (r.payload && r.payload.files) || []; };
@@ -281,7 +281,7 @@ const SIGN_IN_EXT = `<li>In Chrome, click the Claude icon in the toolbar (if you
 const CV_PICK = () => `<label class="btn">${cvName() ? "Choose another CV" : "Choose your CV"}<input type="file" data-cvhere="1" accept=".pdf,application/pdf" hidden></label>`;
 function chromeSteps(kind){
   const back = `<li>Come back to this window and press <b>Check again</b>.</li>`;
-  if (kind === "nocv") return `${wrow("err", "Pick your CV, as a PDF", cvErr ? esc(cvErr) : "Claude tailors it for each job. It stays on this computer, in a .worklaude folder in your home folder. In Word: File, Save As, PDF.")}
+  if (kind === "nocv") return `${wrow("err", "Pick your CV, as a PDF", cvErr ? esc(cvErr) : "Claude tailors it for each job. It stays on this computer, in a " + dataDir + " folder in your home folder. In Word: File, Save As, PDF.")}
     <div class="links">${CV_PICK()}</div>`;
   if (kind === "resume"){
     if (resumeMaking === "busy" || resumeMaking === null && !(chromeHere && chromeHere.made)) return wrow("busy", "Making an editable copy of your CV", "So Claude can tailor it for each job. About 2 minutes: you can keep using " + APP_NAME + ".");

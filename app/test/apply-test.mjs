@@ -12,14 +12,14 @@ const readJson = f => { for (let i = 0; ; i++) try { return JSON.parse(fs.readFi
 
 function place({drive = [], triggers = [], home = {}, mode = {}, answers = {}} = {}){ // a new, empty computer
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wl-app-test-"))), p = (...a) => path.join(dir, ...a);
-  for (const d of ["home/.worklaude", "tmp", "data", "fake"]) fs.mkdirSync(p(d), {recursive: true});
+  for (const d of ["home/.workamigo", "tmp", "data", "fake"]) fs.mkdirSync(p(d), {recursive: true});
   const put = (f, v) => { fs.mkdirSync(path.dirname(p(f)), {recursive: true}); fs.writeFileSync(p(f), typeof v === "string" ? v : JSON.stringify(v)); };
   put("fake/drive.json", drive); put("fake/routines.json", {triggers}); put("fake/mode.json", mode); put("answers.json", answers); put("curl.mjs", `process.stdout.write("<title>Software Intern</title>\\n200 ");`); // every job is still open
   for (const [f, v] of Object.entries(home)) put("home/" + f, v);
   let cs = {chrome: false, ext: false}; const seen = o => { cs = {...cs, ...o}; put("chrome.json", cs); }; seen({});
   put("fake2.mjs", FAKE2.replace("%FAKE%", JSON.stringify(pathToFileURL(path.join(here, "fake-claude.mjs")).href)));
   const chrome = on => seen({chrome: !!on}), ext = on => seen({ext: !!on});
-  return {dir, p, put, chrome, ext, mode: m => put("fake/mode.json", m), runs: () => lines(p("fake/runs.log")), wl: f => { try { return fs.readFileSync(p("home/.worklaude/" + f), "utf8"); } catch { return null; } }, drive: () => readJson(p("fake/drive.json")), triggers: () => readJson(p("fake/routines.json")).triggers, calls: () => lines(p("fake/calls.log")), log: () => lines(p("app.log")), gone: () => fs.rmSync(dir, {recursive: true, force: true, maxRetries: 20, retryDelay: 200})};
+  return {dir, p, put, chrome, ext, mode: m => put("fake/mode.json", m), runs: () => lines(p("fake/runs.log")), wl: f => { try { return fs.readFileSync(p("home/.workamigo/" + f), "utf8"); } catch { return null; } }, drive: () => readJson(p("fake/drive.json")), triggers: () => readJson(p("fake/routines.json")).triggers, calls: () => lines(p("fake/calls.log")), log: () => lines(p("app.log")), gone: () => fs.rmSync(dir, {recursive: true, force: true, maxRetries: 20, retryDelay: 200})};
 }
 async function start(pc, extra = {}){
   fs.rmSync(pc.p("data/DevToolsActivePort"), {force: true});
@@ -79,7 +79,7 @@ const config = (key, name, icon, days, times, more = {}) => ({id: "c-" + key, pa
 const result = (key, h, body) => ({id: "r-" + key + h, parentId: "folder", title: `${key}__${at(h).replace(/[:.]/g, "-")}.json`, mimeType: "application/json", createdTime: at(h), text: JSON.stringify({routine: key, status: "worked", finished_at: at(h), ...body})});
 const JOBS = [1, 2, 3].map(n => ({n, company: n === 3 ? HOSTILE : "Company " + n, role: "Software Intern " + n, location: "Berlin", note: "Posted 2 days ago", fit: "Python", url: `https://job-boards.greenhouse.io/company${n}/jobs/${1000 + n}`}));
 const used = () => ({
-  drive: [{id: "folder", title: "Worklaude", mimeType: "application/vnd.google-apps.folder", createdTime: at(900)},
+  drive: [{id: "folder", title: "Workamigo", mimeType: "application/vnd.google-apps.folder", createdTime: at(900)},
     config("job-shortlist", "Daily job shortlist", "bag", EVERY, [[12, 0]], {action: "fill"}), config("morning-brief", "Morning brief", "calendar", EVERY, [[8, 0]]),
     result("job-shortlist", 1, {headline: "3 new jobs to look at", chips: ["3 jobs"], details: "Found 3.", items: JOBS}), result("morning-brief", 3, {headline: HOSTILE, details: "Weather: sunny."})],
   triggers: ["job-shortlist", "morning-brief"].map(k => ({id: "trig_" + k.replace(/-/g, ""), name: k, enabled: true, cron_expression: "old", created_at: at(500), mcp_connections: [], job_config: {ccr: {environment_id: "env_test", events: [{data: {message: {content: "my own prompt"}}}]}}})),
@@ -96,7 +96,7 @@ const CV = "%PDF-1.4\nSam Lee, resume A\n/Type /Pages /Count 1\n", CVB = "%PDF-1
 const ls = (a, o) => a.run(`(() => { for (const [k, v] of Object.entries(${JSON.stringify(o)})) localStorage.setItem(k, v); })()`);
 const st = a => a.run(`({chromeHere, card: document.querySelector("#access").innerText, applyPress: localStorage.applyPress, filling: [...filling.keys()], err: [...chatError.values()], resumeMaking})`);
 const apply = async a => { await go(a, "jobs:job-shortlist"); await a.press('[data-act="sendplan"]'); };
-const W = (over = {}) => ({...used(), home: {".worklaude/cv.pdf": CV}, ...over});
+const W = (over = {}) => ({...used(), home: {".workamigo/cv.pdf": CV}, ...over});
 const BASE = {cvHere: "cv.pdf", cvSha: sha(CV)}, ASIS = {...BASE, resumeMode: sha(CV) + ":asis"};
 const ends = pc => pc.runs().filter(r => r.ev === "end").length, fired = a => a.run(`JSON.parse(localStorage.applyPress || "{}").fired`);
 const GOOD = `<!DOCTYPE html>\n<html><head><style>.b { color: #222;  margin: 0 } * { box-sizing: border-box }</style></head><body><section><h2>Experience</h2><p class="b">Built search_tools for a*b</p></section></body></html>`;
@@ -136,13 +136,13 @@ await check("2. another CV chosen while a copy is made: one maker at a time, the
   await a.until("B's copy to check", `chromeHere && chromeHere.made`, 30000);
   const rs = pc.runs().filter(r => r.kind === "resume"); const open = []; for (const r of rs){ if (r.ev === "start") open.push(r.id); else open.splice(open.indexOf(r.id), 1); must(open.length <= 1, "two makers at once"); }
   must(/Bob/.test(pc.wl("base-resume.html")) && JSON.parse(pc.wl("base-resume.json")).cv === sha(CVB), "the copy on disk isn't B's: " + pc.wl("base-resume.html") + pc.wl("base-resume.json")); });
-await check("9. a copy today's Worklaude left is shown for approval, not deleted and made again", W({home: {".worklaude/cv.pdf": CV, ".worklaude/base-resume.html": "<html><body><p>APPROVED TODAY</p></body></html>", ".worklaude/base-resume.pdf": CV}}), async (a, pc) => {
+await check("9. a copy today's Workamigo left is shown for approval, not deleted and made again", W({home: {".workamigo/cv.pdf": CV, ".workamigo/base-resume.html": "<html><body><p>APPROVED TODAY</p></body></html>", ".workamigo/base-resume.pdf": CV}}), async (a, pc) => {
   pc.chrome(1); pc.ext(1); await loaded(a); await ls(a, BASE); await apply(a); await a.until("the question", `/Is this your resume/.test(document.querySelector("#access").innerText)`, 20000);
   must(!pc.runs().some(r => r.kind === "resume") && /APPROVED TODAY/.test(pc.wl("base-resume.html")), "it was made again"); await a.press('[data-wiz="resumeok"]');
   await a.until("a fill", async () => pc.runs().some(r => r.kind === "prepare"), 25000); must(JSON.parse(pc.wl("base-resume.json")).ok === true, "not noted"); await a.until("idle", "filling.size === 0", 40000); });
 await check("a form that failed says why, and a missing tailored resume isn't called too long", W(), async (a, pc) => {
   const said = () => a.run(`(t => t.slice(t.indexOf("Updates")))(document.querySelector("main").innerText)`);
-  pc.chrome(1); pc.ext(1); pc.mode({fill: "failed"}); pc.put("home/.worklaude/base-resume.html", GOOD); await loaded(a); await ls(a, {...BASE, resumeMode: BASE.cvSha + ":tailor", resumeFor: BASE.cvSha}); await apply(a); await a.until("done", async () => /Not done/.test(await said()), 40000);
+  pc.chrome(1); pc.ext(1); pc.mode({fill: "failed"}); pc.put("home/.workamigo/base-resume.html", GOOD); await loaded(a); await ls(a, {...BASE, resumeMode: BASE.cvSha + ":tailor", resumeFor: BASE.cvSha}); await apply(a); await a.until("done", async () => /Not done/.test(await said()), 40000);
   let t = await said(); must(/Claude didn't say why\. Press Apply/.test(t) && !/tailored resume/.test(t), "what it says: " + t.slice(0, 500)); await a.until("idle", "filling.size === 0", 40000);
   pc.mode({}); await apply(a); await a.until("filled", async () => /Ready for you to submit/.test(await said()), 40000); await a.until("idle", "filling.size === 0", 40000);
   t = await a.run("JSON.stringify(Object.values(fillState(lastView.listId)).map(s => s.note))"); must(/couldn't be made, so it got your CV as it is/.test(t) && !/longer than a page/.test(t), "the note: " + t); });
@@ -150,7 +150,7 @@ await check("three jobs: one run each, in three folders, and what a hostile post
   pc.chrome(1); pc.ext(1); await loaded(a); await ls(a, ASIS); await a.run(`(async () => { await fillHere(lastView, lastView.items); })()`); const rs = pc.runs().filter(r => r.ev === "start");
   must(rs.length === 6 && rs.every(r => r.jobs.length === 1) && new Set(rs.map(r => r.cwd)).size === 3, "runs: " + JSON.stringify(rs)); must(rs.every(r => r.sess === (r.kind === "fill")), "sessions: " + JSON.stringify(rs));
   for (const n of [1, 2, 3]) must(await a.run(`fillState(lastView.listId)[${n}].status`) === "review", "job " + n); must(!(await a.run("window.__hacked")), "the posting's name ran as code");
-  const left = fs.readdirSync(pc.p("home/.worklaude/packets"), {recursive: true}).map(String).filter(f => /(prepare|fill)\.md$/.test(f)); must(!left.length, "instructions left behind: " + left); });
+  const left = fs.readdirSync(pc.p("home/.workamigo/packets"), {recursive: true}).map(String).filter(f => /(prepare|fill)\.md$/.test(f)); must(!left.length, "instructions left behind: " + left); });
 await check("9. no Chrome: the Resume tab says that Chrome is needed and Claude isn't started", W(), async (a, pc) => {
   pc.chrome(0); await loaded(a); await ls(a, BASE); await go(a, "resume"); await a.until("the words", `/Chrome/.test(document.querySelector("main").innerText) && !/making a copy/.test(document.querySelector("main").innerText)`, 15000);
   must(!pc.runs().some(r => r.kind === "resume") && !/Claude Code isn't set up/.test(await a.text()), "Claude was started, or the wrong thing was said: " + (await a.text()).slice(0, 300)); });

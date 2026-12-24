@@ -108,7 +108,7 @@ function seenRoutines(list){ // one is on: they aren't stopped. All are off, als
 function stopHtml(){
   const off = stoppedIds().length;
   return `<h2>Before you remove ${esc(APP_NAME)}</h2><div class="rrow"><div class="txt"><b>${off ? "Your routines are stopped" : "Stop your routines first"}</b>
-    <p class="sm">${off ? `You can remove ${esc(APP_NAME)} now. Your results stay in the ${esc(folderName)} folder in your Google Drive, and your CV and application log in the .worklaude folder on this computer. Delete them too if you don't want them.` : "They run in Claude's cloud, also when this computer is off. If you only remove the app, they go on using your Claude plan."}</p>
+    <p class="sm">${off ? `You can remove ${esc(APP_NAME)} now. Your results stay in the ${esc(folderName)} folder in your Google Drive, and your CV and application log in the ${esc(dataDir)} folder on this computer. Delete them too if you don't want them.` : "They run in Claude's cloud, also when this computer is off. If you only remove the app, they go on using your Claude plan."}</p>
     ${stopErr ? `<p class="err-msg" role="alert">${esc(stopErr)}</p>` : ""}</div>
     <div class="links"><button class="btn" type="button" data-stop="${off ? "start" : "stop"}"${stopWork ? " disabled" : ""}>${stopWork || (off ? "Start them again" : "Stop my routines")}</button></div></div>`;
 }
@@ -331,11 +331,11 @@ document.addEventListener("click", async ev => {
       try {
         const dl = String(await desk.os.homedir()).replace(/[\\/]+$/, "") + sep + "Downloads";
         if (!(await desk.fs.exists(dl))) throw new Error("no Downloads folder");
-        part = dl + sep + "worklaude.html.part";
-        await desk.childProcess.exec(`${CURL()} -sfL -m 60 -o "${part}" https://raw.githubusercontent.com/${KIT_REPO}/main/worklaude.html`, {timeout: 70000});
+        part = dl + sep + "workamigo.html.part";
+        await desk.childProcess.exec(`${CURL()} -sfL -m 60 -o "${part}" https://raw.githubusercontent.com/${KIT_REPO}/main/workamigo.html`, {timeout: 70000});
         const page = String(await desk.fs.readFile(part, "utf8"));
         if (!/^<!DOCTYPE html>/i.test(page.trimStart()) || !page.includes("KIT_VERSION")) throw new Error("not the page");
-        await desk.fs.writeFile(dl + sep + "worklaude.html", page, "utf8");
+        await desk.fs.writeFile(dl + sep + "workamigo.html", page, "utf8");
         updGot = "ok";
         try { await navigator.clipboard.writeText(kitNew && kitNew.message || UPDATE_MSG); updCopied = "ok"; } catch { updCopied = "failed"; }
       } catch { updGot = "failed"; }

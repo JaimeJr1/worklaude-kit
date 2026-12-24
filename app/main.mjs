@@ -130,14 +130,14 @@ else {
     if (ended || !computer) return; e.preventDefault();
     endAll().then(() => app.exit(0)); // not quit(): asked for while it is quitting already, that did nothing
   });
-  const began = Date.now(), tidy = keep => { try { for (const f of fs.readdirSync(tmp)){ const t = Number((/^worklaude-fill-(\d{13})$/.exec(f) || [])[1]); if (t && !keep(t)) fs.rmSync(path.join(tmp, f), {recursive: true, force: true}); } } catch {} }; // copies of a CV that a closed app left while Claude was reading them
+  const began = Date.now(), tidy = keep => { try { for (const f of fs.readdirSync(tmp)){ const t = Number((/^workamigo-fill-(\d{13})$/.exec(f) || [])[1]); if (t && !keep(t)) fs.rmSync(path.join(tmp, f), {recursive: true, force: true}); } } catch {} }; // copies of a CV that a closed app left while Claude was reading them
   // The menu has no Reload: people don't need it, and Ctrl+R by accident would end what is on screen.
   Menu.setApplicationMenu(Menu.buildFromTemplate([...(process.platform === "darwin" ? [{role: "appMenu"}] : []), {role: "editMenu"}, {label: "View", submenu: [{role: "resetZoom"}, {role: "zoomIn"}, {role: "zoomOut"}, {type: "separator"}, {role: "togglefullscreen"}, ...(app.isPackaged ? [] : [{role: "toggleDevTools"}])]}, {role: "windowMenu"}]));
   app.whenReady().then(() => {
-    tidy(t => t > began - 12e4); // a newer one may be today's Worklaude at work
+    tidy(t => t > began - 12e4); // a newer one may be the claude.ai version at work
     if (app.dock && !app.isPackaged) app.dock.setIcon(ICON); // started from the code, a Mac would show Electron's
     const data = app.getPath("userData"), env = cleanEnv(process.env, home);
-    settings = createSettings({file: path.join(data, "settings.json"), pick});
+    settings = createSettings({file: path.join(data, "settings.json"), pick, home});
     const chrome = () => { try { return JSON.parse(fs.readFileSync(T.chrome, "utf8")); } catch { return {}; } }; // {"chrome": true, "ext": false}: is Chrome there, and Claude's extension
     computer = createComputer({home, tmp, claude, env, settings, log: note, ...(T.chrome ? {chrome: () => chrome().chrome ? {cmd: process.env.WL_NODE, pre: [path.join(here, "test", "fake-chrome.mjs")]} : null, ext: () => !!chrome().ext, launch: async (_c, a) => note({openChrome: a})} : {}),
       ...(T.curl ? {curl: () => ({cmd: process.env.WL_NODE, pre: [T.curl]}), lookup: async () => ["93.184.216.34"]} : {}),

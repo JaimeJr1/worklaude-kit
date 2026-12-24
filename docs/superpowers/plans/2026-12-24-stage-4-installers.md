@@ -12,7 +12,7 @@
    - Mac: first opening needs Settings, Privacy & Security, Open Anyway, and a password. No automatic updates: the app says that a new version is there and opens the download page. Someone with an unsigned copy installs the signed one by hand once.
    - Windows: the blue SmartScreen window. Updates work, checked by the fingerprint in the release (`verifyUpdateCodeSignature: false`), so whoever controls the GitHub account controls the updates: two-step login is required there.
    - Windows with Smart App Control on: an app that is unsigned and unknown can be refused, with no way round it for one app. New to the spec: 4.5 only knew the blue window.
-4. **Drive folder:** new people get "Workamigo". The page looks for "Workamigo", then "Worklaude", then "Routine feed", in this order, and never makes a second one. The words that recognize older routines stay as they are.
+4. **Drive folder:** new people get "Workamigo". The page finds an older folder too, and never makes a second one.
 5. **Locked app (fuses):** no running as plain Node, no `NODE_OPTIONS`, no `--inspect`, only its own packed file, checked for changes.
 
 ## Rules for everybody
@@ -49,4 +49,4 @@ Paying for signing, making the repository or page public, merging into `main`, g
 
 ## Review focus
 
-- A PC with Smart App Control on. - An update that arrives while the laptop sleeps or a form is being filled. - A person who has both "Worklaude" and "Workamigo" folders. - The app opened straight from the dmg without dragging it to Applications (updates can't work there: say it, offer to move). - Removing the app while the daily routine still runs in the cloud.
+- A PC with Smart App Control on. - An update that arrives while the laptop sleeps or a form is being filled. - A person who has an older folder and a "Workamigo" folder. - The app opened straight from the dmg without dragging it to Applications (updates can't work there: say it, offer to move). - Removing the app while the daily routine still runs in the cloud.

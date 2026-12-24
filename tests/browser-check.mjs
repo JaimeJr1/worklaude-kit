@@ -24,7 +24,7 @@ if (typeof WebSocket === "undefined"){ console.log("FAIL this check needs Node 2
 const server = http.createServer((q, s) => { s.writeHead(q.url === "/" ? 200 : 404, {"content-type": "text/html; charset=utf-8"}); s.end(q.url === "/" ? html : ""); });
 await new Promise(r => server.listen(0, "127.0.0.1", r));
 const URL_ = `http://127.0.0.1:${server.address().port}/`;
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "worklaude-browser-"));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "workamigo-browser-"));
 const chrome = cp.spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
   "--disable-extensions", "--disable-gpu", "--no-sandbox", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", "about:blank"], {stdio: "ignore"});
 async function finish(code){
@@ -237,7 +237,7 @@ const HOSTILE = `<img src=x onerror="window.__hacked=1">`;
 const JOBS = [1, 2, 3, 4, 5, 6, 7].map(n => ({n, company: n === 7 ? HOSTILE : "Company " + n, role: "Software Intern " + n, location: "Berlin", note: "Posted 2 days ago", fit: "Python and C++", url: `https://job-boards.greenhouse.io/company${n}/jobs/${1000 + n}`}));
 const EVERY = [0, 1, 2, 3, 4, 5, 6];
 const used = () => ({
-  drive: [{id: "folder", title: "Worklaude", mimeType: "application/vnd.google-apps.folder", createdTime: at(900)},
+  drive: [{id: "folder", title: "Workamigo", mimeType: "application/vnd.google-apps.folder", createdTime: at(900)},
     config("job-shortlist", "Daily job shortlist", "bag", EVERY, [[12, 0]], {action: "fill"}), config("inbox-watch", "Inbox watch", "mail", EVERY, [[9, 0], [18, 0]]),
     config("morning-brief", "Morning brief", "calendar", EVERY, [[8, 0]]), config("weekly-review", "Weekly review", "chart", [0], [[19, 0]]),
     result("job-shortlist", 1, {headline: "7 new jobs to look at", chips: ["7 jobs"], details: "Found 7.", items: JOBS}),

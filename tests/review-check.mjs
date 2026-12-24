@@ -1,6 +1,6 @@
 // The page of a routine's result (brief, inbox, weekly review): node tests/review-check.mjs [page]
 import fs from "node:fs";
-const page = fs.readFileSync(process.argv[2] || new URL("../worklaude.html", import.meta.url), "utf8");
+const page = fs.readFileSync(process.argv[2] || new URL("../workamigo.html", import.meta.url), "utf8");
 const from = page.indexOf("const isReview"), to = page.indexOf("let oldRun");
 const P = new Function(`const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"), ICONS = {mail: "[mail]", chart: "[chart]", calendar: "[cal]", bell: "[bell]", book: "[book]", bag: "[bag]"}, TILE = ["#000"], RUN_RE = /claude\\.ai\\/code/, safeUrl = u => /^https:/.test(u) ? u : null; ${page.slice(from, to)}; return {isReview, briefParts, briefNumbers, weekSpan, briefHtml};`)();
 let bad = 0;

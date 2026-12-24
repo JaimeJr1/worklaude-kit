@@ -21,7 +21,7 @@ export function countRoutines(env = process.env){
         }
       }
     });
-    send({id: 1, method: "initialize", params: {protocolVersion: "2025-06-18", capabilities: {}, clientInfo: {name: "worklaude-proof", version: "1"}}});
+    send({id: 1, method: "initialize", params: {protocolVersion: "2025-06-18", capabilities: {}, clientInfo: {name: "workamigo-proof", version: "1"}}});
   });
 }
 if (process.argv[1] && path.basename(process.argv[1]) === "routines.mjs"){ const r = await countRoutines(); console.log(`status ${r.status}, ${r.count} routines`); process.exit(0); }

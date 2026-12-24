@@ -210,7 +210,7 @@ export function createDrive({claude, cacheDir, env = process.env, tmp = os.tmpdi
     else { const seg = title.split("${").sort((a, b) => b.length - a.length)[0]; if (seg) parts.push(`title contains '${esc(seg)}'`); } // the query can't hold ${; the exact title is checked here
     return parts.join(" and ");
   }
-  // Only the person's own: anyone can share a "Worklaude" folder with them, and Drive's search shows that too.
+  // Only the person's own: anyone can share a "Workamigo" folder with them, and Drive's search shows that too.
   // The oldest file with that title in that folder (made in the last two minutes); newer ones are binned, as Claude Code may run a hook twice.
   async function oldest(server, args, t0, dflt){
     const r = await plain(server, "search_files", {query: `${titleQuery(args.title, args.parentId)} and mimeType ${args.contentMimeType === FOLDER ? "=" : "!="} '${FOLDER}' and owner = 'me'`, excludeContentSnippets: true, pageSize: 50});

@@ -30,7 +30,7 @@ function dropClaim(c){ if (!c || !mcp || dropped.has(c.id)) return; dropped.add(
 async function newClaim(it, state){
   const at = new Date().toISOString(), h = jobHash(it);
   const res = await mcp.callTool(DRIVE, "create_file", {title:`applying__${h}__${computerId()}__${myOs()}__${state}__${at.replace(/[:.]/g, "-")}.json`, parentId:folderId, contentMimeType:"application/json", disableConversionToGoogleType:true,
-    textContent:JSON.stringify({kind:"Worklaude apply claim", about:"Worklaude on one of your computers is applying to this job, so your other computers leave it out.", company:it.company, role:it.role || "", computer:FILL_OS(), state, at})});
+    textContent:JSON.stringify({kind:"Workamigo apply claim", about:"Workamigo on one of your computers is applying to this job, so your other computers leave it out.", company:it.company, role:it.role || "", computer:FILL_OS(), state, at})});
   const p = res && res.payload;
   if (!p || !p.id) throw new Error("Google Drive didn't save it");
   const c = {id:p.id, h, cid:computerId(), os:myOs(), state, at:Date.parse(p.createdTime) || Date.now()}, o = myClaims();
@@ -88,10 +88,10 @@ function onClaimFiles(list){ // every time the feed folder is listed
     if ((c.cid === me && (!liveClaim(c) || (c.state === "applying" && !filling.size))) || Date.now() - c.at > 31*864e5) dropClaim(c);
 }
 // Applying on this computer (see fillsHere). One at a time: it drives this computer's Chrome.
-// 1. Claude reads each posting and form, tailors the resume and drafts every answer, in packets/<job>/ in .worklaude.
+// 1. Claude reads each posting and form, tailors the resume and drafts every answer, in packets/<job>/ in .workamigo.
 // 2. Chrome turns the resume and cover letter into PDFs. 3. Claude fills each form and leaves it open in its Chrome tab.
 // It never submits: you check the form, press Submit on it yourself, then I submitted it under the job. Every job goes
-// in your log, and what was sent is copied to Applications in your Worklaude folder in Drive.
+// in your log, and what was sent is copied to Applications in your Workamigo folder in Drive.
 const filling = new Map(); // list id -> job numbers being worked on now
 let fillingKey = null, fillPhase = ""; // where that work's Updates go; "prep" | "pdf" | "fill"
 const PHASE_TAG = {prep:"Tailoring resume", pdf:"Tailoring resume", fill:"Filling in Chrome"};
@@ -131,7 +131,7 @@ function inLog(it){ // already applied to (the log here, or its copy)
   const rows = apps && apps.rows || [], c = normQ(it.company), r = normQ(it.role);
   return rows.some(x => normQ(x.company) === c && (it.url && (x.job_url === it.url || x.application_url === it.url) || normQ(x.role) === r) && x.bucket && x.bucket !== "ready");
 }
-async function appsFolder(){ // "Applications" in your Worklaude folder: a copy of what each application sent
+async function appsFolder(){ // "Applications" in your Workamigo folder: a copy of what each application sent
   const k = "appsFolder:" + folderId; if (lsGet(k)) return lsGet(k);
   const r = await mcp.callTool(DRIVE, "search_files", {query:`parentId = '${folderId}' and title = 'Applications' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`, excludeContentSnippets:true, pageSize:1}, {cache:false});
   let id = (((r.payload && r.payload.files) || [])[0] || {}).id;
@@ -308,7 +308,7 @@ function statusHtml(st, here){ // here: the routine on screen. A line about anot
 // --- one routine of each kind in Claude ------------------------------------------------------------------------------
 // Claude keeps every routine ever made, so a routine that was made a second time left its older copy running next to
 // it. Each routine on the feed is one routine in Claude: the one its newest settings point to. Any other routine in the
-// account that writes results for the same feed routine is an old copy, and so is the older of two job shortlists. Worklaude
+// account that writes results for the same feed routine is an old copy, and so is the older of two job shortlists. Workamigo
 // switches old copies off and names them "(old copy, delete me)". Claude's routines API can't delete a routine, so Manage
 // routines lists them, each with a link to its page, where you can delete it.
 const OLD_TAG = "(old copy, delete me)", LEFT_RE = /\((?:old copy|unused copy), delete me\)|\(delete me\)/i, TIDY_GAP = 6*36e5;

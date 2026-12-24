@@ -1,5 +1,5 @@
 // Checks how a posting in another language is noticed and put into English, with a stand-in for Claude Code.
-// The pieces are cut out of worklaude.html, so this checks the code people actually get.
+// The pieces are cut out of workamigo.html, so this checks the code people actually get.
 //   node tests/lang-check.mjs        (exit code 1 if a check fails)
 import fs from "node:fs";
 import { readPage, piece as pieceOf } from "./piece.mjs";

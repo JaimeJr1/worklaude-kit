@@ -10,7 +10,7 @@ const readJson = f => { for (let i = 0; ; i++) try { return JSON.parse(fs.readFi
 
 function place({drive = [], triggers = [], home = {}, mode = {}, answers = {}} = {}){ // a new, empty computer
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wl-app-test-"))), p = (...a) => path.join(dir, ...a);
-  for (const d of ["home/.worklaude", "tmp", "data", "fake"]) fs.mkdirSync(p(d), {recursive: true});
+  for (const d of ["home/.workamigo", "tmp", "data", "fake"]) fs.mkdirSync(p(d), {recursive: true});
   const put = (f, v) => { fs.mkdirSync(path.dirname(p(f)), {recursive: true}); fs.writeFileSync(p(f), typeof v === "string" ? v : JSON.stringify(v)); };
   put("fake/drive.json", drive); put("fake/routines.json", {triggers}); put("fake/mode.json", mode); put("answers.json", answers); put("curl.mjs", `process.stdout.write("<title>Software Intern</title>\\n200 ");`); // every job is still open
   for (const [f, v] of Object.entries(home)) put("home/" + f, v);
@@ -74,7 +74,7 @@ const config = (key, name, icon, days, times, more = {}) => ({id: "c-" + key, pa
 const result = (key, h, body) => ({id: "r-" + key + h, parentId: "folder", title: `${key}__${at(h).replace(/[:.]/g, "-")}.json`, mimeType: "application/json", createdTime: at(h), text: JSON.stringify({routine: key, status: "worked", finished_at: at(h), ...body})});
 const JOBS = [1, 2, 3].map(n => ({n, company: n === 3 ? HOSTILE : "Company " + n, role: "Software Intern " + n, location: "Berlin", note: "Posted 2 days ago", fit: "Python", url: `https://job-boards.greenhouse.io/company${n}/jobs/${1000 + n}`}));
 const used = () => ({
-  drive: [{id: "folder", title: "Worklaude", mimeType: "application/vnd.google-apps.folder", createdTime: at(900)},
+  drive: [{id: "folder", title: "Workamigo", mimeType: "application/vnd.google-apps.folder", createdTime: at(900)},
     config("job-shortlist", "Daily job shortlist", "bag", EVERY, [[12, 0]], {action: "fill"}), config("morning-brief", "Morning brief", "calendar", EVERY, [[8, 0]]),
     result("job-shortlist", 1, {headline: "3 new jobs to look at", chips: ["3 jobs"], details: "Found 3.", items: JOBS}), result("morning-brief", 3, {headline: HOSTILE, details: "Weather: sunny."})],
   triggers: ["job-shortlist", "morning-brief"].map(k => ({id: "trig_" + k.replace(/-/g, ""), name: k, enabled: true, cron_expression: "old", created_at: at(500), mcp_connections: [], job_config: {ccr: {environment_id: "env_test", events: [{data: {message: {content: "my own prompt"}}}]}}})),
@@ -90,7 +90,7 @@ await check("opens with the results, every tab, light and dark, nothing runs fro
     await a.run(`[...document.querySelectorAll('[data-act="theme"]')].find(b => b.getClientRects().length).click()`); await sleep(300);
   }
   must(!(await a.run("window.__hacked")), "text from a result ran as code");
-  const t = await a.run("document.body.innerText"); must(!/Worklaude/.test(t.replace(/Worklaude folder|folder "?Worklaude/g, "")), "the old name is still there: " + (/.{0,60}Worklaude.{0,60}/.exec(t) || [""])[0]);
+  const t = await a.run("document.body.innerText"); must(!/work(?:laude)/i.test(t), "the first name is still there: " + (/.{0,60}work(?:laude).{0,60}/i.exec(t) || [""])[0]);
   must(!/full access|Install as app/i.test(t), "it talks about full access or installing");
   must(!pc.log().some(l => l.openExternal), "something opened by itself");
   must(await a.run(`!!document.querySelector("#nav .brand linearGradient#six-gn")`), "it isn't the app's own logo"); must(await a.asks(`wlDoor.ask("dock.setIcon", [drawIcon()]).then(r => { if (!r.ok) throw r; })`) === "not_allowed", "the page can change the icon");
@@ -153,7 +153,7 @@ await check("the setup goes on where it was closed, and makes nothing twice", {t
 await check("somebody who used it before signs in and gets their own list, without the other screens", {...used(), mode: {signedOut: true, loginMs: 100}}, async (a, pc) => {
   await a.press('[data-six="next"]'); await a.press('[data-six="signin"]'); await loaded(a); must(pc.triggers().length === 2, "it made something");
 });
-const PDF = "%PDF-1.4\n% made up\n", DRIVE = {id: "folder", title: "Worklaude", mimeType: "application/vnd.google-apps.folder", createdTime: at(900)};
+const PDF = "%PDF-1.4\n% made up\n", DRIVE = {id: "folder", title: "Workamigo", mimeType: "application/vnd.google-apps.folder", createdTime: at(900)};
 const toCv = async a => { await a.press('[data-six="next"]'); await a.until("signed in", `six.signed && !six.busy`); await a.press('[data-six="next"]'); await a.until("Drive", `wiz.six.got[1] === 1 && !six.busy`, 40000); must(await a.run("six.err") === "", "an error with a connected Drive: " + await a.run("six.err")); await a.press('[data-six="next"]'); await screen(a, "cv"); };
 const chooseCv = async (a, pc, name, text = PDF) => { pc.put("home/" + name, text); await a.until("the place for a CV", `document.querySelector("#six-file")`); const doc = await a.send("DOM.getDocument"), {nodeId} = await a.send("DOM.querySelector", {nodeId: doc.root.nodeId, selector: "#six-file"}); await a.send("DOM.setFileInputFiles", {nodeId, files: [pc.p("home/" + name)]}); };
 const realClicks = async (a, sel, times) => { const b = await a.run(`(r => ({x: r.x + r.width / 2, y: r.y + r.height / 2}))(document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect())`); for (let n = 1; n <= times; n++) for (const type of ["mousePressed", "mouseReleased"]) await a.send("Input.dispatchMouseEvent", {type, ...b, button: "left", clickCount: n}); };
@@ -210,7 +210,7 @@ await check("refuses what the page never needs", used(), async (a, pc) => {
   await loaded(a); fs.writeFileSync(pc.p("home/secret.txt"), "x"); const H = JSON.stringify(pc.p("home")), sep = win ? "\\\\" : "/";
   const claudeRun = args => `new Promise((ok, no) => { const c = desk.childProcess.spawn("claude", ${JSON.stringify(args)}); c.on("error", no); c.on("close", ok); })`;
   for (const [what, js] of Object.entries({
-    "reading outside": `desk.fs.readFile(${H} + "${sep}secret.txt", "utf8")`, "writing outside": `desk.fs.writeFile(${H} + "${sep}x.txt", "x", "utf8")`, "a way out with ..": `desk.fs.readFile(${H} + "${sep}.worklaude${sep}..${sep}secret.txt", "utf8")`,
+    "reading outside": `desk.fs.readFile(${H} + "${sep}secret.txt", "utf8")`, "writing outside": `desk.fs.writeFile(${H} + "${sep}x.txt", "x", "utf8")`, "a way out with ..": `desk.fs.readFile(${H} + "${sep}.workamigo${sep}..${sep}secret.txt", "utf8")`,
     "deleting the home folder": `desk.fs.rm(${H}, {recursive: true, force: true})`, "a shell": `new Promise((ok, no) => { const c = desk.childProcess.spawn("/bin/sh", ["-c", "id"]); c.on("error", no); c.on("close", ok); })`,
     "Claude without its checks": claudeRun(["-p", "--dangerously-skip-permissions", "--", "hi"]), "Claude with Bash": claudeRun(["-p", "--tools=", "--allowedTools", "Bash", "--", "hi"]), "Claude without a list of tools": claudeRun(["-p", "--", "hi"]), "the whole browser": claudeRun(["-p", "--chrome", "--tools", "Read", "--allowedTools", "mcp__claude-in-chrome", "--", "hi"]),
     "http": `desk.host.openLink("http://example.com")`, "a file link": `desk.host.openLink("file:///etc/passwd")`, "claude://": `desk.host.openLink("claude://x")`, "a Drive tool the page doesn't use": `mcp.callTool("Google Drive", "share_file", {})`,
@@ -230,7 +230,7 @@ await check("an own application log: chosen, used, and back to the normal one", 
   await a.run(`wlHost.clearFile("log")`).catch(() => {}); await a.until("the page again", `window.wlHost && wlHost.settings.applicationsCsv.endsWith("applications.csv")`);
   must(await a.asks(`desk.fs.readFile(${JSON.stringify(pc.p("home/Documents/log.csv"))}, "utf8")`) === "not_allowed", "the old log can still be read");
 });
-const form = a => a.run(`(async () => { const desk = await claude.use("desktop"); window.__c = desk.childProcess.spawn("claude", ["-p", "--chrome", "--output-format", "json", "--setting-sources=", "--strict-mcp-config", "--permission-mode", "dontAsk", "--tools", "Read,Edit,Write", "--allowedTools", "mcp__claude-in-chrome__navigate,Read(./**)", "--", "Read fill.md in the current folder and do exactly what it says."], {cwd: ${JSON.stringify("~/.worklaude")}.replace("~", await desk.os.homedir())}); __c.on("close", () => { window.__done = 1; }); await __c.pid; })()`);
+const form = a => a.run(`(async () => { const desk = await claude.use("desktop"); window.__c = desk.childProcess.spawn("claude", ["-p", "--chrome", "--output-format", "json", "--setting-sources=", "--strict-mcp-config", "--permission-mode", "dontAsk", "--tools", "Read,Edit,Write", "--allowedTools", "mcp__claude-in-chrome__navigate,Read(./**)", "--", "Read fill.md in the current folder and do exactly what it says."], {cwd: ${JSON.stringify("~/.workamigo")}.replace("~", await desk.os.homedir())}); __c.on("close", () => { window.__done = 1; }); await __c.pid; })()`);
 for (const [name, n] of [["Keep going: the app stays until the form is done, then closes", 0], ["Stop and close: Claude ends with the app", 1]])
   await check(name, {...used(), answers: {close: n}}, async (a, pc) => {
     await loaded(a); pc.put("fake/mode.json", {slowMs: 6000}); const t = Date.now(); await form(a); await a.close();

@@ -1,7 +1,7 @@
 // Checks the box under the shortlist, "Anything else Claude should look for?": Save empties the box and shows a small
 // popup with Undo, nothing is saved while the popup is there, Undo puts the words back in the box, and when the popup
 // goes the words are added to what is already saved.
-// The pieces are cut out of worklaude.html, so this checks the code people actually get.
+// The pieces are cut out of workamigo.html, so this checks the code people actually get.
 //   node tests/also-check.mjs     run the checks (exit code 1 if one fails)
 import fs from "node:fs";
 import path from "node:path";

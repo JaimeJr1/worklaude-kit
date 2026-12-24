@@ -1,6 +1,6 @@
 // Checks the rule for Chrome tabs after Apply: a tab stays open only when the person has something to do in it (a filled
 // form that waits for their Submit, a sign-in page, a bot check on a sign-in site). Claude closes every other tab, and a
-// job that was left out is crossed off in its row. The pieces are cut out of worklaude.html, so this checks the code
+// job that was left out is crossed off in its row. The pieces are cut out of workamigo.html, so this checks the code
 // people actually get. No network, no Chrome.
 //   node tests/tabs-check.mjs     run the checks (exit code 1 if one fails)
 import fs from "node:fs";

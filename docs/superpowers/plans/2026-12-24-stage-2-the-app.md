@@ -10,9 +10,9 @@
 
 - Edit only the files listed as yours. Need a change in someone else's file or in this interface: message its owner, and the lead (`main`).
 - Only the lead uses git (add, commit, push, stash, checkout). You may read `git diff` and `git log`.
-- Tests use stand-ins only. Never start the real Claude Code, never touch the real Drive, `~/.worklaude`, routines or Chrome. Home and temp folders are passed in, so tests use fresh temporary ones and delete them.
-- `worklaude.html` is built: change `src/`, then `node build.mjs`. `starter-routines.md`, `feed-block.txt` and `src/js/01-prompts.js` must stay identical in the parts they share.
-- Worklaude for today's users must behave exactly as before. Everything new in `src/` runs only when `window.wlHost` exists.
+- Tests use stand-ins only. Never start the real Claude Code, never touch the real Drive, `~/.workamigo`, routines or Chrome. Home and temp folders are passed in, so tests use fresh temporary ones and delete them.
+- `workamigo.html` is built: change `src/`, then `node build.mjs`. `starter-routines.md`, `feed-block.txt` and `src/js/01-prompts.js` must stay identical in the parts they share.
+- Workamigo for today's users must behave exactly as before. Everything new in `src/` runs only when `window.wlHost` exists.
 - Never print or store a login, login code or token. No names, e-mails or file contents in logs.
 - Match the repository's style: compact code, short comments that say why, plain words in anything a person reads. No Claude attribution anywhere.
 - Test first, watch it fail, then make it pass. Must work on Windows too (paths, `\r\n`, killing a process tree).
@@ -24,7 +24,7 @@
 | lead | `app/main.mjs`, `app/preload.cjs`, `app/bridge.js`, `app/package.json`, `app/lib/common.mjs`, `app/test/app-test.mjs`, `tests/all.mjs`, docs, `.github/` |
 | drive | `app/lib/drive.mjs`, `app/lib/drive-cache.mjs`, `app/test/drive-test.mjs`, `app/test/fake-claude.mjs` |
 | computer | `app/lib/computer.mjs`, `app/lib/rules.mjs`, `app/lib/settings.mjs`, `app/test/computer-test.mjs` |
-| page | `src/**`, `build.mjs`, `worklaude.html`, `app/page/**` (built), `app/test/page-test.mjs`, existing `tests/*-check.mjs` where a changed line needs it |
+| page | `src/**`, `build.mjs`, `workamigo.html`, `app/page/**` (built), `app/test/page-test.mjs`, existing `tests/*-check.mjs` where a changed line needs it |
 
 ## Interface
 
@@ -72,7 +72,7 @@ createSettings({file, pick}) -> {get() -> {applicationsCsv, notesFile, openChrom
 - `rules.mjs` decides, as pure functions: `claudeArgs(args)`, `mcpLine(line)`, `chromeArgs(args, home)`, `curlArgs(args)`, `filePath(path, how, {home, tmp, settings})`, `link(url)`. Each returns the checked value or throws `WlError("not_allowed", ...)`.
 - `claudeArgs`: a list of what is allowed, built from what the page starts today (`runClaude(` and `spawn(` in `src/js`). Everything else is refused: `--dangerously-skip-permissions`, any `--permission-mode` but `dontAsk`, `--settings`, `--mcp-config`, `--add-dir`, `--plugin-dir`, `--system-prompt*`, tools such as `Bash`, `Edit` outside `./`, `Read` outside `./`, a flag where the text belongs, text without `--` before it.
 - `claude mcp serve` offers **every** Claude Code tool to whoever writes to it, Bash included. So each line the page writes is parsed, checked by `mcpLine` and written again from the parsed value: only `initialize`, `notifications/initialized`, and `tools/call` with the name `RemoteTrigger` and the actions list, get, create, update, run. Half lines are held until complete.
-- Files: `.worklaude` in the home folder, `worklaude-*` in the temporary folder, and what the person picked (a log also allows its dated backup, `outreach.csv`, `outreach_messages.md`, `outreach_photos/`, `job_dislikes.md` next to it, see `src/js/14-app-log.js` and `09-job-picks.js`). Real paths are compared, so a link or `..` can't lead out. `cwd` follows the same rule. `~/` means home. The allowed folders themselves can't be removed.
+- Files: `.workamigo` in the home folder, `workamigo-*` in the temporary folder, and what the person picked (a log also allows its dated backup, `outreach.csv`, `outreach_messages.md`, `outreach_photos/`, `job_dislikes.md` next to it, see `src/js/14-app-log.js` and `09-job-picks.js`). Real paths are compared, so a link or `..` can't lead out. `cwd` follows the same rule. `~/` means home. The allowed folders themselves can't be removed.
 - `openFile`: allowed places and only pdf, html, txt, csv, md, json, doc, docx, png, jpg. `openLink`: `https:` only, no user or password in it. `openInChrome`: the same, or empty.
 - `logo` and `quote` use `fetch` to exactly the two addresses the page uses today, 10 s and 1 MB at most.
 - `curlArgs`: only the exact shape in `src/js/04-job-links.js`, with an `https:` address that isn't this computer or a home network.
@@ -91,7 +91,7 @@ window.wlHost = {name: "Workamigo", platform, settings: {applicationsCsv, notesF
 - Every use of `exec`, `install`, `curl` for logos and quotes, Chrome and Claude paths goes through `wlHost` when it exists.
 - Links to `claude://` open the same page on claude.ai through `openLink`.
 - In the app: no full access notes, no Install as app, no update note, no "open claude.ai to see this".
-- Name: one setting (`APP_NAME`), `Worklaude` in today's page and `wlHost.name` in the app. The Drive folder stays "Worklaude", and so does text that recognizes older routines and everything sent to routines.
+- Name: one setting (`APP_NAME`), `Workamigo` in today's page and `wlHost.name` in the app.
 - Settings in the app: "Your application log" and "Notes about you" with Choose file and Use the normal one, and a switch for `openChromeOnPicks`.
 - Opening: with a remembered folder id the kept list shows at once, then what is new. No internet: "Offline. Showing what was here at 9:40".
 
@@ -111,7 +111,7 @@ window.wlHost = {name: "Workamigo", platform, settings: {applicationsCsv, notesF
 - Two answers get swapped, and one file's text is stored under another.
 - A save happens twice, or is reported as done when it isn't.
 - The app is opened without internet, or while signed out, and shows an empty feed as if everything were gone.
-- Something in today's Worklaude changes for people who never use the app.
+- Something in today's version changes for people who never use the app.
 
 ## Security review, 2026-12-24
 
@@ -122,9 +122,9 @@ A separate reviewer that built none of it tried to break in. Text from strangers
 3. The body of a routine was passed on unchecked. Now fixed keys, and a new one starts switched off with setup's own tools. What its instructions say can't be checked: someone may have written their own.
 4. The usual folder skipped the check for `.claude` and the like. It is checked now.
 
-Left as it is: while filling in a form, Claude reads the whole `.worklaude` folder and uses Chrome. A job ad could try to talk it into misusing that. The person's own Claude settings for sites in Chrome and the instruction never to submit are what limits it.
+Left as it is: while filling in a form, Claude reads the whole `.workamigo` folder and uses Chrome. A job ad could try to talk it into misusing that. The person's own Claude settings for sites in Chrome and the instruction never to submit are what limits it.
 
 Then a scan of the branch's changes with Anthropic's Claude Security plugin (89 files, 15 researchers, a panel that tries to refute each finding). It confirmed two:
 
-5. After making the "Worklaude" folder, the app looked for doubles by name only. A folder with that name shared by somebody else, made just before, would have been used, and the person's own binned. Now only the person's own files and folders count (`oldest` in `app/lib/drive.mjs`).
+5. After making the "Workamigo" folder, the app looked for doubles by name only. A folder with that name shared by somebody else, made just before, would have been used, and the person's own binned. Now only the person's own files and folders count (`oldest` in `app/lib/drive.mjs`).
 6. The check that a job is still open followed redirects anywhere on https, also into the person's own network. Now each stop is checked like the first address, and a name that leads to a private address is refused (`runCurl` in `app/lib/computer.mjs`).

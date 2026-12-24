@@ -21,8 +21,8 @@ const accepts = (fn, m) => { try { return fn(); } catch (e){ throw new Error((m 
 
 const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "wl-computer-")));
 const home = path.join(base, "home"), tmp = path.join(base, "tmp"), outside = path.join(base, "outside"), picked = path.join(base, "picked");
-for (const d of [home, tmp, outside, picked, path.join(home, ".worklaude")]) fs.mkdirSync(d, {recursive: true});
-const WL = path.join(home, ".worklaude");
+for (const d of [home, tmp, outside, picked, path.join(home, ".workamigo")]) fs.mkdirSync(d, {recursive: true});
+const WL = path.join(home, ".workamigo");
 const ctx = {home, tmp, settings: null};
 
 // ---- today's starts, copied from the page's source lines ------------------------------------------------------------
@@ -187,7 +187,7 @@ await t("claudeArgs refuses ids with odd characters", () => {
 });
 
 // ---- mcpLine --------------------------------------------------------------------------------------------------------
-const init = {jsonrpc: "2.0", id: 1, method: "initialize", params: {protocolVersion: "2025-06-18", capabilities: {}, clientInfo: {name: "worklaude", version: "1"}}};
+const init = {jsonrpc: "2.0", id: 1, method: "initialize", params: {protocolVersion: "2025-06-18", capabilities: {}, clientInfo: {name: "workamigo", version: "1"}}};
 const call = (args, id = 2) => ({jsonrpc: "2.0", id, method: "tools/call", params: {name: "RemoteTrigger", arguments: args}});
 const GOOD = [init, {jsonrpc: "2.0", method: "notifications/initialized"}, call({action: "list"}), call({action: "get", trigger_id: "trig_01AbC"}), call({action: "list_runs", trigger_id: "trig_01AbC"}), call({action: "run", trigger_id: "trig_01AbC"}),
   call({action: "update", trigger_id: "trig_01AbC", body: {enabled: true, name: "Näme 😀 \u2028", job_config: {ccr: {environment_id: "env_1", events: [{data: {message: {content: "a \"quoted\" \\ line\nbreak"}}}]}}}}),
@@ -314,20 +314,20 @@ fs.mkdirSync(path.join(WL, "sub"), {recursive: true});
 const early = {home, tmp, claude: () => ({cmd: process.execPath, pre: []}), env: process.env, settings: null, openExternal: async () => {}, openPath: async () => "", fetch: async () => { throw new Error("no net"); }};
 const cf = createComputer(early).fs;
 const F = (p, how = "read", c = ctx) => rules.filePath(p, how, c);
-await t("filePath allows .worklaude, and worklaude-* in the temporary folder, and ~/", () => {
+await t("filePath allows .workamigo, and workamigo-* in the temporary folder, and ~/", () => {
   eq(F(path.join(WL, "inside.txt")), path.join(WL, "inside.txt"));
-  eq(F("~/.worklaude/inside.txt"), path.join(WL, "inside.txt"));
-  eq(F("~/.worklaude/not-yet/at/all.txt", "write"), path.join(WL, "not-yet/at/all.txt"));
-  eq(F(path.join(tmp, "worklaude-fill-1", "x.md"), "write"), path.join(tmp, "worklaude-fill-1", "x.md"));
-  eq(F(path.join(tmp, "worklaude-fill-1"), "rm"), path.join(tmp, "worklaude-fill-1"));
+  eq(F("~/.workamigo/inside.txt"), path.join(WL, "inside.txt"));
+  eq(F("~/.workamigo/not-yet/at/all.txt", "write"), path.join(WL, "not-yet/at/all.txt"));
+  eq(F(path.join(tmp, "workamigo-fill-1", "x.md"), "write"), path.join(tmp, "workamigo-fill-1", "x.md"));
+  eq(F(path.join(tmp, "workamigo-fill-1"), "rm"), path.join(tmp, "workamigo-fill-1"));
   eq(F(path.join(WL, "sub"), "cwd"), path.join(WL, "sub"));
 });
 await t("filePath refuses everything else", () => {
-  for (const p of [path.join(outside, "secret.txt"), home, path.join(home, "Documents", "x"), path.join(home, ".ssh", "id_rsa"), path.join(home, ".worklaude-evil", "x"), WL + "x", tmp, path.join(tmp, "other"), path.join(tmp, "worklaude"), path.join(tmp, "xworklaude-1", "a"), "/", "/etc/passwd", path.join(base, "tmp2")])
+  for (const p of [path.join(outside, "secret.txt"), home, path.join(home, "Documents", "x"), path.join(home, ".ssh", "id_rsa"), path.join(home, ".workamigo-evil", "x"), WL + "x", tmp, path.join(tmp, "other"), path.join(tmp, "workamigo"), path.join(tmp, "xworkamigo-1", "a"), "/", "/etc/passwd", path.join(base, "tmp2")])
     refuses(() => F(p), p);
 });
 await t("filePath refuses .. in any place, and relative names", () => {
-  for (const p of [WL + "/../x", WL + "/sub/../../.ssh/id", "~/.worklaude/../.ssh/x", "~/../x", WL + "/..", path.join(tmp, "worklaude-1", "..", "x"), WL + "\\..\\x", "..", "../x", "x.txt", "./x", "inside.txt"])
+  for (const p of [WL + "/../x", WL + "/sub/../../.ssh/id", "~/.workamigo/../.ssh/x", "~/../x", WL + "/..", path.join(tmp, "workamigo-1", "..", "x"), WL + "\\..\\x", "..", "../x", "x.txt", "./x", "inside.txt"])
     refuses(() => F(p, "write"), p);
 });
 await t("filePath refuses links that lead out (file, folder, dangling), for every kind of use", () => {
@@ -340,7 +340,7 @@ await t("filePath refuses links that lead out (file, folder, dangling), for ever
   }
 });
 await t("filePath refuses Windows-style, network and ~user paths on this computer", () => {
-  for (const p of ["C:\\Users\\x\\.worklaude\\a", "C:/Users/x/a", "\\\\server\\share\\a", "//server/share/a", "\\\\?\\C:\\a", "\\\\.\\pipe\\x", "~root/x", "~", "~x/.worklaude/a", "~\\..\\x", "/tmp/x\\y", "file:///etc/passwd", ...(process.platform === "win32" ? [] : ["~/.worklaude\\x"])]) // on Windows \ is the ordinary separator
+  for (const p of ["C:\\Users\\x\\.workamigo\\a", "C:/Users/x/a", "\\\\server\\share\\a", "//server/share/a", "\\\\?\\C:\\a", "\\\\.\\pipe\\x", "~root/x", "~", "~x/.workamigo/a", "~\\..\\x", "/tmp/x\\y", "file:///etc/passwd", ...(process.platform === "win32" ? [] : ["~/.workamigo\\x"])]) // on Windows \ is the ordinary separator
     refuses(() => F(p), p);
 });
 await t("filePath refuses a name with NUL or other control characters, empty, huge, and non-text", () => {
@@ -349,30 +349,30 @@ await t("filePath refuses a name with NUL or other control characters, empty, hu
 });
 await t("filePath refuses unknown kinds of use", () => { refuses(() => F(path.join(WL, "inside.txt"), "exec")); });
 await t("filePath: no dot names, and no Claude instruction files, below the allowed folders (write, mkdir, rm, copy target)", async () => {
-  for (const root of [WL, path.join(tmp, "worklaude-fill-3")]) for (const n of [".claude/settings.json", ".claude", ".mcp.json", ".hidden", "a/.claude/x", "a/.b/c", "CLAUDE.md", "claude.md", "Claude.MD", "CLAUDE.local.md", "claude.LOCAL.md", "AGENTS.md", "agents.md", "sub/Agents.Md", ".worklaude", "a/..foo"])
+  for (const root of [WL, path.join(tmp, "workamigo-fill-3")]) for (const n of [".claude/settings.json", ".claude", ".mcp.json", ".hidden", "a/.claude/x", "a/.b/c", "CLAUDE.md", "claude.md", "Claude.MD", "CLAUDE.local.md", "claude.LOCAL.md", "AGENTS.md", "agents.md", "sub/Agents.Md", ".workamigo", "a/..foo"])
     for (const how of ["write", "mkdir", "rm"]) refuses(() => F(path.join(root, n), how), how + " " + n);
   refuses(() => F(WL + "/.claude/settings.json", "write"), "plain");
   await refusesA(() => cf.writeFile(path.join(WL, ".claude", "settings.json"), "{}")); await refusesA(() => cf.mkdir(path.join(WL, ".claude"), {recursive: true}));
   await refusesA(() => cf.copyFile(path.join(WL, "inside.txt"), path.join(WL, ".mcp.json"))); await refusesA(() => cf.copyFile(path.join(WL, "inside.txt"), path.join(WL, "CLAUDE.md")));
   fs.symlinkSync(path.join(WL, "sub"), path.join(WL, "linkto-sub")); refuses(() => F(path.join(WL, "linkto-sub", ".claude", "x"), "write"), "through a link inside");
   fs.mkdirSync(path.join(WL, "sub", "ok")); fs.symlinkSync(path.join(WL, "sub", "ok"), path.join(WL, "dotlink")); F(path.join(WL, "dotlink", "x.txt"), "write");
-  for (const n of ["a.txt", "base-resume.html", "packets/acme/cover.html", "chrome-pdf/Default/x", "my.cv.pdf", "x-claude.md", "claude.md.txt", "applications.csv"]) { F(path.join(WL, n), "write"); F(path.join(tmp, "worklaude-fill-3", n), "write"); }
-  F(WL, "mkdir"); F(path.join(tmp, "worklaude-fill-3"), "mkdir"); F(path.join(tmp, "worklaude-fill-3"), "rm");
+  for (const n of ["a.txt", "base-resume.html", "packets/acme/cover.html", "chrome-pdf/Default/x", "my.cv.pdf", "x-claude.md", "claude.md.txt", "applications.csv"]) { F(path.join(WL, n), "write"); F(path.join(tmp, "workamigo-fill-3", n), "write"); }
+  F(WL, "mkdir"); F(path.join(tmp, "workamigo-fill-3"), "mkdir"); F(path.join(tmp, "workamigo-fill-3"), "rm");
   F(path.join(WL, "inside.txt"), "read"); F(path.join(WL, ".claude", "x"), "read"); // reading is not the danger
 });
 await t("cwd: a folder with .claude, .mcp.json or CLAUDE.md in it, or in its allowed parent, is refused as unsafe_folder", async () => {
   const bad = async d => { try { F(d, "cwd"); } catch (e){ return e; } return null; };
   const mk2 = (d, n, dir) => { fs.mkdirSync(d, {recursive: true}); const p = path.join(d, n); dir ? fs.mkdirSync(p) : fs.writeFileSync(p, "x"); return p; };
-  const a = path.join(WL, "cw1"), b = path.join(WL, "cw2", "deep"), c = path.join(tmp, "worklaude-cw", "inner");
+  const a = path.join(WL, "cw1"), b = path.join(WL, "cw2", "deep"), c = path.join(tmp, "workamigo-cw", "inner");
   for (const [d, n, dir] of [[a, ".claude", true], [a, ".mcp.json"], [a, "CLAUDE.md"], [a, "claude.local.md"], [a, "Agents.md"]]) { const p = mk2(d, n, dir); const e = await bad(d); yes(e && e.code === "unsafe_folder" && e.message.includes(n), n + " " + (e && e.code)); fs.rmSync(p, {recursive: true}); eq(await bad(d), null, "clean again"); }
   fs.mkdirSync(b, {recursive: true}); fs.writeFileSync(path.join(WL, "cw2", "CLAUDE.md"), "x"); let e = await bad(b); yes(e && e.code === "unsafe_folder", "parent holds it"); fs.rmSync(path.join(WL, "cw2", "CLAUDE.md"));
-  fs.mkdirSync(path.join(tmp, "worklaude-cw", ".claude"), {recursive: true}); fs.mkdirSync(c, {recursive: true}); e = await bad(c); yes(e && e.code === "unsafe_folder", "tmp parent"); eq(e.message.includes(".claude"), true);
+  fs.mkdirSync(path.join(tmp, "workamigo-cw", ".claude"), {recursive: true}); fs.mkdirSync(c, {recursive: true}); e = await bad(c); yes(e && e.code === "unsafe_folder", "tmp parent"); eq(e.message.includes(".claude"), true);
   const C2 = createComputer(early); try { C2.spawn("claude", ["auth", "status"], {cwd: c}, {}); throw new Error("started"); } catch (x){ eq(x.code, "unsafe_folder"); }
-  fs.writeFileSync(path.join(WL, "CLAUDE.md"), "x"); e = await bad(path.join(WL, "sub")); yes(e && e.code === "unsafe_folder", "root of .worklaude"); fs.rmSync(path.join(WL, "CLAUDE.md"));
-  fs.rmSync(path.join(tmp, "worklaude-cw"), {recursive: true}); eq(await bad(WL), null);
+  fs.writeFileSync(path.join(WL, "CLAUDE.md"), "x"); e = await bad(path.join(WL, "sub")); yes(e && e.code === "unsafe_folder", "root of .workamigo"); fs.rmSync(path.join(WL, "CLAUDE.md"));
+  fs.rmSync(path.join(tmp, "workamigo-cw"), {recursive: true}); eq(await bad(WL), null);
 });
 await t("the allowed folders themselves can't be removed", () => {
-  refuses(() => F(WL, "rm"), ".worklaude"); refuses(() => F("~/.worklaude", "rm"), "~/.worklaude"); refuses(() => F(WL + "/", "rm"), "with a slash"); refuses(() => F(WL + "/./", "rm"), "dot");
+  refuses(() => F(WL, "rm"), ".workamigo"); refuses(() => F("~/.workamigo", "rm"), "~/.workamigo"); refuses(() => F(WL + "/", "rm"), "with a slash"); refuses(() => F(WL + "/./", "rm"), "dot");
   refuses(() => F(tmp, "rm"), "tmp"); refuses(() => F(WL + "/sub/../", "rm"), "..");
   F(path.join(WL, "sub"), "rm"); F(path.join(WL, "inside.txt"), "rm");
 });
@@ -514,19 +514,19 @@ const run = (comp, name, args, opts, input) => new Promise(res => {
   const h = comp.spawn(name, args, opts || {}, {onOut: s => out += s, onErr: s => err += s, onExit: (c, s) => res({out, err, code: c, signal: s, error}), onError: m => { error = m; res({out, err, code: null, error}); }});
   if (input !== undefined) h.write(input).then(() => h.end()); else h.end();
 });
-await t("spawn runs claude with the checked arguments, in .worklaude by default", async () => {
+await t("spawn runs claude with the checked arguments, in .workamigo by default", async () => {
   const {c} = mk("echo"); const r = await run(c, "claude", page.resume);
   const lines = r.out.split("\n"); eq(JSON.parse(lines[0]), expect(page.resume), "args"); eq(fs.realpathSync(lines[1].slice(4)), WL, "cwd"); eq(r.code, 0);
 });
 await t("spawn: cwd inside an allowed folder works, outside is refused", async () => {
   const {c} = mk("echo"); const r = await run(c, "claude", ["auth", "status"], {cwd: path.join(WL, "sub2") === 0 ? "" : WL});
   eq(r.code, 0);
-  fs.mkdirSync(path.join(tmp, "worklaude-fill-9"), {recursive: true});
-  const r2 = await run(c, "claude", ["auth", "status"], {cwd: path.join(tmp, "worklaude-fill-9")}); eq(fs.realpathSync(r2.out.split("\n")[1].slice(4)), path.join(tmp, "worklaude-fill-9"));
+  fs.mkdirSync(path.join(tmp, "workamigo-fill-9"), {recursive: true});
+  const r2 = await run(c, "claude", ["auth", "status"], {cwd: path.join(tmp, "workamigo-fill-9")}); eq(fs.realpathSync(r2.out.split("\n")[1].slice(4)), path.join(tmp, "workamigo-fill-9"));
   for (const cwd of [outside, home, "/", tmp, path.join(WL, "link-dir"), path.join(WL, "inside.txt"), "~/Documents", "relative"]) refuses(() => c.spawn("claude", ["auth", "status"], {cwd}, {}), String(cwd));
 });
 await t("spawn: the usual folder is checked too: nothing starts beside a .claude folder", () => {
-  const h = fs.mkdtempSync(path.join(base, "h-")); fs.mkdirSync(path.join(h, ".worklaude", ".claude"), {recursive: true});
+  const h = fs.mkdtempSync(path.join(base, "h-")); fs.mkdirSync(path.join(h, ".workamigo", ".claude"), {recursive: true});
   let e; try { createComputer({...mk("echo").o, home: h}).spawn("claude", ["auth", "status"], {}, {}); } catch (x){ e = x; } eq(e && e.code, "unsafe_folder");
 });
 // curl: one request per call, redirects are the page's to follow, every name is looked up and checked here
@@ -682,11 +682,11 @@ await t("fs: write, read (text and base64), exists, readdir, copy, mkdir, rm ins
 await t("fs: refuses outside paths, links out, bad options, copies out or in, and removing the allowed folder", async () => {
   const s = path.join(outside, "secret.txt");
   await refusesA(() => cf.readFile(s, "utf8")); await refusesA(() => cf.writeFile(path.join(outside, "x"), "x")); await refusesA(() => cf.exists(s)); await refusesA(() => cf.readdir(outside)); await refusesA(() => cf.mkdir(path.join(outside, "d"), {recursive: true}));
-  await refusesA(() => cf.rm(s)); await refusesA(() => cf.rm(WL, {recursive: true, force: true})); await refusesA(() => cf.rm("~/.worklaude", {recursive: true}));
+  await refusesA(() => cf.rm(s)); await refusesA(() => cf.rm(WL, {recursive: true, force: true})); await refusesA(() => cf.rm("~/.workamigo", {recursive: true}));
   await refusesA(() => cf.readFile(path.join(WL, "link-file"), "utf8")); await refusesA(() => cf.writeFile(path.join(WL, "link-file"), "x")); await refusesA(() => cf.readdir(path.join(WL, "link-dir")));
   await refusesA(() => cf.copyFile(path.join(WL, "inside.txt"), path.join(outside, "x"))); await refusesA(() => cf.copyFile(s, path.join(WL, "x")));
   await refusesA(() => cf.readFile(WL + "/../outside/secret.txt", "utf8"));
-  eq(fs.readFileSync(s, "utf8"), "secret"); yes(fs.existsSync(WL), ".worklaude still there");
+  eq(fs.readFileSync(s, "utf8"), "secret"); yes(fs.existsSync(WL), ".workamigo still there");
   let e; try { await cf.readFile(path.join(WL, "inside.txt"), "latin1"); } catch (x){ e = x; } eq(e && e.code, "bad_input");
   try { e = null; await cf.writeFile(path.join(WL, "w"), 5); } catch (x){ e = x; } eq(e && e.code, "bad_input");
   try { e = null; await cf.rm(path.join(WL, "inside.txt"), {recursive: "yes"}); } catch (x){ e = x; } eq(e && e.code, "bad_input");
@@ -701,7 +701,7 @@ await t("fs: the picked log and its neighbours work through the computer", async
 const pdfs = []; const hostC = (more = {}) => createComputer({...mk("echo").o, ...more});
 await t("openFile: allowed kinds only, and what is opened is the checked real path", async () => {
   const opened = []; const c = hostC({openPath: async p => { opened.push(p); return ""; }});
-  await c.host.openFile(path.join(WL, "a.pdf")); await c.host.openFile("~/.worklaude/my.cv.final.pdf"); eq(opened, [path.join(WL, "a.pdf"), path.join(WL, "my.cv.final.pdf")]);
+  await c.host.openFile(path.join(WL, "a.pdf")); await c.host.openFile("~/.workamigo/my.cv.final.pdf"); eq(opened, [path.join(WL, "a.pdf"), path.join(WL, "my.cv.final.pdf")]);
   for (const n of ["a.exe", "a.bat", "a.command", "a.lnk", "a.pdf.exe", "Thing.app", "a.sh"]) await refusesA(() => c.host.openFile(path.join(WL, n)), n);
   await refusesA(() => c.host.openFile(path.join(outside, "secret.txt"))); await refusesA(() => c.host.openFile(path.join(WL, "link-file")));
   eq(opened.length, 2);
@@ -760,8 +760,19 @@ await t("logo and quote give up after 10 seconds", async () => {
   const r = await Promise.race([hostC({fetch: slow}).host.quote(), sleep(12000).then(() => "late")]); eq(r, []); yes(Date.now() - t0 >= 9000 && Date.now() - t0 < 12000, "took " + (Date.now() - t0));
 });
 
+// ---- a folder from before the app had this name ----
+await t("the app's folder: .workamigo, or the one made under the first name when that is the only one", async () => {
+  const old = "." + ("Work" + "laude").toLowerCase(), h = fs.mkdtempSync(path.join(base, "old-")), conf = () => createSettings({file: path.join(h, "s.json"), pick: async () => "", home: h}).get();
+  const F = (p, how = "read") => rules.filePath(p, how, {home: h, tmp});
+  eq([conf().folder, conf().applicationsCsv], [".workamigo", "~/.workamigo/applications.csv"], "nothing there"); refuses(() => F("~/" + old + "/cv.pdf"), "the old one, not there");
+  fs.mkdirSync(path.join(h, old)); fs.writeFileSync(path.join(h, old, "cv.pdf"), "x");
+  eq([conf().folder, conf().applicationsCsv], [old, "~/" + old + "/applications.csv"], "only the old one"); eq(F("~/" + old + "/cv.pdf"), path.join(fs.realpathSync(h), old, "cv.pdf")); refuses(() => F("~/.workamigo/x"), "the other one");
+  const c = createComputer({...mk("echo").o, home: h}); await run(c, "claude", ["auth", "status"]); eq(fs.existsSync(path.join(h, ".workamigo")), false, "no second folder");
+  fs.mkdirSync(path.join(h, ".workamigo")); eq(conf().folder, ".workamigo", "both"); refuses(() => F("~/" + old + "/cv.pdf"), "both: only the new one");
+});
+
 // ---- settings -------------------------------------------------------------------------------------------------------
-const DEF = {applicationsCsv: "~/.worklaude/applications.csv", notesFile: "", openChromeOnPicks: false};
+const DEF = {applicationsCsv: "~/.workamigo/applications.csv", notesFile: "", openChromeOnPicks: false, folder: ".workamigo"};
 const sfile = path.join(base, "cfg", "settings.json");
 await t("settings: missing or broken files give the defaults", async () => {
   eq(createSettings({file: sfile, pick: async () => ""}).get(), DEF);
@@ -773,9 +784,9 @@ await t("settings: missing or broken files give the defaults", async () => {
 await t("settings: choose, clear, setOpenChrome work and persist (file 0600, no leftovers)", async () => {
   let want = path.join(picked, "my log.csv"); const s = createSettings({file: sfile, pick: async k => k === "log" ? want : notes});
   eq(await s.choose("log"), want); eq(await s.choose("notes"), notes); s.setOpenChrome(true);
-  eq(createSettings({file: sfile, pick: async () => ""}).get(), {applicationsCsv: want, notesFile: notes, openChromeOnPicks: true});
+  eq(createSettings({file: sfile, pick: async () => ""}).get(), {applicationsCsv: want, notesFile: notes, openChromeOnPicks: true, folder: DEF.folder});
   if (process.platform !== "win32") eq((fs.statSync(sfile).mode & 0o777).toString(8), "600");
-  s.clear("log"); eq(s.get(), {applicationsCsv: DEF.applicationsCsv, notesFile: notes, openChromeOnPicks: true}); s.clear("notes"); s.setOpenChrome(false); eq(s.get(), DEF);
+  s.clear("log"); eq(s.get(), {applicationsCsv: DEF.applicationsCsv, notesFile: notes, openChromeOnPicks: true, folder: DEF.folder}); s.clear("notes"); s.setOpenChrome(false); eq(s.get(), DEF);
   eq(fs.readdirSync(path.dirname(sfile)).filter(n => n.endsWith(".tmp")), [], "no temporary files left");
 });
 await t("settings: a cancelled or unusable pick changes nothing", async () => {
@@ -794,11 +805,11 @@ await t("settings feed the file rules: the picked log is used as the person's ch
   s.clear("log"); await refusesA(() => c.fs.readFile(path.join(picked, "outreach.csv"), "utf8"));
 });
 
-// what the app saves under ~/.worklaude is private to this person (not on Windows)
+// what the app saves under ~/.workamigo is private to this person (not on Windows)
 if (process.platform !== "win32"){
   const mode = f => fs.statSync(f).mode & 0o777;
-  await t("files: new files in .worklaude are 0600, folders it makes are 0700, an old open file and the folder are tightened", async () => {
-    const h = fs.mkdtempSync(path.join(base, "priv-")), w = path.join(h, ".worklaude"); fs.mkdirSync(w, {mode: 0o755}); fs.chmodSync(w, 0o755);
+  await t("files: new files in .workamigo are 0600, folders it makes are 0700, an old open file and the folder are tightened", async () => {
+    const h = fs.mkdtempSync(path.join(base, "priv-")), w = path.join(h, ".workamigo"); fs.mkdirSync(w, {mode: 0o755}); fs.chmodSync(w, 0o755);
     fs.writeFileSync(path.join(w, "old.txt"), "x"); fs.chmodSync(path.join(w, "old.txt"), 0o644);
     const c = createComputer({...mk("echo").o, home: h}); eq(mode(w), 0o700, "the folder is tightened at start");
     await c.fs.writeFile(path.join(w, "new.txt"), "secret"); eq(mode(path.join(w, "new.txt")), 0o600, "new file");
@@ -808,11 +819,11 @@ if (process.platform !== "win32"){
     fs.writeFileSync(path.join(w, "src.txt"), "s", {mode: 0o644}); await c.fs.copyFile(path.join(w, "src.txt"), path.join(w, "a", "copy.txt")); eq(mode(path.join(w, "a", "copy.txt")), 0o600, "copy");
     await c.fs.writeFile(path.join(w, "a", "deep.txt"), "d"); eq(mode(path.join(w, "a", "deep.txt")), 0o600);
   });
-  await t("files: the folder that starts a run is made 0700, and a symlink named .worklaude is not followed by the tightening", async () => {
-    const h = fs.mkdtempSync(path.join(base, "priv-")); const c = createComputer({...mk("echo").o, home: h}); await run(c, "claude", ["auth", "status"]); eq(mode(path.join(h, ".worklaude")), 0o700);
-    const h2 = fs.mkdtempSync(path.join(base, "priv-")), far = path.join(h2, "far"); fs.mkdirSync(far, {mode: 0o755}); fs.chmodSync(far, 0o755); fs.symlinkSync(far, path.join(h2, ".worklaude")); createComputer({...mk("echo").o, home: h2}); eq(mode(far), 0o755, "left alone");
+  await t("files: the folder that starts a run is made 0700, and a symlink named .workamigo is not followed by the tightening", async () => {
+    const h = fs.mkdtempSync(path.join(base, "priv-")); const c = createComputer({...mk("echo").o, home: h}); await run(c, "claude", ["auth", "status"]); eq(mode(path.join(h, ".workamigo")), 0o700);
+    const h2 = fs.mkdtempSync(path.join(base, "priv-")), far = path.join(h2, "far"); fs.mkdirSync(far, {mode: 0o755}); fs.chmodSync(far, 0o755); fs.symlinkSync(far, path.join(h2, ".workamigo")); createComputer({...mk("echo").o, home: h2}); eq(mode(far), 0o755, "left alone");
   });
-  await t("files: files outside .worklaude (the person's own log) keep the mode they have", async () => {
+  await t("files: files outside .workamigo (the person's own log) keep the mode they have", async () => {
     const d = fs.mkdtempSync(path.join(base, "own-")), f = path.join(d, "my log.csv"); fs.writeFileSync(f, "a\n"); fs.chmodSync(f, 0o644);
     const c = createComputer({...mk("echo").o, settings: {get: () => ({applicationsCsv: f, notesFile: ""})}}); await c.fs.writeFile(f, "b\n"); eq(mode(f), 0o644); eq(fs.readFileSync(f, "utf8"), "b\n");
     await c.fs.copyFile(f, path.join(WL, "log-copy.csv")); eq(mode(path.join(WL, "log-copy.csv")), 0o600); eq(mode(f), 0o644);

@@ -7,7 +7,7 @@ import {spawn, spawnSync} from "node:child_process"; import fs from "node:fs"; i
 import {claudeBin, cleanEnv, driveCalls} from "../drive.mjs"; import {signIn, status, driveConnected} from "../sign-in-test.mjs"; import {countRoutines} from "./routines.mjs"; import {snapshot, restore, ps} from "./native-host.mjs";
 const win = process.platform === "win32", only = process.argv[2] === "clean", work = path.resolve(process.argv[only ? 3 : 2] || ""), NAME = /^workamigo-test-[0-9a-f]{8}$/, alone = process.env.WL_TRY_ME_UNATTENDED === "1";
 if (!NAME.test(path.basename(work)) || !fs.existsSync(work)) throw new Error("start this with try-me.ps1");
-const proof = fileURLToPath(new URL("..", import.meta.url)), win0 = path.join(proof, "window"), conf = path.join(work, "claude"), stateFile = path.join(work, "state.json"), TESTED = "2.1.352", DRIVE_NAME = "Worklaude test (delete me)";
+const proof = fileURLToPath(new URL("..", import.meta.url)), win0 = path.join(proof, "window"), conf = path.join(work, "claude"), stateFile = path.join(work, "state.json"), TESTED = "2.1.352", DRIVE_NAME = "Workamigo test (delete me)";
 const usual = path.join(os.homedir(), ".local", "bin", win ? "claude.exe" : "claude"), nap = ms => new Promise(r => setTimeout(r, ms)), log = process.env.WL_TRY_ME_LOG || "", say = (...a) => { console.log(...a); if (log) try { fs.appendFileSync(log, a.join(" ") + "\n"); } catch {} }; // WL_TRY_ME_LOG: the same lines in a file, to follow a run from another computer
 process.env.TEMP = process.env.TMP = process.env.TMPDIR = path.join(work, "tmp"); fs.mkdirSync(process.env.TEMP, {recursive: true});
 const testEnv = () => ({...cleanEnv(), CLAUDE_CONFIG_DIR: conf, PROOF_USERDATA: path.join(work, "userdata")});

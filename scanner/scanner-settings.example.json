@@ -29,5 +29,5 @@
   "count": 30,
   "extra": 10,
   "startup_share": 0.5,
-  "applications_csv": "~/.worklaude/applications.csv"
+  "applications_csv": "~/.workamigo/applications.csv"
 }

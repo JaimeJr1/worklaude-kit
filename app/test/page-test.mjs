@@ -1,7 +1,7 @@
 // Opens the app's copy of the page (app/page/index.html) in a real Chrome (headless), the way tests/browser-check.mjs
-// opens worklaude.html, but with the app's content policy and a stand-in for bridge.js (window.claude and window.wlHost
-// in the shapes of the plan). Nothing real is touched: no Claude Code, Drive, routines or ~/.worklaude, and the browser
-// can't reach the internet. The page without wlHost (worklaude.html) is checked by tests/browser-check.mjs.
+// opens workamigo.html, but with the app's content policy and a stand-in for bridge.js (window.claude and window.wlHost
+// in the shapes of the plan). Nothing real is touched: no Claude Code, Drive, routines or ~/.workamigo, and the browser
+// can't reach the internet. The page without wlHost (workamigo.html) is checked by tests/browser-check.mjs.
 //   node app/test/page-test.mjs     (exit code 1 if a check fails; needs Google Chrome, or CHROME=<its path>)
 import cp from "node:child_process";
 import fs from "node:fs";
@@ -175,11 +175,11 @@ function bridgeStandIn(w){
   const missing = p => Promise.reject(new Error("ENOENT: no such file: " + p));
   const never = what => () => { T.bad.push(what); throw new Error(what + " doesn't exist in the app"); };
   const hostCall = (name, answer) => (...a) => { T.host.push([name, ...a]); return Promise.resolve(typeof answer === "function" ? answer(...a) : answer); };
-  const settings = w.settings || {applicationsCsv: "~/.worklaude/applications.csv", notesFile: "", openChromeOnPicks: false};
+  const settings = w.settings || {applicationsCsv: "~/.workamigo/applications.csv", notesFile: "", openChromeOnPicks: false};
   const desk = {
     permissions: {state: async () => w.permission || "granted", request: async () => {}, manage: async () => {}},
     os: {platform: async () => "darwin", homedir: async () => "/Users/test", tmpdir: async () => "/tmp"},
-    fs: {exists: async p => p === "/Users/test/.worklaude" || T.files.has(p), readFile: async p => { T.reads.push(p); return T.files.has(p) ? T.files.get(p) : missing(p); },
+    fs: {exists: async p => p === "/Users/test/.workamigo" || T.files.has(p), readFile: async p => { T.reads.push(p); return T.files.has(p) ? T.files.get(p) : missing(p); },
       writeFile: async (p, d) => { T.files.set(p, d); }, mkdir: async () => {}, rm: async p => { T.files.delete(p); }, readdir: async () => [], copyFile: async (a, b) => { T.files.set(b, T.files.get(a)); }},
     childProcess: {spawn, get exec(){ return never("desk.childProcess.exec"); }},
     app: {dock: {setBadge: async () => {}}}, window: {place: async () => {}},
@@ -216,7 +216,7 @@ const result = (key, h, body) => ({id: "r-" + key + h, parentId: "folder", title
 const JOBS = [1, 2, 3].map(n => ({n, company: "Company " + n, role: "Software Intern " + n, location: "Berlin", note: "Posted 2 days ago", fit: "Python", url: `https://job-boards.greenhouse.io/company${n}/jobs/${1000 + n}`}));
 const EVERY = [0, 1, 2, 3, 4, 5, 6];
 const used = (more = {}) => ({
-  drive: [{id: "folder", title: "Worklaude", mimeType: "application/vnd.google-apps.folder", createdTime: at(900)},
+  drive: [{id: "folder", title: "Workamigo", mimeType: "application/vnd.google-apps.folder", createdTime: at(900)},
     config("job-shortlist", "Daily job shortlist", "bag", EVERY, [[12, 0]], {action: "fill"}), config("inbox-watch", "Inbox watch", "mail", EVERY, [[9, 0], [18, 0]]),
     config("morning-brief", "Morning brief", "calendar", EVERY, [[8, 0]]), config("weekly-review", "Weekly review", "chart", [0], [[19, 0]]),
     result("job-shortlist", 1, {headline: "3 new jobs to look at", chips: ["3 jobs"], details: "Found 3.", items: JOBS}),
@@ -230,8 +230,9 @@ const TABS = `[...new Set([...document.querySelectorAll("#nav [data-act=page]")]
 const loaded = p => p.until("the menu with the results", `${TABS}.length >= 3 && !/Loading/.test(document.querySelector("#summary").textContent)`);
 const goTo = (p, key) => p.run(`[...document.querySelectorAll('#nav [data-act="page"]')].find(b => b.dataset.key === ${JSON.stringify(key)}).click()`);
 const BODY = `document.body.innerText`;
-// What a person reads must say the app's name; "Worklaude" stays only where it is the Drive folder's name. A "${" is a name that wasn't filled in.
-const oldName = text => { const s = text.replace(/"Worklaude"|Worklaude folder/g, ""); return /Worklaude/.test(s) ? s.slice(Math.max(0, s.search(/Worklaude/) - 40), s.search(/Worklaude/) + 40) : /\$\{/.test(s) ? "a ${...} that wasn't filled in" : ""; };
+const OLD = "Work" + "laude"; // the app's first name, in two parts so this file doesn't hold it (tests/name-check.mjs)
+// What a person reads never says the first name. A "${" is a name that wasn't filled in.
+const oldName = text => { const s = text, i = s.indexOf(OLD); return i >= 0 ? s.slice(Math.max(0, i - 40), i + 40) : /\$\{/.test(s) ? "a ${...} that wasn't filled in" : ""; };
 
 // 1. The files
 {
@@ -275,7 +276,7 @@ await check("the name shown is wlHost.name; the Drive folder, the routines' prom
   await p.until("the first screen", `document.querySelector('[data-six="next"]')`);
   const seen = await p.run(`({title: document.title, brand: (document.querySelector(".brand") || {}).innerText, nav: document.querySelector("#nav").getAttribute("aria-label"), host: wlHost.name})`);
   must(seen.title === "Workamigo" && seen.nav === "Workamigo" && /Workamigo/.test(seen.brand || ""), "the name is " + JSON.stringify(seen));
-  must(!/Worklaude/.test(await p.run(`document.querySelector("main").innerText`)), "the first screen still says Worklaude");
+  must(!(await p.run(`document.querySelector("main").innerText`)).includes(OLD), "the first screen says the first name");
   await p.run(`newWiz(2); wiz.manual = true; saveWiz(); render(); 1`); // the screens that Add a routine uses
   if (!(await p.run(`document.getElementById("w-pick-job-shortlist").checked`))) await p.press("label.pick:has(#w-pick-job-shortlist)");
   for (const id of ["inbox-watch", "morning-brief", "weekly-review"]){ if (await p.run(`document.getElementById("w-pick-${id}").checked`)) await p.press(`label.pick:has(#w-pick-${id})`); }
@@ -291,17 +292,17 @@ await check("the name shown is wlHost.name; the Drive folder, the routines' prom
   await p.until("the routines to be ready", `/Your routines are ready/.test(document.querySelector("#setup").innerText)`);
   const made = await p.run(`__t.triggers.slice(1).map(t => t.job_config.ccr.events[0].data.message.content)`);
   const folder = await p.run(`__t.drive.filter(f => f.mimeType === "application/vnd.google-apps.folder").map(f => f.title)`);
-  must(made.length === 1 && made[0].includes('(the "Worklaude" folder)') && /Worklaude/.test(made[0]), "the routine's prompt changed");
-  must(!/Workamigo/.test(made[0].split("https://raw.githubusercontent.com/Workamigo/workamigo.github.io/").join("")), "the app's name got into a routine's prompt");
+  must(made.length === 1 && made[0].includes('(the "Workamigo" folder)') && /Workamigo/.test(made[0]), "the routine's prompt changed");
+  must(!new RegExp(OLD, "i").test(made[0]), "the first name got into a routine's prompt");
   must(folder.join() === "Workamigo", "the Drive folder is called " + folder.join());
   const id = await p.run(`findClaude().then(() => 1)`); must(id === 1, "findClaude");
-  const old = await p.run(`FOLDER_NAMES.join("|")`); must(old === "Workamigo|Worklaude|Routine feed", "the folder names changed: " + old);
+  const old = await p.run(`FOLDER_NAMES.join("|")`); must(old === `Workamigo|${OLD}|Routine feed`, "the folder names changed: " + old);
 });
 
 // Which folder in Drive is used: every mix of the three names, and an empty one next to one that is in use
 {
-  const F = "application/vnd.google-apps.folder", N = ["Workamigo", "Worklaude", "Routine feed"], conf = parent => ({...config("job-shortlist", "Daily job shortlist", "bag", EVERY, [[12, 0]], {action: "fill"}), id: "c-" + parent, parentId: parent});
-  const mixes = [...Array(8).keys()].map(m => N.filter((_, i) => m & 1 << i)).map(on => ({on, full: on, want: on[0] || null})).concat([{on: N, full: ["Worklaude"], want: "Worklaude"}, {on: N, full: ["Routine feed"], want: "Routine feed"}, {on: N.slice(0, 2), full: [], want: "Workamigo"}]);
+  const F = "application/vnd.google-apps.folder", N = ["Workamigo", OLD, "Routine feed"], conf = parent => ({...config("job-shortlist", "Daily job shortlist", "bag", EVERY, [[12, 0]], {action: "fill"}), id: "c-" + parent, parentId: parent});
+  const mixes = [...Array(8).keys()].map(m => N.filter((_, i) => m & 1 << i)).map(on => ({on, full: on, want: on[0] || null})).concat([{on: N, full: [OLD], want: OLD}, {on: N, full: ["Routine feed"], want: "Routine feed"}, {on: N.slice(0, 2), full: [], want: "Workamigo"}]);
   for (const x of mixes) await check(`folders in Drive: ${x.on.join(" + ") || "none"}${x.full === x.on ? "" : ", in use: " + (x.full.join() || "none")}`, {drive: x.on.flatMap((n, i) => [{id: "f-" + n, title: n, mimeType: F, createdTime: at(900 - i)}, ...(x.full.includes(n) ? [conf("f-" + n)] : [])])}, async p => {
     await p.until("Drive to answer", `folderState === "ready" || folderState === "missing"`);
     const got = await p.run(`({id: folderId || null, name: folderName, made: __t.drive.filter(f => f.mimeType === ${JSON.stringify(F)}).length})`);
@@ -314,7 +315,7 @@ await check("Settings: Stop my routines switches off this feed's routines only, 
   const on = () => p.run(`__t.triggers.filter(t => t.enabled).map(t => t.id).sort().join()`), all = "trig_inboxwatch,trig_jobshortlist,trig_mine,trig_morningbrief,trig_weeklyreview";
   await loaded(p); await goTo(p, "manage"); must(await on() === all, "to start with: " + await on());
   await p.press('[data-stop="stop"]'); await p.until("stopped", `document.querySelector('[data-stop="start"]:not([disabled])')`); must(await on() === "trig_mine", "still on: " + await on());
-  must(/Your routines are stopped/.test(await p.run(BODY)) && /Worklaude folder in your Google Drive/.test(await p.run(BODY)), "it doesn't say what stays");
+  must(/Your routines are stopped/.test(await p.run(BODY)) && /Workamigo folder in your Google Drive/.test(await p.run(BODY)), "it doesn't say what stays");
   await p.press('[data-stop="start"]'); await p.until("started", `document.querySelector('[data-stop="stop"]:not([disabled])')`); must(await on() === all, "after starting again: " + await on());
   // what is on is what Claude says, not what this computer remembers
   const seen = async want => { await goTo(p, "manage"); await p.run(`tidyRoutines(true)`); await p.until("the button " + want, `document.querySelector('[data-stop="${want}"]:not([disabled])')`); };
@@ -331,17 +332,17 @@ await check("Claude Code, Chrome and curl start by their plain names; logo, quot
   await p.until("the quote", `/Small steps count/.test(document.querySelector("#welcome").textContent)`);
   const names = await p.run(`(async () => ({claude: await findClaude(), chrome: await chromeBin(), curl: CURL(), hasChrome: await hasChrome(), ext: await hasClaudeExt()}))()`);
   must(names.claude === "claude" && names.chrome === "chrome" && names.curl === "curl" && names.hasChrome && names.ext, "names: " + JSON.stringify(names));
-  await p.run(`desk.fs.writeFile("/Users/test/.worklaude/x.html", "<p>x</p>", "utf8")`);
-  await p.run(`toPdf("/Users/test/.worklaude/x.html", "/Users/test/.worklaude/x.pdf").catch(() => 0)`);
+  await p.run(`desk.fs.writeFile("/Users/test/.workamigo/x.html", "<p>x</p>", "utf8")`);
+  await p.run(`toPdf("/Users/test/.workamigo/x.html", "/Users/test/.workamigo/x.pdf").catch(() => 0)`);
   await p.run(`curlGet("https://boards-api.greenhouse.io/v1/boards/x/jobs")`);
   await p.run(`runClaude("claude", ["auth", "status"])`);
   await p.run(`fetchLogo("example.com")`); await sleep(100);
-  await p.run(`openPath("/Users/test/.worklaude/x.pdf")`);
+  await p.run(`openPath("/Users/test/.workamigo/x.pdf")`);
   await p.run(`openInChrome("https://example.com/")`);
   const t = await p.run(`({spawns: __t.spawns.map(s => s.name), host: __t.host.map(h => h[0] + (h[1] && typeof h[1] === "string" ? ":" + h[1] : "")), logo: localStorage.getItem("logo:example.com") || ""})`);
   for (const n of t.spawns) must(["claude", "chrome", "curl"].includes(n), "started " + n);
   must(t.spawns.includes("chrome") && t.spawns.includes("curl") && t.spawns.includes("claude"), "started: " + t.spawns.join(", "));
-  for (const h of ["logo:example.com", "quote", "openFile:/Users/test/.worklaude/x.pdf", "openInChrome:https://example.com/", "hasClaudeExt"]) must(t.host.includes(h), "wlHost never got " + h + ": " + t.host.join(", "));
+  for (const h of ["logo:example.com", "quote", "openFile:/Users/test/.workamigo/x.pdf", "openInChrome:https://example.com/", "hasClaudeExt"]) must(t.host.includes(h), "wlHost never got " + h + ": " + t.host.join(", "));
   must(t.logo.length > 100, "the logo wasn't kept");
   const args = await p.run(`__t.spawns.filter(s => s.name === "curl").map(s => s.args.join(" ")).join("\\n")`);
   must(!/zenquotes|favicons|version\\.json|raw\\.githubusercontent/.test(args), "curl went to a place the app gets through wlHost: " + args);
@@ -383,10 +384,10 @@ await check("no full access, install or update notes, even if the stand-in says 
 // 6. Settings
 const mine = {applicationsCsv: "/Users/test/my-log.csv", notesFile: "/Users/test/about-me.md", openChromeOnPicks: true};
 const CSV = "company,role,status,applied_date,role_type,job_url\nAcme,Intern,applied,2026-12-01,internship,https://acme.example/jobs/1\n";
-await check("Settings: the application log, the notes and the switch call the right functions", used({settings: {applicationsCsv: "~/.worklaude/applications.csv", notesFile: "", openChromeOnPicks: false}}), async p => {
+await check("Settings: the application log, the notes and the switch call the right functions", used({settings: {applicationsCsv: "~/.workamigo/applications.csv", notesFile: "", openChromeOnPicks: false}}), async p => {
   await loaded(p); await goTo(p, "manage");
   await p.until("the files", `/Your application log/.test(document.body.innerText) && /Notes about you/.test(document.body.innerText)`);
-  must(/The normal one: ~\/\.worklaude\/applications\.csv/.test(await p.run(BODY)) && /None chosen/.test(await p.run(BODY)), "what is used now isn't shown");
+  must(/The normal one: ~\/\.workamigo\/applications\.csv/.test(await p.run(BODY)) && /None chosen/.test(await p.run(BODY)), "what is used now isn't shown");
   await p.press('[data-host="choose:log"]'); await p.press('[data-host="choose:notes"]');
   await p.press("#s-picks"); await sleep(100);
   const h = await p.run(`__t.host.filter(h => /^(chooseFile|clearFile|setOpenChrome)$/.test(h[0])).map(h => h.join(":"))`);

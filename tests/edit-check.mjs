@@ -1,6 +1,6 @@
 // Checks "Edit routine": a rename keeps what makes a shortlist a shortlist, and a changed schedule reaches the real
 // routine on claude.ai (before the feed config is written), or says plainly why it did not.
-// The pieces are cut out of worklaude.html. Everything around them is a stand-in: the form, Drive, and a Claude that
+// The pieces are cut out of workamigo.html. Everything around them is a stand-in: the form, Drive, and a Claude that
 // only records what it was asked. The real claude command and the network are never used.
 //   node tests/edit-check.mjs        (exit code 1 if a check fails)
 import fs from "node:fs";
@@ -8,7 +8,7 @@ import { readPage, piece as pieceOf } from "./piece.mjs";
 const page = readPage();
 const piece = start => pieceOf(page, start);
 const PIECES = ["function parseTimes(s){", "function validTz(tz)", "const noAccess = ", "function writeErrorText(e, what){", "function cronFrom(", "let schedAck = ", "const schedSig = ", "async function saveRoutine(ev){"];
-const LOGIC = `let formState = null; const APP_NAME = "Worklaude";\n${PIECES.map(piece).join("\n")}\nreturn {saveRoutine, ack: () => schedAck, setAck: v => { schedAck = v; }, state: () => formState, setState: v => { formState = v; }};`;
+const LOGIC = `let formState = null; const APP_NAME = "Workamigo";\n${PIECES.map(piece).join("\n")}\nreturn {saveRoutine, ack: () => schedAck, setAck: v => { schedAck = v; }, state: () => formState, setState: v => { formState = v; }};`;
 
 const OLD = {key:"job-shortlist", name:"Daily job shortlist", icon:"bell", tint:"blue", tz:"America/New_York", days:[1,2,3,4,5], times:[[8,0]],
   url:"https://claude.ai/code/routines/trig_abc123", cta:null, feedBlock:true, action:"fill"};
@@ -26,7 +26,7 @@ function world({old = OLD, form = {}, env = {}, trigger = async () => ({})} = {}
     $: id => els[id], document: {querySelectorAll: () => f.days.map(d => ({value: String(d)}))},
     safeUrl: u => /^https:\/\//.test(u) ? u : null, slug: s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-"), TINTS: ["blue", "green"], DRIVE: "drive", folderId: "folder",
     routines: [old], configFiles: [], configs: new Map(), configKeyOf: t => t.split("__")[1], cleanConfig: c => c, rebuildRoutines: () => {}, feedBlock: k => "block:" + k,
-    render: () => {}, refresh: () => {}, esc: s => s, WHERE_PERMS: () => "the menu bar: Worklaude, then Permissions", ICONS: {},
+    render: () => {}, refresh: () => {}, esc: s => s, WHERE_PERMS: () => "the menu bar: Workamigo, then Permissions", ICONS: {},
     mcp: {callTool: async (srv, name, args) => { if (name === "create_file"){ log.push("write"); written.push(JSON.parse(args.textContent)); return {payload:{id:"new1"}}; } log.push(name); return {}; }},
     get canChat(){ return () => e.canChat; }, get access(){ return e.access; },
     findClaude: async () => { if (!e.claude) throw new Error("the claude command isn't installed on this computer"); return e.claude; },

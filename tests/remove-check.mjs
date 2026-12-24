@@ -1,5 +1,5 @@
 // Checks Remove (the garbage can) in a job's details: it takes the job off its list and does nothing else, and Put back returns it.
-// The pieces are cut out of worklaude.html, so this checks the code people actually get. Everything around them is a
+// The pieces are cut out of workamigo.html, so this checks the code people actually get. Everything around them is a
 // small stand-in: storage in memory, a render and a syncPause that count their calls, and stand-ins for the parts that
 // message Claude or write files, which fail the check if anything calls them.
 //   node tests/remove-check.mjs     run the checks (exit code 1 if one fails)

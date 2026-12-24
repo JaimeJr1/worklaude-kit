@@ -100,6 +100,6 @@ Var IsPowerShellAvailable
     ${endIf}
     RMDir /r "$APPDATA\io.github.workamigo"
     RMDir /r "$LOCALAPPDATA\workamigo-updater"
-    MessageBox MB_OK|MB_ICONINFORMATION "Everything Workamigo saved on this computer is now removed: your saved answers, your settings and the copy of your last results.$\r$\n$\r$\nThese stay, because they are yours: the Workamigo folder in your Google Drive, and the .worklaude folder on this computer with your CV and your applications. Delete them yourself if you want them gone.$\r$\n$\r$\nYour daily searches run in the cloud, in your Claude account. If you didn't switch them off in Workamigo's Settings first, they go on using your Claude plan. You can stop them on claude.ai, under Routines." /SD IDOK
+    MessageBox MB_OK|MB_ICONINFORMATION "Everything Workamigo saved on this computer is now removed: your saved answers, your settings and the copy of your last results.$\r$\n$\r$\nThese stay, because they are yours: the Workamigo folder in your Google Drive, and the .workamigo folder on this computer with your CV and your applications. Delete them yourself if you want them gone.$\r$\n$\r$\nYour daily searches run in the cloud, in your Claude account. If you didn't switch them off in Workamigo's Settings first, they go on using your Claude plan. You can stop them on claude.ai, under Routines." /SD IDOK
   ${endIf}
 !macroend

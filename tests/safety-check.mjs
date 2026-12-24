@@ -1,5 +1,5 @@
 // Safety checks for the page: hostile job pages, the job link rules, text taken from postings. It cuts the real code out
-// of worklaude.html and runs it against stand-ins (no network, no curl). Prints ok / FAIL; exits 1 on a failure.
+// of workamigo.html and runs it against stand-ins (no network, no curl). Prints ok / FAIL; exits 1 on a failure.
 //   node tests/safety-check.mjs
 import { readPage } from "./piece.mjs";
 const page = readPage();
@@ -214,7 +214,7 @@ function linkCodeOk(u){ return linkCode(() => null).linkOk(u); }
         for (const [k, h] of Object.entries(cases)){ const r = resumeSheet(h, null), box = document.createElement("div"), root = box.attachShadow({mode: "open"}), st = document.createElement("style"); st.textContent = r.css; root.append(st, r.node); document.body.append(box); out[k] = {html: r.node.innerHTML.slice(0, 3000), css: r.css.slice(0, 2000), text: r.node.textContent.slice(0, 80)}; }
         document.getElementById("out").textContent = JSON.stringify(out);</script></body></html>`; };
     server.on("request", (q, s) => { if (q.url === "/") { s.writeHead(200, {"content-type": "text/html"}); s.end(make()); } else { if (q.url !== "/favicon.ico") hits.push(q.url); s.writeHead(404); s.end(); } });
-    const profile = fs.mkdtempSync(path.join(os.tmpdir(), "worklaude-safety-"));
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), "workamigo-safety-"));
     const dom = await new Promise(res => cp.execFile(CHROME, ["--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--disable-extensions", `--user-data-dir=${profile}`, "--virtual-time-budget=4000", "--dump-dom", P() + "/"], {maxBuffer: 5e7, timeout: 60000}, (e, out) => res(String(out || ""))));
     await wait(500);
     try { fs.rmSync(profile, {recursive: true, force: true}); } catch {}

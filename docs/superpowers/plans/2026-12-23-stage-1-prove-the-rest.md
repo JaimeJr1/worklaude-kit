@@ -15,7 +15,7 @@
 | Test | What it touches | What the owner does |
 |---|---|---|
 | 1. Read safely | Reads Drive, changes nothing | Nothing |
-| 2. Save exactly | Makes a folder "Worklaude test (delete me)" in Drive with 6 test files, then moves it to the trash | Nothing |
+| 2. Save exactly | Makes a folder "Workamigo test (delete me)" in Drive with 6 test files, then moves it to the trash | Nothing |
 | 3. Sign in | A second, separate Claude Code sign-in on this Mac, signed out again after | Approves once in the browser |
 | 4. Fill in a form | A practice form on this Mac. No company gets anything | Adds Claude's Chrome extension, if it isn't there |
 | 5. Windows | A GitHub computer, then the owner's PC if there is one | OKs the push; later runs one file on the PC |
@@ -27,8 +27,8 @@ Tests 1 to 4 need nothing pushed. Test 5 pushes the branch `app-design` to the p
 
 - File contents never pass through the AI.
 - Never read, print or store Claude's login, a login code or a token.
-- Never write to, change or bin anything in the owner's real "Worklaude" folder, and never touch their routines.
-- Test files go only in "Worklaude test (delete me)", which is binned even when a test fails.
+- Never write to, change or bin anything in the owner's real "Workamigo" folder, and never touch their routines.
+- Test files go only in "Workamigo test (delete me)", which is binned even when a test fails.
 - Never submit a form anywhere.
 - No file contents, file ids, names or e-mail addresses in output, commits or the results file. Print counts, sizes, times and pass or fail.
 - `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` are removed from the environment of every Claude Code start.

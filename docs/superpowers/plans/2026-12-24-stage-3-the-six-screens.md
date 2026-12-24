@@ -5,14 +5,14 @@
 
 ## Rules for everybody
 
-- Only in the app (`HOST` is set). Today's page (`worklaude.html`) must stay exactly as it is: files marked `app` in `src/index.html` go only into `app/page/`.
+- Only in the app (`HOST` is set). Today's page (`workamigo.html`) must stay exactly as it is: files marked `app` in `src/index.html` go only into `app/page/`.
 - Test first: see it fail, then make it pass. Tests must also hold on Windows (paths, `\r\n`, slower computers).
 - Plain words for people who know nothing about computers: short sentences, no "CLI", "terminal", "token", "OAuth". The name on screen comes from `APP_NAME`.
 - Text from a CV, a job ad, Claude or Drive goes through `esc()`. No inline handlers, no `<script>`, no address outside the app: the content policy forbids them.
 - Compact code in the style of the file next to it. Comments only for what the code can't say. No new packages.
 - Never read, print or keep Claude's stored login, a login code or a token. Nothing personal in code, tests, output or commits.
 - No mention of AI or any tool as author in a commit. Commit to your own branch, never push.
-- Don't run `tests/all.mjs`; run your own tests and `node build.mjs`. **Don't commit `worklaude.html` or `app/page/`** (restore them with `git checkout worklaude.html app/page` before committing): the lead builds them after joining.
+- Don't run `tests/all.mjs`; run your own tests and `node build.mjs`. **Don't commit `workamigo.html` or `app/page/`** (restore them with `git checkout workamigo.html app/page` before committing): the lead builds them after joining.
 
 ## Who has which files (nobody else changes them)
 
@@ -65,7 +65,7 @@ None takes a program, path, address or text from the page. With the tests' varia
 
 ## Connection 3: apply -> flow
 
-In the app only. `applySetup()` gives `null` when Apply can go, or `{rows: [...]}`. Nothing about Chrome or the resume copy shows until Apply is pressed the first time (`lsGet("applyAsked")`). Then one card, "Before the first form", shows the three steps together (Chrome; Claude's extension, signed in; your resume copy) with ticks, one main button for the first open one, and when all are done it says so and the press that started it goes on by itself. Two more things from the owner's test: a resume copy already approved in today's Worklaude, or on another computer, is used and not made again (also when only this computer's folder has it); and while a copy is made, the card and the Resume tab show what is happening with a moving bar and the time so far, not one line that stands still.
+In the app only. `applySetup()` gives `null` when Apply can go, or `{rows: [...]}`. Nothing about Chrome or the resume copy shows until Apply is pressed the first time (`lsGet("applyAsked")`). Then one card, "Before the first form", shows the three steps together (Chrome; Claude's extension, signed in; your resume copy) with ticks, one main button for the first open one, and when all are done it says so and the press that started it goes on by itself. Two more things from the owner's test: a resume copy already approved in today's Workamigo, or on another computer, is used and not made again (also when only this computer's folder has it); and while a copy is made, the card and the Resume tab show what is happening with a moving bar and the time so far, not one line that stands still.
 
 ## Order
 

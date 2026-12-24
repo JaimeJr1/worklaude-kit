@@ -260,14 +260,14 @@ for (const [visitor, dark, width] of [["mac", false, 1440], ["mac", true, 1440],
   const P = await open({visitor: "linux"}); // both first-time helps are open
   const t = await P.run(`document.documentElement.innerText + "\\n" + [...document.querySelectorAll("[alt],[aria-label],title,meta[content]")].map(e => e.getAttribute("alt") || e.getAttribute("aria-label") || e.getAttribute("content") || e.textContent).join("\\n")`);
   const raw = ["index.html", "page.js", "style.css", "version.json"].filter(f => fs.existsSync(path.join(SITE, f))).map(f => fs.readFileSync(path.join(SITE, f), "utf8")).join("\n");
-  const all = (t + "\n" + raw).replace(/\.worklaude\b/g, "");
-  check("the hidden folder .worklaude is named in the removal steps", /\.worklaude/.test(t));
-  check("no person's name, old name or e-mail address anywhere", !/jaimejr|worklaude|worklamigo/i.test(all) && !/[\w.+-]+@[\w-]+\.[a-z]{2,}/i.test(all), (all.match(/jaimejr|worklaude|[\w.+-]+@[\w-]+\.[a-z]{2,}/i) || [""])[0]);
+  const all = t + "\n" + raw;
+  check("the hidden folder .workamigo is named in the removal steps", /\.workamigo/.test(t));
+  check("no person's name, old name or e-mail address anywhere", !/jaimejr|work(?:laude|lamigo)/i.test(all) && !/[\w.+-]+@[\w-]+\.[a-z]{2,}/i.test(all), (all.match(/jaimejr|work(?:laude|lamigo)|[\w.+-]+@[\w-]+\.[a-z]{2,}/i) || [""])[0]);
   check("no dash used as punctuation, no emoji", !/[\u2012-\u2015\u2212]|\s-\s|--(?!>)/.test(t) && !/\p{Extended_Pictographic}/u.test(t), (t.match(/.{15}([\u2012-\u2015\u2212]|\s-\s).{15}/u) || [""])[0]);
   check("no tracking: no analytics words, no cookie or storage use, no forms", !/analytics|gtag|pixel|fbq|cookie|localStorage|sessionStorage|<form/i.test(raw.replace(/no tracking|no cookies|no analytics/gi, "")), "");
   check("the foot says it is independent", /Workamigo is an independent project\. It is not made by or connected with Anthropic, Google, Apple or Microsoft\./.test(t));
-  check("removing: what to do when the app is gone already, and everything that stays", ["claude.ai/code/routines", ".worklaude", "io.github.workamigo", "Claude Code, Claude's extension"].every(x => t.includes(x)));
-  check("removing: the app's folder stays on a Mac, Windows deletes it, .worklaude and Drive stay", /stays when you move the app to the Trash/.test(t) && /On Windows, uninstalling deletes this folder/.test(t) && /\.worklaude and your Google Drive are not touched/.test(t));
+  check("removing: what to do when the app is gone already, and everything that stays", ["claude.ai/code/routines", ".workamigo", "io.github.workamigo", "Claude Code, Claude's extension"].every(x => t.includes(x)));
+  check("removing: the app's folder stays on a Mac, Windows deletes it, .workamigo and Drive stay", /stays when you move the app to the Trash/.test(t) && /On Windows, uninstalling deletes this folder/.test(t) && /\.workamigo and your Google Drive are not touched/.test(t));
   check("a hostile job ad: it says that no AI app can rule it out, and what to do", /No AI app can rule this out, so check every form/.test(t) && /allow only the job's own site/.test(t));
   check("Submit: it says what Claude is told, not that it can't happen", /Claude is told never to press Submit/.test(t) && !/never presses Submit/.test(t));
   check("Smart App Control is explained honestly and nobody is told to switch a protection off", /Smart App Control/.test(t) && /can.t be used|cannot be used|can.t use/i.test(t) && !/(turn|switch|set)\s+(it\s+)?off|disable|bypass|ignore the warning/i.test((t.match(/Smart App Control[\s\S]{0,700}/g) || []).join(" ").replace(/switch the daily searches off/gi, "")), "");

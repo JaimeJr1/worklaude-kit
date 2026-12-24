@@ -1,7 +1,7 @@
 // --- application log ----------------------------------------------------------
 // Read straight from this computer when full access is already on. The computer that has the log also keeps a compressed
-// copy in the feed folder (in your Google Drive) so Worklaude on your other computers can show it; see "the log on other computers".
-const APPLICATIONS_CSV = "~/.worklaude/applications.csv"; // your application log: Apply adds a row for every job. Point it at your own CSV log if you keep one; "" turns this section off
+// copy in the feed folder (in your Google Drive) so Workamigo on your other computers can show it; see "the log on other computers".
+const APPLICATIONS_CSV = `~/${dataDir}/applications.csv`; // your application log: Apply adds a row for every job. Point it at your own CSV log if you keep one; "" turns this section off
 const LOG_FILE = hostSet("applicationsCsv", APPLICATIONS_CSV); // what the page reads: the app's chosen file, or the line above
 const NEEDS_COL = "needs_from_you"; // the log's column for "what the job needs from you"
 const BUCKETS = [["interview","Interview","var(--violet)"], ["oa","Online assessment","var(--green)"], ["ready","Ready to submit","var(--amber)"], ["waiting","No response","var(--idle)"], ["rejected","Rejected","var(--bad)"]];
@@ -119,7 +119,7 @@ function applySpec(text, spec){ // changes matching rows; spec.add is a new row,
   return {changed: 1, text: body.replace(/(\r?\n)*$/, eol) + head.map(h => csvCell(String(spec.add[h] == null ? "" : spec.add[h]))).join(",") + eol};
 }
 let HOME = ""; // this computer's home folder, for paths that start with ~
-const fsPath = p => HOME && /^~[\\/]/.test(p) ? HOME + p.slice(1).replace(/[\\/]/g, isWin() ? "\\" : "/") : p;
+const fsPath = q => { const p = q.replace(/^~[\\/]\.workamigo(?=[\\/])/, () => "~/" + dataDir); return HOME && /^~[\\/]/.test(p) ? HOME + p.slice(1).replace(/[\\/]/g, isWin() ? "\\" : "/") : p; };
 const addNote = (x, what, day) => [x.notes, `${what} (marked in ${APP_NAME} ${day})`].filter(Boolean).join(" | ");
 // What each button changes in the log. The arguments are plain text (the day last) so another computer can send them.
 const LOG_OPS = {
@@ -212,8 +212,8 @@ async function loadOutreach(force){
   render();
 }
 // --- the log on other computers ----------------------------------------------------
-// The log lives on one computer. Worklaude there keeps a compressed copy of it (and the outreach files) in the feed folder
-// as logcopy__<time>__<fingerprint>.json, newest only. Worklaude on your other computers shows that copy. Their buttons
+// The log lives on one computer. Workamigo there keeps a compressed copy of it (and the outreach files) in the feed folder
+// as logcopy__<time>__<fingerprint>.json, newest only. Workamigo on your other computers shows that copy. Their buttons
 // that change the log save the change as logedit__<time>.json; the computer with the log makes it and trashes the file.
 let logHere = null;      // true: the log is on this computer; false: it isn't, so the copy is used; null: not known yet
 let logCopy = null;      // {id, savedAt, files:{log, outreach, messages}}: the copy read from Drive
@@ -246,7 +246,7 @@ async function saveLogCopy(now){
     if (logCopyFiles.some(f => String(f.title).endsWith(`__${h}.json`))) return; // that copy is there already
     const at = new Date().toISOString(), title = `logcopy__${at.replace(/[:.]/g, "-")}__${h}.json`;
     const res = await mcp.callTool(DRIVE, "create_file", {title, parentId:folderId, contentMimeType:"application/json", disableConversionToGoogleType:true,
-      textContent:JSON.stringify({kind:"Worklaude log copy", about:"A compressed copy of your application log for Worklaude on your other computers.", saved_at:at, sha:h, gz:await gzipB64(body)})});
+      textContent:JSON.stringify({kind:"Workamigo log copy", about:"A compressed copy of your application log for Workamigo on your other computers.", saved_at:at, sha:h, gz:await gzipB64(body)})});
     const id = res && res.payload && res.payload.id;
     copySentAt = Date.now();
     if (id){
@@ -292,7 +292,7 @@ async function sendLogEdit(op, args){ // from a computer without the log: saved 
   try {
     const at = new Date().toISOString();
     const res = await mcp.callTool(DRIVE, "create_file", {title:`logedit__${at.replace(/[:.]/g, "-")}.json`, parentId:folderId, contentMimeType:"application/json", disableConversionToGoogleType:true,
-      textContent:JSON.stringify({kind:"Worklaude log change", op, args, at})});
+      textContent:JSON.stringify({kind:"Workamigo log change", op, args, at})});
     const id = res && res.payload && res.payload.id;
     if (!id) throw new Error("Google Drive didn't save it");
     lsSet("logedits", JSON.stringify(pendingEdits().concat({id, op, args, at}).slice(-100)));

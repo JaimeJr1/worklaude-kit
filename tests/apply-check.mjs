@@ -1,7 +1,7 @@
 // Checks Apply's first press in the app ("Before the first form"): nothing about Chrome or the resume copy before the first press,
 // the one card with three rows, the press that is kept and goes on once, the looking again, a resume copy that is used again,
 // and the clock while a copy is made. With no app (HOST null) the drawn text must be what it was.
-// The pieces are cut out of the built pages, so BUILD FIRST:  node build.mjs   (it writes worklaude.html and app/page/page.js)
+// The pieces are cut out of the built pages, so BUILD FIRST:  node build.mjs   (it writes workamigo.html and app/page/page.js)
 //   node tests/apply-check.mjs         run the checks (exit code 1 if one fails)
 //   node tests/apply-check.mjs --gold  print the fingerprints of the drawn text (for a build of the code before this change)
 // Chrome, Claude, Drive, the disk and the clock are stand-ins; nothing real is opened or run. Paths in them use "/" because the
@@ -29,7 +29,7 @@ const cut = (page, list, soft) => list.map(s => { try { return s === "const DRIV
 const fillSource = page => pieceOf(page, "async function fillHere(v, jobs, extra){");
 
 // What every page piece sees: storage, files, the stand-ins, and a record of what happened (all in the world w).
-const PREAMBLE = `const {store, disk, HOST} = w, APP_NAME = HOST ? HOST.name : "Worklaude", CHROME_KEY = "k", WIN_HAS_CHROME = "x", OS = "darwin", isWin = () => false;
+const PREAMBLE = `const {store, disk, HOST} = w, APP_NAME = HOST ? HOST.name : "Workamigo", CHROME_KEY = "k", dataDir = ".workamigo", WIN_HAS_CHROME = "x", OS = "darwin", isWin = () => false;
 const CHECK_ICON = "<ok/>", DOT_ICON = "<dot/>", WARN_ICON = "<warn/>", BUSY_ICON = "<busy/>", PERMS_BTN = "";
 let access = "granted", ccHere = null, cvErr = "", lastView = null, resumeSaved = null, resumeWork = "", resumeErr = "", jobPaneHtml = "";
 const lsGet = k => k in store ? store[k] : null, lsSet = (k, v) => { if (v == null) delete store[k]; else store[k] = String(v); };
@@ -96,8 +96,8 @@ for (const err of ["nochrome", "noext", "nocv", "nolink", "resume-busy", "resume
 { const [P] = mk(null); P.resumeMaking = "busy"; SCENES["tab:busy"] = P.resumeHtml(); }
 { const [P] = mk(null); P.resumeMaking = null; SCENES["tab:opening"] = P.resumeHtml(); }
 const GOLD = { // fingerprints of the drawn text, taken from the build before this change
-  "access:nochrome": "81b0cdd450e6", "steps:nochrome": "3725461047c0", "access:noext": "32581e79d88d", "steps:noext": "c72ccd7ef18c", "access:nocv": "5bde5d3b448f", "steps:nocv": "132858281141",
-  "access:nolink": "968eada93a9b", "steps:nolink": "8925885715ec", "access:resume-busy": "bd92bfdd08af", "steps:resume-busy": "fa28c393a521", "access:resume-made": "cf9027f68572", "steps:resume-made": "8d55f5a64ad1",
+  "access:nochrome": "81b0cdd450e6", "steps:nochrome": "3725461047c0", "access:noext": "32581e79d88d", "steps:noext": "c72ccd7ef18c", "access:nocv": "596ef20a1520", "steps:nocv": "b5076110f00f",
+  "access:nolink": "968eada93a9b", "steps:nolink": "8925885715ec", "access:resume-busy": "a8c8ae266d31", "steps:resume-busy": "4b5fcd6daac5", "access:resume-made": "cf9027f68572", "steps:resume-made": "8d55f5a64ad1",
   "access:resume-failed": "c8689080b712", "steps:resume-failed": "c81fee9994e4", "tab:busy": "3ac64f3633a8", "tab:opening": "712364394776",
 };
 if (GOLDMODE){ console.log(JSON.stringify(Object.fromEntries(Object.entries(SCENES).map(([k, v]) => [k, fp(v)])), null, 1)); process.exit(0); }
@@ -304,7 +304,7 @@ for (const bad of ["Sorry, I could not read that file.", "<p>no page here</p>", 
   P.lastView = {...v, ok: true, items: []}; await P.goApply(); is("7. an empty list is not a reading either", P.pressGet() !== null, true);
   P.lastView = v; await P.goApply(); is("7. when the list is there it goes on", w.fills, [{list: LIST, jobs: [1, 2, 3, 4]}]); }
 
-// 9. a copy today's Worklaude left, and no Chrome
+// 9. a copy today's Workamigo left, and no Chrome
 { const [P, w] = mk(APP()); w.store.applyAsked = "1"; w.disk["/w/base-resume.html"] = HTML; w.disk["/w/base-resume.pdf"] = "PDF";
   is("9. a copy with no note and none in Drive isn't deleted or made again: it's shown for approval", [await P.resumeReady({path: "/w/cv.pdf"}), w.disk["/w/base-resume.html"], w.claudeCalls], [false, HTML, 0]);
   await P.checkChromeHere(); await tick(); P.renderAccess(); is("9. it asks 'Is this your resume?'", [/Is this your resume\?/.test(w.boxes.access.html), /data-wiz="resumeok"/.test(w.boxes.access.html), w.claudeCalls], [true, true, 0]);

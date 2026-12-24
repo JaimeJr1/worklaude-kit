@@ -83,7 +83,7 @@ await check("installed again over itself: still where the person was, and nothin
   server.close();
 }
 if (win) await check("removing it takes the program and the app's saved data away, and leaves the person's own files", async () => {
-  const mine = path.join(home, ".worklaude"); fs.mkdirSync(mine, {recursive: true}); fs.writeFileSync(path.join(mine, "cv.pdf"), "x");
+  const mine = path.join(home, ".workamigo"); fs.mkdirSync(mine, {recursive: true}); fs.writeFileSync(path.join(mine, "cv.pdf"), "x");
   const cache = path.join(process.env.LOCALAPPDATA, "workamigo-updater"), things = [path.join(data, "drive-files", "a.json"), path.join(data, "Local Storage", "leveldb", "000003.log"), path.join(data, "settings.json"), path.join(cache, "pending", "x.exe")];
   for (const f of things){ fs.mkdirSync(path.dirname(f), {recursive: true}); fs.writeFileSync(f, "{}"); }
   const un = fs.readdirSync(path.dirname(exe)).find(f => /^Uninstall.*\.exe$/.test(f)); must(un, "no uninstaller"); sh(path.join(path.dirname(exe), un), ["/S"]); await until("the program to go", () => !fs.existsSync(exe));

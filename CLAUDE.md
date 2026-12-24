@@ -1,12 +1,12 @@
 # Workamigo kit: instructions for Claude
 
-When the user asks to set up Workamigo, or Worklaude, its old name (in any words), publish the page for them. That's all. The page's own setup screens then check Claude Code and the connectors, ask their questions in one form, and create the routines. Don't create routines, folders or config files from the chat, and don't run shell commands.
+When the user asks to set up Workamigo (in any words), publish the page for them. That's all. The page's own setup screens then check Claude Code and the connectors, ask their questions in one form, and create the routines. Don't create routines, folders or config files from the chat, and don't run shell commands.
 
 Keep messages short and plain. They may not be technical.
 
-1. **Get the file.** Use `worklaude.html` if they attached it or it's in the current folder. Otherwise ask them to download `worklaude.html` from the kit's GitHub page and drag it into this chat. Don't clone the repo.
-2. **Check for an existing feed.** List their artifacts. If one titled "Workamigo" (or "Worklaude" or "Routine Feed", its old names) exists, ask whether to update it with this file or keep it as it is. Don't publish a second one.
-3. **Publish.** Read `worklaude.html` in full, then publish it unchanged as a private artifact titled "Workamigo", with `icon: "chart"`, pinned, with these capabilities:
+1. **Get the file.** Use `workamigo.html` if they attached it or it's in the current folder. Otherwise ask them to download `workamigo.html` from the kit's GitHub page and drag it into this chat. Don't clone the repo.
+2. **Check for an existing feed.** List their artifacts. If one titled "Workamigo" exists, ask whether to update it with this file or keep it as it is. Don't publish a second one.
+3. **Publish.** Read `workamigo.html` in full, then publish it unchanged as a private artifact titled "Workamigo", with `icon: "chart"`, pinned, with these capabilities:
 
    ```json
    {"mcp": {"servers": [
@@ -21,11 +21,11 @@ Keep messages short and plain. They may not be technical.
 
 ## Changing the page (for changes to this kit)
 
-`worklaude.html` is built. Edit the files in `src/`, never `worklaude.html` directly, then:
+`workamigo.html` is built. Edit the files in `src/`, never `workamigo.html` directly, then:
 
-1. Run `node build.mjs` (it writes `worklaude.html`; `node build.mjs --check` only compares and exits 1 if they differ).
+1. Run `node build.mjs` (it writes `workamigo.html`; `node build.mjs --check` only compares and exits 1 if they differ).
 2. Run the full test suite: `node tests/all.mjs`. It needs `npm ci --prefix app` once, Google Chrome (`tests/browser-check.mjs` uses the whole page in it, with stand-ins for Claude and the connectors), Python 3 and Claude Code. Never push or merge unless all of it passes, and merge only when the pull request's checks are green too. A change to how the page talks to Claude also gets one try on a real, switched-off routine.
-3. Commit `src/`, `worklaude.html` and `app/page/` together. People download `worklaude.html` alone, so it stays in the repository root, whole and self-contained.
+3. Commit `src/`, `workamigo.html` and `app/page/` together. People download `workamigo.html` alone, so it stays in the repository root, whole and self-contained.
 
 `src/index.html` is the page with one `<!-- include ... -->` line for each piece; `build.mjs` swaps each line for that file in `src/`. A new file in `src/js/` must be added there too (the build refuses an unused one). The script files share one scope (no import or export) and are joined in the order of their numbers, so each one may use what the earlier ones declare. Cut only between top-level statements: every file has to parse on its own. The checks in `tests/` cut their code out of the built page with `tests/piece.mjs`.
 
@@ -37,7 +37,7 @@ JavaScript, in `src/js/`:
 - `02-basics.js`: icons, small helpers, time and schedule helpers, parsing of results, and the page's state.
 - `03-access-chat.js`: talking to a run, desktop access to this computer, the chat with a run, the Claude check.
 - `04-job-links.js`: checking that job links are still open, and the note about blocked job sites.
-- `05-shortlist-steps.js`: the job shortlist's older steps (`SHORTLIST_OLD_STEPS` to `SHORTLIST_V10_STEPS`); upgrades of older routines need them.
+- `05-shortlist-steps.js`: the job shortlist's older steps (`SHORTLIST_OLD_STEPS` to `SHORTLIST_V9_STEPS`); upgrades of older routines need them.
 - `06-upgrade-chrome.js`: upgrading older shortlists, then Chrome, the CV and making the resume PDF.
 - `07-resume.js`: the Resume tab and file pickers.
 - `08-runs.js`: finding and starting Claude, running a routine, sending to a run, matching runs to results.
@@ -59,7 +59,7 @@ JavaScript, in `src/js/`:
 `app/` is Workamigo, the same page in a window of its own (Electron), for Mac and Windows. People download it from workamigo.github.io (`site/`); `release.yml` makes the files as a draft release, started by hand from `main`. The design is in `docs/superpowers/specs/2026-12-23-downloadable-app-design.md`, the parts and their interface in `docs/superpowers/plans/2026-12-24-stage-2-the-app.md`.
 
 - `node build.mjs` also writes `app/page/` from the same `src/`. Commit it too. Never edit it.
-- `const HOST = window.wlHost || null` in `01-prompts.js` is only there in the app. Without it the page must behave exactly as before. `APP_NAME` is the name people read; everything sent to routines keeps the old name, "Worklaude". The folder in Drive has the first name in `FOLDER_NAMES`; older ones are still found.
+- `const HOST = window.wlHost || null` in `01-prompts.js` is only there in the app. Without it the page must behave exactly as before. `APP_NAME` is the name people read. The app had another name once: `OLD_NAME` (in `01-prompts.js`, `app/lib/common.mjs` and the scanner) is the only place that may hold it, and it is used only to find folders and routines made back then. Never write it anywhere else: `tests/name-check.mjs` looks.
 - The page shows text written by strangers, so `app/lib/rules.mjs` decides what the page may start, open, read or write: lists of what is allowed. When the page needs something new, add exactly that, with a test that the next thing over is refused.
 - To try it: `npm ci --prefix app`, then `npm start --prefix app`. It uses your real Claude and Drive. `node app/test/app-test.mjs` uses stand-ins.
 - The installers: `npm run dist --prefix app` makes this computer's, from the list of files in `app/builder.config.mjs`. Never open the packaged app on your own computer to test it: it takes no test settings, so it uses your real account. GitHub installs and tries it on empty computers (`app/test/installer-test.mjs`).

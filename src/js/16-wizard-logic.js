@@ -92,10 +92,10 @@ function fillPrompt(id){ // plain text replacement of the template's <<...>> par
   if (id === "job-shortlist"){ // the page applies from the person's own computer; the routine only finds jobs
     const a = p.indexOf('7. End with: "Reply with the numbers'), b = p.indexOf("IF I SAY I DON'T WANT SOME JOBS");
     if (a < 0 || b < a) throw new Error("the shortlist instructions changed; update the apply part");
-    p = p.slice(0, a) + `7. End with: "Tick the ones you want on my Worklaude page and press Apply. It tailors my resume and fills the forms in Chrome on my computer, and I check and submit each one myself."
+    p = p.slice(0, a) + `7. End with: "Tick the ones you want on my Workamigo page and press Apply. It tailors my resume and fills the forms in Chrome on my computer, and I check and submit each one myself."
 
 NEVER APPLY YOURSELF
-Don't fill in, draft or submit any application, even if I reply with numbers: my Worklaude page applies from my own computer. Give every job its posting link (the "url" in the feed items), because that's where the page goes.
+Don't fill in, draft or submit any application, even if I reply with numbers: my Workamigo page applies from my own computer. Give every job its posting link (the "url" in the feed items), because that's where the page goes.
 
 ` + p.slice(b);
   }
@@ -521,7 +521,7 @@ async function selfFill(manual){
   try {
     await useCvHere();
     const {dir:wd, sep} = await workDir();
-    dir = (await desk.os.tmpdir()).replace(/[\\/]+$/, "") + sep + "worklaude-fill-" + Date.now();
+    dir = (await desk.os.tmpdir()).replace(/[\\/]+$/, "") + sep + "workamigo-fill-" + Date.now();
     await desk.fs.mkdir(dir, {recursive:true});
     const src = await fillSources(dir, sep), names = src.names; err = src.warn; nocv = src.nocv;
     const bin = (cc && cc.bin) || await findClaude();

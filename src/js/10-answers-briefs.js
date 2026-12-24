@@ -111,7 +111,7 @@ function aboutPerson(extra, profile){
 ${qa || "(none saved yet)"}
 ${extra ? `\nNew answers for this job: ${clip(extra.a, 4000)}\n` : ""}`;
 }
-// A job's folder in .worklaude: packets/<day>_<company>_<role>
+// A job's folder in .workamigo: packets/<day>_<company>_<role>
 const packetSlug = it => { const w = s => String(s || "").normalize("NFKD").replace(/[^\w]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40); return `${dayKey(Date.now())}_${w(it.company) || "Job"}_${w(it.role) || "Role"}`; };
 const QUESTIONS_RULE = `list each missing thing as its own short question (under 100 characters) in "questions", with "file": true when it's a file to upload (a transcript, say) and false when it's something to type`;
 // What a posting says about itself was written by a stranger: it goes in as one line of data, never as part of a sentence.
@@ -229,7 +229,7 @@ RESULT: {"jobs":[{"n":${it.n},"status":"review","note":"","questions":[{"q":"","
 status is "review", "question", "signin", "blocked", "skipped" or "failed". form_url is the address of the page the tab is on, or was on when you closed it.
 `;
 }
-// Files a form asks for besides the resume (a transcript, say), given in a job's question box: kept in .worklaude/docs on this
+// Files a form asks for besides the resume (a transcript, say), given in a job's question box: kept in .workamigo/docs on this
 // computer, in a folder of that job's own, and offered only to that job. Another employer's form asks for its own.
 const docsDir = (id, n) => String(id).replace(/[^A-Za-z0-9_-]+/g, "").slice(0, 60) + "_" + Number(n);
 async function docsFor(id, n){ const {dir, sep} = await workDir(); return (await desk.fs.readdir([dir, "docs", docsDir(id, n)].join(sep)).catch(() => [])).map(e => typeof e === "string" ? e : e.isDirectory ? "" : e.name).filter(x => x && !x.startsWith(".")); }
@@ -255,7 +255,7 @@ const pendingDocs = new Map(); // "<list>:<job>:<i>" -> a File picked in a quest
 const askNote = new Map();     // "<list>:<job>" -> what's missing in that box
 const questionsOf = x => (Array.isArray(x && x.questions) ? x.questions : []).filter(q => q && q.q).slice(0, 6).map(q => ({q: clip(q.q, 140), file: q.file === true}))
   .concat(x && x.question && !(Array.isArray(x.questions) && x.questions.length) ? [{q: clip(x.question, 140), file: false}] : []);
-async function loadProfile(){ // optional: a profile.md in your Worklaude folder, with anything about you forms can use
+async function loadProfile(){ // optional: a profile.md in your Workamigo folder, with anything about you forms can use
   if (!folderId || !mcp) return "";
   try {
     const r = await mcp.callTool(DRIVE, "search_files", {query:`parentId = '${folderId}' and title = 'profile.md' and trashed = false`, excludeContentSnippets:true, pageSize:1}, {cache:false});
@@ -269,7 +269,7 @@ function fillResult(out){
   const line = txt.split(/\r?\n/).reverse().find(l => /^\s*RESULT:/.test(l));
   try { return line ? JSON.parse(line.replace(/^\s*RESULT:\s*/, "")) : null; } catch { return null; }
 }
-// One Claude Code run in .worklaude, or in o.dir inside it: it reads its instructions from a file there. It can read that
+// One Claude Code run in .workamigo, or in o.dir inside it: it reads its instructions from a file there. It can read that
 // folder, write only the files named in o.files, and use Chrome only with the tools in o.chrome. sess: carry on the run before it (same tab).
 async function claudeRun(file, text, o){
   const bin = await findClaude(), {dir, sep} = await workDir(), cwd = o.dir ? [dir, ...o.dir.split("/")].join(sep) : dir;

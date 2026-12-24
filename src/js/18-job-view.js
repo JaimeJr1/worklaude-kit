@@ -185,7 +185,7 @@ function postingFacts(raw, url){ try {
   f.text = all.map(l => l.t).join("\n").slice(0, 12000); // its words, for a posting that isn't in English (keepFacts)
   return f.pay || f.posted || f.due || f.about || f.asks.length || f.text.length > 400 ? f : null;
 } catch { return null; } } // an answer in a shape nobody expected
-// What the job's own page says, for the details beside the list. Worklaude reads every posting anyway to see if it is
+// What the job's own page says, for the details beside the list. Workamigo reads every posting anyway to see if it is
 // still open (checkLink), so its pay, dates and what it asks for are kept from that same read. Nothing extra is opened.
 const str1 = (v, n) => typeof v === "string" ? v.slice(0, n) : "", dayStr = v => typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v) ? v : "";
 function cleanFacts(f){ // one posting's facts with every field the type the page draws: text is text, asks is a list of text

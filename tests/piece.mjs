@@ -1,4 +1,4 @@
-// Shared by the checks: reads worklaude.html and cuts one top-level statement out of its script by the text it
+// Shared by the checks: reads workamigo.html and cuts one top-level statement out of its script by the text it
 // starts with, e.g. piece(page, "function render(){"). A piece that isn't there throws.
 import fs from "fs";
 import path from "path";
@@ -8,7 +8,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 // The page as one string with \n line breaks (a Windows checkout has \r\n). file: optional path to another page.
 export function readPage(file) {
-  return fs.readFileSync(file || path.join(here, "..", "worklaude.html"), "utf8").replace(/\r\n/g, "\n");
+  return fs.readFileSync(file || path.join(here, "..", "workamigo.html"), "utf8").replace(/\r\n/g, "\n");
 }
 
 const balanced = line => line.split("{").length === line.split("}").length;

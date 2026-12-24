@@ -39,7 +39,7 @@
   & $say '  1. Installs Claude Code with Anthropic''s own installer, if it is missing.'
   & $say '     Claude Code STAYS on this PC afterwards.'
   & $say '  2. Signs in to Claude for the test. You press Authorize in your browser.'
-  & $say '  3. Reads files in your Google Drive folder "Worklaude", and changes nothing there.'
+  & $say '  3. Reads files in your Google Drive folder "Workamigo", and changes nothing there.'
   & $say '     Saves test files in a new Drive folder and moves that folder to the trash.'
   & $say '  4. Fills in a practice form on this PC with made-up details. Nothing is sent.'
   & $say ''

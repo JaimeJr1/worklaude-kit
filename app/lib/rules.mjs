@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import {WlError} from "./common.mjs";
+import {WlError, dataDir} from "./common.mjs";
 
 const no = m => { throw new WlError("not_allowed", m || "That isn't allowed."); };
 const str = v => typeof v === "string";
@@ -280,13 +280,13 @@ export function filePath(p, how, {home, tmp, settings} = {}){
   if (win() && (/:/.test(x.replace(/^[A-Za-z]:/, "")) || x.split(/[\\/]/).some(s => /[ .]$/.test(s) || RESERVED.test(s)))) no("That place isn't allowed.");
   if (!path.isAbsolute(x)) no("That place isn't allowed.");
   const r = real(path.resolve(x)), name = path.basename(r);
-  const homeBase = home ? real(path.join(home, ".worklaude")) : "";
+  const homeBase = home ? real(path.join(home, dataDir(home))) : "";
   let ok = false, canRm = true, canWrite = true;
   let inside = ""; // the allowed folder this path is in, when it is one of the two
   if (homeBase && within(r, homeBase)){ ok = true; inside = homeBase; if (fold(r) === fold(homeBase)) canRm = false; }
   if (!ok && tmp){
     const tb = real(tmp);
-    if (fold(r) !== fold(tb) && within(r, tb) && fold(r.slice(tb.length + 1)).split(path.sep)[0].startsWith("worklaude-")){ ok = true; inside = path.join(tb, r.slice(tb.length + 1).split(path.sep)[0]); }
+    if (fold(r) !== fold(tb) && within(r, tb) && fold(r.slice(tb.length + 1)).split(path.sep)[0].startsWith("workamigo-")){ ok = true; inside = path.join(tb, r.slice(tb.length + 1).split(path.sep)[0]); }
   }
   if (!ok && settings){ // what the person picked, and its neighbours
     const s = settings.get() || {}; const own = f => { // a picked path, expanded and real
@@ -345,7 +345,7 @@ export function chromeArgs(args, home){
   ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check"].forEach((f, i) => { if (args[i] !== f) no("Chrome can't be started like that."); });
   const [pre1, pre2, pre3] = ["--user-data-dir=", "--print-to-pdf=", "file://"];
   if (!args[4].startsWith(pre1) || args[5] !== "--no-pdf-header-footer" || !args[6].startsWith(pre2) || !args[7].startsWith(pre3)) no("Chrome can't be started like that.");
-  const profile = real(path.join(home, ".worklaude", "chrome-pdf")), given = args[4].slice(pre1.length);
+  const profile = real(path.join(home, dataDir(home), "chrome-pdf")), given = args[4].slice(pre1.length);
   if (!path.isAbsolute(given) || given.split(/[\\/]/).includes("..") || fold(real(path.resolve(given))) !== fold(profile)) no("Chrome can't be started like that.");
   const pdf = filePath(args[6].slice(pre2.length), "write", ctx);
   if (!/\.pdf$/i.test(pdf)) no("Chrome can't be started like that.");

@@ -15,7 +15,7 @@ assert.equal(ourAnswers([as, bs, ar, br, cs], 2), null); // one of ours hasn't a
 const no = {ok: false, error: "MCP server 'x' not connected"}, yes = v => ({ok: true, value: v}), rounds = [[yes(1), no, no], [no, yes(3)], [yes(2)]], asked = []; // only what never reached Drive is asked again
 assert.deepEqual((await driveCalls(["a", "b", "c"], {}, async c => { asked.push(c.join("")); return {answers: rounds.shift(), aiStarted: false}; }, 0)).answers.map(a => a.value), [1, 2, 3]); assert.deepEqual(asked, ["abc", "bc", "b"]);
 let tries = 0; assert.equal((await driveCalls(["a"], {}, async () => { tries++; return {answers: [no], aiStarted: false}; }, 0)).answers[0].ok, false); assert.equal(tries, 6); // and it gives up
-const folder = (await driveCalls([{tool: "search_files", input: {query: "title = 'Worklaude' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and owner = 'me'", excludeContentSnippets: true}}])).answers[0].value.files[0].id;
+const folder = (await driveCalls([{tool: "search_files", input: {query: "title = 'Workamigo' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and owner = 'me'", excludeContentSnippets: true}}])).answers[0].value.files[0].id;
 assert.equal(lastRun.aiStarted, false);
 const list = (await driveCalls([{tool: "search_files", input: {query: `parentId = '${folder}' and trashed = false`, orderBy: "modifiedTime desc", pageSize: 100, excludeContentSnippets: true}}])).answers[0].value.files;
 const ids = list.filter(f => /\.json$/.test(f.title)).slice(0, 30).map(f => f.id);
@@ -29,6 +29,6 @@ if (process.argv[2] !== "quick"){
   const shuffled = [...ids].reverse(), again = await readFiles(shuffled);
   for (const id of ids) assert.ok(again.get(id).equals(all.get(id)));
 }
-const bad = await driveCalls([{tool: "search_files", input: {query: "not a query ("}}, {tool: "search_files", input: {query: "title = 'Worklaude'", pageSize: 1, excludeContentSnippets: true}}]);
+const bad = await driveCalls([{tool: "search_files", input: {query: "not a query ("}}, {tool: "search_files", input: {query: "title = 'Workamigo'", pageSize: 1, excludeContentSnippets: true}}]);
 assert.equal(bad.answers[0].ok, false); assert.equal(bad.answers[1].ok, true); // one bad call doesn't spoil the other
 console.log("read-test passed");

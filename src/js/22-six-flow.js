@@ -170,7 +170,7 @@ async function sixDriveLook(){ // connected already? Then this step is done, and
   if (st === "connected"){ await sixDriveOk(gone); return; }
   if (st === "expired"){ six.err = "Your Google Drive connection ran out. Press Connect, then connect it again on the page that opens."; sixRender(); }
 }
-async function sixDriveOk(gone){ // finds the Worklaude folder; when there are routines in it, setup is over (setupMode) and the list opens
+async function sixDriveOk(gone){ // finds the Workamigo folder; when there are routines in it, setup is over (setupMode) and the list opens
   Object.assign(six, {busy: "Opening your Google Drive", say: "", err: "", waits: 0}); sixRender();
   problem = null; $("notice").innerHTML = "";
   await boot2();
@@ -213,7 +213,7 @@ async function sixCv(file){
   if (!gone()){ Object.assign(six, {busy: "Reading " + name, say: "About 20 seconds."}); sixRender(); }
   let n = 0, read = true, dir = null;
   try {
-    const sep = (await workDir()).sep; dir = (await desk.os.tmpdir()).replace(/[\\/]+$/, "") + sep + "worklaude-fill-" + Date.now();
+    const sep = (await workDir()).sep; dir = (await desk.os.tmpdir()).replace(/[\\/]+$/, "") + sep + "workamigo-fill-" + Date.now();
     await desk.fs.mkdir(dir, {recursive: true});
     for (const [o, had] of [[wiz.f, (s.from || {}).f], [app, (s.from || {}).app]]) for (const [k, x] of Object.entries(had || {})) if (o[k] === x) delete o[k]; // what another CV filled in, and nobody changed
     s.from = null; n = fromSaved(); const f0 = {...wiz.f}, app0 = {...app};

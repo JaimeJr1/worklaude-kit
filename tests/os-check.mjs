@@ -1,6 +1,6 @@
 // Runs the page's own Claude Code code on this computer (Windows or Mac) with a stand-in for the desktop app's API that
 // behaves as its docs say: exec runs in cmd.exe on Windows (a shell elsewhere), and plain spawn refuses .cmd and .bat.
-// The pieces are cut out of worklaude.html, so this checks the code people actually get.
+// The pieces are cut out of workamigo.html, so this checks the code people actually get.
 //   node tests/os-check.mjs                   run the checks (exit code 1 if one fails)
 //   node tests/os-check.mjs install-command   print the setup screen's install command for this computer
 import fs from "node:fs";
@@ -64,7 +64,7 @@ const makeDesk = (home = os.homedir()) => ({
 // --- the page's code ------------------------------------------------------------------------------------------------
 const store = new Map();
 const src = [
-  'let OS = "darwin"; const HOST = null, APP_NAME = "Worklaude";',
+  'let OS = "darwin"; const HOST = null, APP_NAME = "Workamigo";',
   piece("const CLAUDE_PATHS = "), piece("const CLAUDE_PATHS_WIN = "), piece("const isWin = "),
   piece("async function findClaude(){"), piece("const WIN_CMD_MAX = "), piece("const tooLongForWin = "),
   piece("function remoteTrigger(bin, args){"), piece("function runClaude(bin, args, opts, ms = 90000){"),
@@ -84,7 +84,7 @@ async function check(name, fn){
   catch (e){ note("FAIL", name, String(e && e.message || e).slice(0, 300)); }
 }
 const must = (ok, msg) => { if (!ok) throw new Error(msg); };
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "worklaude-check-"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "workamigo-check-"));
 
 const desk = makeDesk(), P = load(desk);
 P.setOS(await desk.os.platform());
@@ -238,9 +238,9 @@ await check("Job links: closed jobs are hidden, open pages stay", async () => {
   for (const t of ["Die Stelle ist in Teilzeit möglich, Homeoffice ist nicht verfügbar.", "Cette offre est ouverte aux personnes en situation de handicap.", "Apply now. This role closes on 31 January."])
     must(!L.CLOSED_RE.test(t), "an open job's words were read as closed: " + t);
   must(L.pageText('<p>nicht mehr verf&uuml;gbar</p><script>"no longer available"</script>') === "nicht mehr verfügbar", "page words are read wrong");
-  const odd = await L.curlGet('https://example.com/worklaude-check?a=%PATH%&b=$HOME&c="x"'); // no shell: nothing in a link is expanded or run
-  const gone = await L.checkLink("https://job-boards.greenhouse.io/worklaude-check-no-such-company/jobs/1");
-  const missing = await L.checkLink("https://github.com/worklaude-check-no-such-page", true);
+  const odd = await L.curlGet('https://example.com/workamigo-check?a=%PATH%&b=$HOME&c="x"'); // no shell: nothing in a link is expanded or run
+  const gone = await L.checkLink("https://job-boards.greenhouse.io/workamigo-check-no-such-company/jobs/1");
+  const missing = await L.checkLink("https://github.com/workamigo-check-no-such-page", true);
   const ok = await L.checkLink("https://github.com/", true);
   if (!odd.code && gone === null && missing === null && ok === null) return {st: "WARN", detail: "the sites didn't answer here"};
   must(odd.last.includes("%PATH%") && odd.last.includes("$HOME") && odd.last.includes('"x"'), "a link reached curl changed: " + odd.last);

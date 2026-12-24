@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const page = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "worklaude.html"), "utf8").replace(/\r\n/g, "\n");
+const page = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "workamigo.html"), "utf8").replace(/\r\n/g, "\n");
 function cut(start, end){
   const i = page.indexOf("\n" + start); if (i < 0) throw new Error("not in the page: " + start);
   const j = page.indexOf(end, i + 1); if (j < 0) throw new Error("no end for: " + start);

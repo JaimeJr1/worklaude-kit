@@ -6,7 +6,7 @@ import dns from "node:dns";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {StringDecoder} from "node:string_decoder";
-import {WlError, win} from "./common.mjs";
+import {WlError, win, dataDir} from "./common.mjs";
 import * as rules from "./rules.mjs";
 
 const CLAUDE_EXT = "fcoeoabgfenejglbffodgkkbkcdhcgfn"; // "Claude" in the Chrome Web Store
@@ -19,8 +19,8 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
   const P = (p, how) => rules.filePath(p, how, ctx);
   const running = new Set();
 
-  // ---- what the app saves in ~/.worklaude is for this person only: files 0600, folders 0700 (not on Windows) ----
-  const wlDir = path.join(home, ".worklaude");
+  // ---- what the app saves in ~/.workamigo is for this person only: files 0600, folders 0700 (not on Windows) ----
+  const wlDir = path.join(home, dataDir(home));
   const inWl = r => { if (win) return false; try { const b = fs.realpathSync.native(wlDir); return r === b || r.startsWith(b + path.sep); } catch { return false; } };
   const lock = (r, mode) => { if (inWl(r)) try { fs.chmodSync(r, mode); } catch {} };
   if (!win) try { if (fs.lstatSync(wlDir).isDirectory()) fs.chmodSync(wlDir, 0o700); } catch {} // an older version made it open to others
@@ -124,7 +124,7 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
       argv = rules.chromeArgs(args, home); cmd = c.bin; pre = c.pre || [];
     } else throw new WlError("not_allowed", "That program isn't allowed.");
     let cwd;
-    if (o.cwd === undefined || o.cwd === null || o.cwd === ""){ cwd = path.join(home, ".worklaude"); fs.mkdirSync(cwd, {recursive: true, mode: 0o700}); if (name === "claude") cwd = P(cwd, "cwd"); }
+    if (o.cwd === undefined || o.cwd === null || o.cwd === ""){ cwd = path.join(home, dataDir(home)); fs.mkdirSync(cwd, {recursive: true, mode: 0o700}); if (name === "claude") cwd = P(cwd, "cwd"); }
     else cwd = P(o.cwd, "cwd");
 
     if (name === "chrome"){ // Chrome never sees the page's own file: it prints a harmless copy, in a folder the page can't reach

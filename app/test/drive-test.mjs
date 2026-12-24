@@ -127,8 +127,8 @@ const liveFiles = (w, title) => w.files().filter(f => f.title === title && !f.tr
 }
 { // a stranger shares a folder or file with the same name, made just before: it is never taken for the person's own, nor touched
   const w = world(), at = new Date(Date.now() - 30000).toISOString(), FOLDER = "application/vnd.google-apps.folder"; w.t = Date.now();
-  w.files([file("theirs", "Worklaude", "", {parentId: undefined, mimeType: FOLDER, createdTime: at, shared: true}), file("doc", "Worklaude", "x", {parentId: undefined, createdTime: at}), file("cv", "cv.txt", "theirs", {createdTime: at, shared: true})]);
-  const r = await create(w, {title: "Worklaude", contentMimeType: FOLDER, parentId: undefined}), kept = id => !w.files().find(f => f.id === id).trashed;
+  w.files([file("theirs", "Workamigo", "", {parentId: undefined, mimeType: FOLDER, createdTime: at, shared: true}), file("doc", "Workamigo", "x", {parentId: undefined, createdTime: at}), file("cv", "cv.txt", "theirs", {createdTime: at, shared: true})]);
+  const r = await create(w, {title: "Workamigo", contentMimeType: FOLDER, parentId: undefined}), kept = id => !w.files().find(f => f.id === id).trashed;
   ok(!["theirs", "doc"].includes(r.payload.id) && kept(r.payload.id) && kept("theirs") && kept("doc"), "a stranger's shared folder with the same name is not used, and nothing is binned");
   w.mode({unclearSave: true}); const c = await create(w, {title: "cv.txt", textContent: "mine"});
   ok(c.payload.id !== "cv" && kept(c.payload.id) && kept("cv"), "after an unclear save, a stranger's file with the same name is not taken for it");
@@ -279,7 +279,7 @@ const liveFiles = (w, title) => w.files().filter(f => f.title === title && !f.tr
   const p = caught(w.drive.callTool(D, "read_file_content", {fileId: "id1"}, {cache: false}));
   await nap(1200); const pids = w.log().filter(l => l.kind === "start").map(l => l.pid);
   ok(pids.length === 1 && alive(pids[0]) && fs.readdirSync(w.tmp).length >= 1, "(a run is going, with its temporary folder)");
-  ok(fs.readdirSync(w.tmp).every(x => x.startsWith("wl-drive-") && !x.startsWith("worklaude-")), "working and scratch folders are wl-drive-*, never worklaude-*");
+  ok(fs.readdirSync(w.tmp).every(x => x.startsWith("wl-drive-") && !x.startsWith("workamigo-")), "working and scratch folders are wl-drive-*, never workamigo-*");
   const stop = w.drive.watch(D, "search_files", {query: "trashed = false"}, {refetchInterval: 100}, () => {});
   const q = caught(search(w)); // waiting in the bundle
   await w.drive.close(); const e = await p, e2 = await q; stop();

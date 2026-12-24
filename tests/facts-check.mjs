@@ -1,7 +1,7 @@
 // Checks postingFacts on small made-up postings, one per shape an answer comes in, and on traps. Prints ok / FAIL; exits 1 on a failure.
 //   node tests/facts-check.mjs        (exit code 1 if a check fails)
 import fs from "fs";
-const text = fs.readFileSync(new URL("../worklaude.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const text = fs.readFileSync(new URL("../workamigo.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const a = text.indexOf("function postingFacts("), END = "\n} catch { return null; } }", b = text.indexOf(END, a);
 if (a < 0 || b < 0){ console.log("FAIL the function is not in the file"); process.exit(1); }
 const src = text.slice(a, b + END.length), postingFacts = new Function(src + "; return postingFacts;")();

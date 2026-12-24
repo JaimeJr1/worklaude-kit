@@ -52,7 +52,7 @@ function remoteTrigger(bin, args){
     child.stderr.on("data", c => { err += c; });
     child.on("error", e => finish(reject, e));
     child.on("close", code => finish(reject, new Error((err.trim() || "claude stopped (" + code + ")").slice(0, 200))));
-    send({jsonrpc:"2.0", id:1, method:"initialize", params:{protocolVersion:"2025-06-18", capabilities:{}, clientInfo:{name:"worklaude", version:"1"}}});
+    send({jsonrpc:"2.0", id:1, method:"initialize", params:{protocolVersion:"2025-06-18", capabilities:{}, clientInfo:{name:"workamigo", version:"1"}}});
   });
 }
 function runClaude(bin, args, opts, ms = 90000){

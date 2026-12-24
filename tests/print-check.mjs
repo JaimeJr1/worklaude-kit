@@ -20,7 +20,7 @@ const page = readPage(), {printSafe, toPdf} = new Function("chromeBin", "workDir
   {fs: {rm: async (p, o) => fs.rmSync(p, o), writeFile: async (p, t) => fs.writeFileSync(p, t), readFile: async p => fs.readFileSync(p, "utf8"), exists: async p => fs.existsSync(p)}},
   (bin, args) => new Promise(r => { const c = cp.spawn(bin, args, {stdio: "ignore"}), k = setTimeout(() => c.kill("SIGKILL"), 60000); c.on("close", () => { clearTimeout(k); r({}); }); }));
 
-const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "wl-print-check-"))); function work(){ return path.join(home, ".worklaude"); }
+const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "wl-print-check-"))); function work(){ return path.join(home, ".workamigo"); }
 fs.mkdirSync(work()); fs.mkdirSync(path.join(home, "tmp"));
 let hits = [], failed = 0; const srv = http.createServer((q, r) => { hits.push(q.url); r.end("x"); }); await new Promise(r => srv.listen(0, "127.0.0.1", r));
 const O = "http://127.0.0.1:" + srv.address().port, secret = path.join(home, "private.html"), S = pathToFileURL(secret).href;

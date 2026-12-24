@@ -1,4 +1,4 @@
-const UPGRADE_ID = "new-address";
+const UPGRADE_ID = "one-name";
 let upgrading = false;
 const upgTried = new Set(); // tried since the app opened: Drive refreshes every few minutes and must not retry each time
 async function upgradeShortlists(){
@@ -6,6 +6,10 @@ async function upgradeShortlists(){
   const todo = routines.filter(r => r.feedBlock && (r.action === "fill" || r.action === "cover_letters" || /shortlist/.test(r.key)) && /\/routines\/trig_[A-Za-z0-9]+$/.test(r.url || "") && lsGet("upg:" + r.key) !== UPGRADE_ID && !upgTried.has(r.key));
   const fresh = STARTER_PROMPTS["job-shortlist"], a = fresh.indexOf("3. FIRST, before any web search"), b = fresh.indexOf("6. Reply with a numbered list");
   if (!todo.length || a < 0 || b < a) return;
+  const today = fresh.slice(a, b), better = c => { // the same text with today's name, address and steps; "" when there's nothing to change or it isn't one of ours
+    const n = inToday(c), old = stepsBefore(n);
+    return old ? n.replace(old, () => today) : n !== c && n.includes(today) ? n : "";
+  };
   upgrading = true;
   try {
     const bin = await findClaude();
@@ -15,9 +19,9 @@ async function upgradeShortlists(){
       try {
         const g = await remoteTrigger(bin, {action:"get", trigger_id:id}), t = g && (g.trigger || g);
         const cfg = t && t.job_config ? JSON.parse(JSON.stringify(t.job_config)) : null;
-        const ev = cfg && cfg.ccr && (cfg.ccr.events || []).find(e => e && e.data && e.data.message && stepsBefore(e.data.message.content));
+        const ev = cfg && cfg.ccr && (cfg.ccr.events || []).find(e => e && e.data && e.data.message && typeof e.data.message.content === "string" && better(e.data.message.content));
         if (ev){
-          ev.data.message.content = ev.data.message.content.replace(stepsBefore(ev.data.message.content), () => fresh.slice(a, b));
+          ev.data.message.content = better(ev.data.message.content);
           await remoteTrigger(bin, {action:"update", trigger_id:id, body:{job_config:cfg}});
           lsSet("upgnote", "1");
         }
@@ -53,12 +57,18 @@ async function hasClaudeExt(){ // in any Chrome profile on this computer
   for (const pr of profiles) if (await desk.fs.exists([data, pr.name, "Extensions", CLAUDE_EXT].join(sep))) return true;
   return false;
 }
-// This computer's own folder for applying (.worklaude in your home folder): the CV forms get, and each run's instructions.
-let dirPrivate = false;
+// This computer's own folder for applying (.workamigo in your home folder; one made under the app's first name is used as it is): the CV forms get, and each run's instructions.
+let dirPrivate = false, dirFound = !!HOST, dataDir = hostSet("folder", ".workamigo"); // the app says which folder it is
+async function findDir(){ // asked once full access is on, before anything in the folder is read
+  if (dirFound || !canChat()) return dataDir;
+  const old = "." + OLD_NAME.toLowerCase();
+  try { if (!(await desk.fs.exists("~/.workamigo")) && await desk.fs.exists("~/" + old)) dataDir = old; dirFound = true; } catch {}
+  return dataDir;
+}
 async function workDir(){
-  const sep = isWin() ? "\\" : "/", dir = String(await desk.os.homedir()).replace(/[\\/]+$/, "") + sep + ".worklaude";
+  const sep = isWin() ? "\\" : "/", dir = String(await desk.os.homedir()).replace(/[\\/]+$/, "") + sep + await findDir();
   await desk.fs.mkdir(dir, {recursive:true});
-  if (!HOST && !dirPrivate && !isWin()){ dirPrivate = true; desk.childProcess.exec("chmod 700 ~/.worklaude", {timeout: 10000}).catch(() => {}); } // only this person's account may look inside (the app does it itself)
+  if (!HOST && !dirPrivate && !isWin()){ dirPrivate = true; desk.childProcess.exec("chmod 700 ~/" + dataDir, {timeout: 10000}).catch(() => {}); } // only this person's account may look inside (the app does it itself)
   return {dir, sep};
 }
 const cvName = () => String(lsGet("cvHere") || ""); // this computer's CV (the app keeps separate storage on each computer)
@@ -81,7 +91,7 @@ async function cvSha(cv){ // which CV this is, so a resume copy made from it on 
   if (!h && cv){ h = await shaOf(Uint8Array.from(atob(await desk.fs.readFile(cv.path, "base64")), c => c.charCodeAt(0))); lsSet("cvSha", h); }
   return h || "";
 }
-// Chrome turns a page into a PDF (resumes, cover letters) with no extra software. It uses its own profile in .worklaude,
+// Chrome turns a page into a PDF (resumes, cover letters) with no extra software. It uses its own profile in .workamigo,
 // so the Chrome you have open isn't touched.
 async function chromeBin(){
   if (HOST) return (await HOST.has("chrome")) ? "chrome" : "";
@@ -146,7 +156,7 @@ async function openPath(path){ // opens a file in this computer's own app for it
   if (r.code !== 0) throw new Error("it didn't open");
 }
 // Your resume for forms. Claude makes an editable copy of your CV once (base-resume.html); you check it; each job then
-// gets a copy tailored to it. Once you say it looks right, it's kept in your Worklaude folder in Drive, so your other
+// gets a copy tailored to it. Once you say it looks right, it's kept in your Workamigo folder in Drive, so your other
 // computers use it too (it's named after the CV it came from). Or forms get your CV as it is.
 let resumeMaking = null; // null | "busy" | why it wasn't made
 function resumeMode(){ const [h, m] = String(lsGet("resumeMode") || "").split(":"); return h && h === lsGet("cvSha") ? m : ""; } // "" | "tailor" | "asis"
@@ -164,8 +174,8 @@ async function driveResume(h){
   const r = await mcp.callTool(DRIVE, "search_files", {query:`parentId = '${folderId}' and title = 'base-resume__${h}.html' and trashed = false`, excludeContentSnippets:true, pageSize:1}, {cache:false});
   return ((r.payload && r.payload.files) || [])[0] || null;
 }
-// A copy that is already approved: in this computer's .worklaude folder (base-resume.json says which CV and which html it is, no text
-// of the resume; today's Worklaude writes no such note, so only the app does), or in Drive. Used instead of making a new one.
+// A copy that is already approved: in this computer's .workamigo folder (base-resume.json says which CV and which html it is, no text
+// of the resume; today's Workamigo writes no such note, so only the app does), or in Drive. Used instead of making a new one.
 const htmlSha = async html => shaOf(new TextEncoder().encode(String(html)));
 async function resumeNote(h, ok){ // the app only
   if (!HOST || !h) return;
@@ -206,7 +216,7 @@ async function adoptCopy(h){ // "approved" | "made" | "": nothing to make when i
     lsSet("resumeFor", h); lsSet("resumeMode", h + ":tailor"); await resumeNote(h, true).catch(() => {}); return "approved";
   }
   if (st === "made"){ lsSet("resumeFor", h); await pdfBack(); return "made"; } // made, not approved yet: shown for approval, not made again
-  if (HOST && !st && !makerOn && (await desk.fs.exists(base)) && !(await desk.fs.exists(dir + sep + "base-resume.json"))){ // today's Worklaude left it: nothing says whose it is, so it is shown for approval
+  if (HOST && !st && !makerOn && (await desk.fs.exists(base)) && !(await desk.fs.exists(dir + sep + "base-resume.json"))){ // today's Workamigo left it: nothing says whose it is, so it is shown for approval
     resumeFound = h; lsSet("resumeFor", h); await pdfBack(); return "made";
   }
   return "";

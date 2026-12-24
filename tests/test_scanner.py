@@ -1412,7 +1412,7 @@ class Kit(unittest.TestCase):
     """The routine that runs the scanner: its instructions exist twice and must say the same."""
 
     def prompts(self):
-        md, page = kit_file("starter-routines.md"), kit_file("worklaude.html")
+        md, page = kit_file("starter-routines.md"), kit_file("workamigo.html")
         a = md.index("```\n", md.index("## job-shortlist")) + 4
         mark = '"job-shortlist": `'
         b = page.index(mark) + len(mark)
@@ -1425,7 +1425,7 @@ class Kit(unittest.TestCase):
     def test_the_routine_runs_the_scanner_first_with_flags_it_has(self):
         prompt = self.prompts()[0]
         self.assertLess(prompt.index("run the job scanner"), prompt.index("Search the web"))
-        repo = kit_file("worklaude.html").split('KIT_REPO = "', 1)[1].split('"', 1)[0]
+        repo = kit_file("workamigo.html").split('KIT_REPO = "', 1)[1].split('"', 1)[0]
         self.assertIn("https://raw.githubusercontent.com/%s/main/scanner/find_jobs.py" % repo, prompt)
         src = kit_file("scanner", "find_jobs.py")
         for flag in ("--settings", "--memory", "--count", "--extra", "--budget", "--again", "--status", "--redo"):
@@ -1443,7 +1443,7 @@ class Kit(unittest.TestCase):
         self.assertIn("internships, co-ops and student placements only", prompt)
 
     def test_routines_made_by_the_last_version_are_brought_up_to_date(self):
-        page = kit_file("worklaude.html")
+        page = kit_file("workamigo.html")
         old = page.split("const SHORTLIST_V5_STEPS = `", 1)[1].split("`;", 1)[0]     # steps 3 to 5 as version 5 wrote them
         self.assertTrue(old.startswith("3. FIRST, before any web search") and old.rstrip().endswith("never list more than 40 jobs in all."))
         self.assertNotIn("THIN COVERAGE", old)
@@ -1466,7 +1466,7 @@ class Kit(unittest.TestCase):
         self.assertNotIn(v9, self.prompts()[0])
         self.assertIn('"Other jobs the search should look for (used by the job search)"', self.prompts()[0])  # the box under the shortlist
         self.assertNotIn(v9, (old, last, v7))
-        self.assertIn("[SHORTLIST_V10_STEPS, SHORTLIST_V9_STEPS, SHORTLIST_V7_STEPS, SHORTLIST_V6_STEPS, SHORTLIST_V5_STEPS, SHORTLIST_V2_STEPS, SHORTLIST_OLD_STEPS]", page)
+        self.assertIn("[SHORTLIST_V9_STEPS, SHORTLIST_V7_STEPS, SHORTLIST_V6_STEPS, SHORTLIST_V5_STEPS, SHORTLIST_V2_STEPS, SHORTLIST_OLD_STEPS]", page)
         today = self.prompts()[0]                                                 # what the page swaps in: today's steps 3 to 5
         self.assertLess(today.index("3. FIRST, before any web search"), today.index("6. Reply with a numbered list"))
         for bad in ("${", "\\"):

@@ -42,6 +42,6 @@ If Windows or Chrome asks you something, write down the exact words. Other peopl
 
 - **Stays:** Claude Code, if it wasn't there before.
 - **Goes:** the test's sign-in, its folder in your user folder, and its Drive folder (to the trash).
-- **Doesn't change:** a Claude sign-in that was already there, your "Worklaude" folder in Drive, and your routines.
+- **Doesn't change:** a Claude sign-in that was already there, your "Workamigo" folder in Drive, and your routines.
 
 To stop early, press Ctrl+C and wait. If you closed the window by mistake, start it again: it first cleans up what the earlier run left. The practice forms' tabs stay open in Chrome, and you can close them.

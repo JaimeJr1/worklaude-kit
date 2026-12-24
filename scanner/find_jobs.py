@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-find_jobs.py - internship scanner for Worklaude (Python 3.8 or newer, standard library only).
+find_jobs.py - internship scanner for Workamigo (Python 3.8 or newer, standard library only).
 Runs the same on macOS, Windows and Linux.
 
 Every run:
@@ -16,7 +16,7 @@ Every run:
 
 Settings: a JSON file, by default scanner-settings.json next to this script (scanner-settings.example.json
 shows every value). All of them are optional. The plain-text ones are your own words, the answers you gave
-Worklaude's setup form; the top of each batch says how the scanner read them.
+Workamigo's setup form; the top of each batch says how the scanner read them.
 
 Any field, internships only. The roles you typed are looked for in job titles. Software, hardware, mechanical
 and aerospace engineering, and banking and finance also have ready-made title words and lists of their own
@@ -2774,11 +2774,14 @@ def load_json(path, default):
         return default
 
 
+OLD_FOLDER = ".worklaude"          # the app's folder from before it had this name: still read
+
+
 def find_settings(arg, data_dir):
     """(settings dict, where they came from, error text)"""
     home = os.path.expanduser("~")
     tried = [arg] if arg else [os.path.join(data_dir, "scanner-settings.json"), os.path.join(HERE, "scanner-settings.json"),
-                               os.path.join(home, ".worklaude", "scanner-settings.json")]
+                               os.path.join(home, ".workamigo", "scanner-settings.json"), os.path.join(home, OLD_FOLDER, "scanner-settings.json")]
     for path in tried:
         path = os.path.expanduser(path)
         if not os.path.isfile(path):
@@ -2802,7 +2805,7 @@ def find_apps(arg, data_dir):
         return os.path.expanduser(arg)
     if CFG.applications_csv:
         return os.path.dirname(os.path.abspath(os.path.expanduser(CFG.applications_csv)))
-    for folder in (os.path.join(os.path.expanduser("~"), ".worklaude"), os.path.dirname(HERE), data_dir, HERE):
+    for folder in (os.path.join(os.path.expanduser("~"), ".workamigo"), os.path.join(os.path.expanduser("~"), OLD_FOLDER), os.path.dirname(HERE), data_dir, HERE):
         if os.path.isfile(os.path.join(folder, "applications.csv")):
             return folder
     return data_dir
@@ -2814,7 +2817,7 @@ def main(argv=None):
             stream.reconfigure(encoding="utf-8", errors="replace")
         except Exception:
             pass
-    ap = argparse.ArgumentParser(description="Internship scanner for Worklaude")
+    ap = argparse.ArgumentParser(description="Internship scanner for Workamigo")
     ap.add_argument("--count", type=int, default=None, help="no-sign-in postings wanted (default 30, or \"count\" in the settings)")
     ap.add_argument("--extra", type=int, default=None, help="sign-in postings to add (default 10, or \"extra\" in the settings)")
     ap.add_argument("--budget", type=int, default=45, help="seconds this run may spend on the network")

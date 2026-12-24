@@ -1,7 +1,7 @@
 // Checks the open list and the status line: which jobs hold a list on screen, that the routine is never switched off
 // in Claude any more (and one an older version switched off is switched back on), that "Show the new list now" waits
 // for Claude and says so, and what the one status line says in each situation.
-// The pieces are cut out of worklaude.html, so this checks the code people actually get. Everything around them is a
+// The pieces are cut out of workamigo.html, so this checks the code people actually get. Everything around them is a
 // small stand-in: storage in memory, made-up result files, and a Claude that only records what it was asked.
 //   node tests/status-check.mjs     run the checks (exit code 1 if one fails)
 import fs from "node:fs";
@@ -29,7 +29,7 @@ const PIECES = ["const DONE_STATUS = ", "function numsIn(kind, id){", "const sav
   "const skipWait = ", "function busyOn(id){", "function skipOpen(key){", "function skipDue(){", "function openNoteHtml(x){",
   "let lastStatus = ", "const plural = ", "const listed = ", "function waitingOn(today){", "function statusOf(today, coming, mine = 0){", "function statusHtml(st, here){",
   "function runLock(r, now = Date.now()){", "const lockNote = "];
-const LOGIC = ["const HOST = null; let fillPhase = '', access = 'granted', ccHere = 'ok', lastView = null; const APP_NAME = 'Worklaude';", ...PIECES.map(piece),
+const LOGIC = ["const HOST = null; let fillPhase = '', access = 'granted', ccHere = 'ok', lastView = null; const APP_NAME = 'Workamigo';", ...PIECES.map(piece),
   "return {openJobs, openList, syncPause, skipOpen, skipDue, openNoteHtml, statusOf, statusHtml, runLock, lockNote, skipWait, set: o => { if ('fillPhase' in o) fillPhase = o.fillPhase; if ('access' in o) access = o.access; if ('ccHere' in o) ccHere = o.ccHere; if ('lastView' in o) lastView = o.lastView; }};"].join("\n");
 
 const R = {key: "job-shortlist", name: "Daily job shortlist", action: "fill"}, NEWS = {key: "news", name: "Morning news"};
@@ -237,9 +237,9 @@ await check("Status: jobs ready to apply to, and nothing going on", () => {
 });
 await check("Status: a routine still switched off by an older version says so", () => {
   const w = world({applied: {f1: [1, 2, 3, 4, 5, 6]}, marks: {[R.key]: "trig_abc"}});
-  same(w.P.statusOf([row(jobs(6))], NEXT).text, "Daily job shortlist is switched off in Claude. Worklaude is switching it back on.", "with access");
+  same(w.P.statusOf([row(jobs(6))], NEXT).text, "Daily job shortlist is switched off in Claude. Workamigo is switching it back on.", "with access");
   w.P.set({access: "prompt"});
-  same(w.P.statusOf([row(jobs(6))], NEXT).text, "Daily job shortlist is switched off in Claude. Turn on full access and Worklaude switches it back on.", "without access");
+  same(w.P.statusOf([row(jobs(6))], NEXT).text, "Daily job shortlist is switched off in Claude. Turn on full access and Workamigo switches it back on.", "without access");
 });
 await check("The line opens the routine it is about, except on that routine's own screen", () => {
   const w = world(), st = {tone: "you", key: R.key, text: "Waiting for you: 1 <b>form</b>."};

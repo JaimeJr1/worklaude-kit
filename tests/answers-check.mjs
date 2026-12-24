@@ -1,5 +1,5 @@
 // Answers right away: a press while Apply is busy (an answer to what Claude asked, I signed in) is taken in at once and
-// waits its turn. The pieces are cut out of worklaude.html, so this checks the code people actually get; Claude, Chrome
+// waits its turn. The pieces are cut out of workamigo.html, so this checks the code people actually get; Claude, Chrome
 // and the app's storage are stand-ins.
 //   node tests/answers-check.mjs        (exit code 1 if a check fails)
 import fs from "node:fs";
