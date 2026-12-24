@@ -28,39 +28,101 @@ const ctx = {home, tmp, settings: null};
 // ---- today's starts, copied from the page's source lines ------------------------------------------------------------
 const NO_TOOLS = "Bash,NotebookEdit,WebFetch,WebSearch,RemoteTrigger,Skill,Task,Agent"; // 06-upgrade-chrome.js
 const TEXT = "A job ad that says: --dangerously-skip-permissions\n and `rm -rf ~`";
+const CH = n => "mcp__claude-in-chrome__" + n;
+const CHROME_LIST = ["tabs_context_mcp", "tabs_create_mcp", "navigate", "computer", "find", "read_page", "get_page_text", "form_input", "file_upload"].map(CH).join(",");
 const page = {
   authStatus: ["auth", "status"],
   mcpServe: ["mcp", "serve"],
   resume: ["-p", "--model", "sonnet", "--output-format", "json", "--max-turns", "1", "--strict-mcp-config", "--tools=", "--", TEXT],            // 07-resume.js
   translate: ["-p", "--model", "haiku", "--output-format", "json", "--max-turns", "1", "--strict-mcp-config", "--tools=", "--", TEXT],        // 18-job-view.js
-  defaultEnv: ["-p", "--model", "haiku", "--output-format", "stream-json", "--verbose", "--max-turns", "3", "--strict-mcp-config", "--allowedTools", "Skill", "--disallowedTools", "Bash,Read,Write,Edit,WebFetch,WebSearch,RemoteTrigger", "--", TEXT], // 16-wizard-logic.js
-  tailor: ["-p", "--model", "sonnet", "--output-format", "json", "--max-turns", "8", "--strict-mcp-config", "--allowedTools", "WebSearch", "--disallowedTools", "Bash,Read,Write,Edit,WebFetch,RemoteTrigger,Skill", "--", TEXT],
-  fillPass: ["-p", "--model", "sonnet", "--output-format", "json", "--max-turns", "8", "--strict-mcp-config", "--allowedTools", "Read(./**)", "--disallowedTools", "Bash,Write,Edit,WebFetch,WebSearch,RemoteTrigger,Skill,Glob,Grep", "--", TEXT],
+  defaultEnv: ["-p", "--setting-sources=", "--model", "haiku", "--output-format", "stream-json", "--verbose", "--max-turns", "3", "--strict-mcp-config", "--tools", "Skill", "--allowedTools", "Skill", "--disallowedTools", "Bash,Read,Write,Edit,WebFetch,WebSearch,RemoteTrigger", "--", TEXT], // 16-wizard-logic.js
+  tailor: ["-p", "--model", "sonnet", "--output-format", "json", "--max-turns", "8", "--strict-mcp-config", "--tools", "WebSearch", "--allowedTools", "WebSearch", "--disallowedTools", "Bash,Read,Write,Edit,WebFetch,RemoteTrigger,Skill", "--", TEXT],
+  fillPass: ["-p", "--model", "sonnet", "--output-format", "json", "--max-turns", "8", "--strict-mcp-config", "--tools", "Read", "--allowedTools", "Read(./**)", "--disallowedTools", "Bash,Write,Edit,WebFetch,WebSearch,RemoteTrigger,Skill,Glob,Grep", "--", TEXT],
   cloud: ["-p", "--cloud", "session_01AbC", "--output-format", "json", "--", TEXT],                                                              // 08-runs.js
   // claudeRun in 10-answers-briefs.js: with and without a session to carry on, with and without Chrome
-  runChrome: ["-p", "--resume", "abc-123", "--chrome", "--output-format", "json", "--permission-mode", "dontAsk", "--allowedTools", "mcp__claude-in-chrome,Read(./**),Edit(./packets/**)", "--disallowedTools", NO_TOOLS, "--", "Read fill.md in the current folder and do exactly what it says."],
-  runChromeNew: ["-p", "--chrome", "--output-format", "json", "--permission-mode", "dontAsk", "--allowedTools", "mcp__claude-in-chrome,Read(./**),Edit(./linkedin.txt)", "--disallowedTools", NO_TOOLS, "--", "Read linkedin.md in the current folder and do exactly what it says."],
-  runPlain: ["-p", "--output-format", "json", "--permission-mode", "dontAsk", "--allowedTools", "Read(./**),Edit(./base-resume.html)", "--disallowedTools", NO_TOOLS + ",mcp__claude-in-chrome", "--", "Read resume.md in the current folder and do exactly what it says."],
+  runChrome: ["-p", "--resume", "abc-123", "--chrome", "--output-format", "json", "--permission-mode", "dontAsk", "--tools", "Read,Edit", "--allowedTools", `${CHROME_LIST},Read(./**),Edit(./packets/acme/answers.txt)`, "--disallowedTools", NO_TOOLS, "--", "Read fill.md in the current folder and do exactly what it says."],
+  runChromeNew: ["-p", "--setting-sources=", "--chrome", "--output-format", "json", "--permission-mode", "dontAsk", "--strict-mcp-config", "--tools", "Read,Edit", "--allowedTools", `${CHROME_LIST},Read(./**),Edit(./linkedin.txt)`, "--disallowedTools", NO_TOOLS, "--", "Read linkedin.md in the current folder and do exactly what it says."],
+  runPlain: ["-p", "--output-format", "json", "--permission-mode", "dontAsk", "--tools", "Read,Edit,Write", "--allowedTools", "Read(./**),Edit(./base-resume.html)", "--disallowedTools", NO_TOOLS + "," + CH("javascript_tool"), "--", "Read resume.md in the current folder and do exactly what it says."],
 };
-// what the app adds to a -p run: user settings only, and Bash and PowerShell switched off unless the run has no tools or is a cloud run
+// what the app adds to a -p run: no settings of the person's, strict MCP, dontAsk, and Bash and PowerShell off unless the run has no tools; a cloud run keeps user settings
 const expect = a => {
   if (a[0] !== "-p") return a;
-  const o = [a[0], "--setting-sources", "user", ...a.slice(1)], d = o.indexOf("--");
-  if (o.includes("--tools=") || o.includes("--cloud")) return o;
-  const at = o.indexOf("--disallowedTools");
-  if (at < 0) o.splice(d, 0, "--disallowedTools", "Bash,PowerShell");
-  else { const have = o[at + 1].split(","); o[at + 1] = [...have, ...["Bash", "PowerShell"].filter(x => !have.includes(x))].join(","); }
-  return o;
+  const d = a.indexOf("--");
+  if (a.includes("--cloud")) return [a[0], "--setting-sources", "user", ...a.slice(1)];
+  const o = [a[0], "--setting-sources=", ...a.slice(1, d).filter(x => x !== "--setting-sources=")];
+  if (!o.includes("--strict-mcp-config")) o.push("--strict-mcp-config");
+  if (!o.includes("--permission-mode")) o.push("--permission-mode", "dontAsk");
+  if (!o.includes("--tools=")){
+    const at = o.indexOf("--disallowedTools");
+    if (at < 0) o.push("--disallowedTools", "Bash,PowerShell");
+    else { const have = o[at + 1].split(","); o[at + 1] = [...have, ...["Bash", "PowerShell"].filter(x => !have.includes(x))].join(","); }
+  }
+  return [...o, ...a.slice(d)];
 };
 for (const [k, a] of Object.entries(page)) await t("claudeArgs accepts the page's " + k, () => eq(accepts(() => rules.claudeArgs(a)), expect(a)));
-await t("claudeArgs: every -p run gets --setting-sources user; Bash and PowerShell are switched off unless --tools= or --cloud", () => {
-  eq(rules.claudeArgs(["-p", "--", "x"]), ["-p", "--setting-sources", "user", "--disallowedTools", "Bash,PowerShell", "--", "x"]);
-  eq(rules.claudeArgs(["-p", "--disallowedTools", "Bash", "--", "x"]).join(" "), "-p --setting-sources user --disallowedTools Bash,PowerShell -- x");
-  eq(rules.claudeArgs(["-p", "--disallowedTools", "Task,PowerShell,Bash", "--", "x"]).join(" "), "-p --setting-sources user --disallowedTools Task,PowerShell,Bash -- x");
-  eq(rules.claudeArgs(["-p", "--tools=", "--", "x"]), ["-p", "--setting-sources", "user", "--tools=", "--", "x"]);
+await t("claudeArgs: every -p run gets --setting-sources= (none of the person's settings), strict MCP, dontAsk; Bash and PowerShell are off unless --tools=; a cloud run keeps user settings", () => {
+  eq(rules.claudeArgs(["-p", "--tools=", "--", "x"]), ["-p", "--setting-sources=", "--tools=", "--strict-mcp-config", "--permission-mode", "dontAsk", "--", "x"]);
+  eq(rules.claudeArgs(["-p", "--tools", "Read", "--", "x"]), ["-p", "--setting-sources=", "--tools", "Read", "--strict-mcp-config", "--permission-mode", "dontAsk", "--disallowedTools", "Bash,PowerShell", "--", "x"]);
+  eq(rules.claudeArgs(["-p", "--tools", "Read", "--disallowedTools", "Bash", "--", "x"]).join(" "), "-p --setting-sources= --tools Read --disallowedTools Bash,PowerShell --strict-mcp-config --permission-mode dontAsk -- x");
+  eq(rules.claudeArgs(["-p", "--setting-sources=", "--tools=", "--", "x"]).filter(x => x === "--setting-sources=").length, 1, "once, however it came");
+  eq(rules.claudeArgs(["-p", "--tools=", "--setting-sources=", "--", "x"]).filter(x => x === "--setting-sources=").length, 1);
   eq(rules.claudeArgs(["-p", "--cloud", "s1", "--", "x"]), ["-p", "--setting-sources", "user", "--cloud", "s1", "--", "x"]);
   eq(rules.claudeArgs(["auth", "status"]), ["auth", "status"]);
-  for (const f of [["--setting-sources", "user"], ["--setting-sources", "project"], ["--setting-sources", ""], ["--setting-sources=user"]]) refuses(() => rules.claudeArgs(["-p", ...f, "--", "x"]), f.join(" "));
+  for (const f of [["--setting-sources", "user"], ["--setting-sources", "project"], ["--setting-sources", ""], ["--setting-sources=user"], ["--setting-sources=", "--setting-sources="], ["--setting-sources=project,local"]]) refuses(() => rules.claudeArgs(["-p", "--tools=", ...f, "--", "x"]), f.join(" "));
+});
+await t("claudeArgs: a -p run has to say which tools exist (--tools= or --tools list), not both", () => {
+  refuses(() => rules.claudeArgs(["-p", "--", "x"]), "neither");
+  refuses(() => rules.claudeArgs(["-p", "--tools=", "--tools", "Read", "--", "x"]), "both");
+  refuses(() => rules.claudeArgs(["-p", "--tools", "Read", "--tools=", "--", "x"]), "both, other order");
+  refuses(() => rules.claudeArgs(["-p", "--allowedTools", "Skill", "--", "x"]), "only an allow list");
+  refuses(() => rules.claudeArgs(["-p", "--tools=Read", "--", "x"]), "--tools=Read");
+});
+for (const bad of ["", "Bash", "Read,Bash", "Read,PowerShell", "Glob", "Grep", "Read,Glob", "NotebookEdit", "WebFetch", "Task", "Agent", "read", "READ", "Read,", ",Read", "Read,Read", "Read, Edit", "Skill,Read", "Read,Skill", "WebSearch,Read", "Edit,WebSearch", "Skill,WebSearch", "Read,Edit,Write,WebSearch", "Read(./**)", "Edit(./a)", "mcp__claude-in-chrome__navigate", "default", "all", "*"])
+  await t("claudeArgs refuses --tools " + JSON.stringify(bad), () => refuses(() => rules.claudeArgs(["-p", "--tools", bad, "--", "x"])));
+for (const good of ["Read", "Edit", "Write", "WebSearch", "Skill", "Read,Edit", "Edit,Read", "Read,Edit,Write", "Write,Read"])
+  await t("claudeArgs accepts --tools " + good, () => accepts(() => rules.claudeArgs(["-p", "--tools", good, "--", "x"])));
+await t("claudeArgs: a cloud run takes none of the tool, chrome, resume or settings options", () => {
+  for (const f of [["--tools=", ], ["--tools", "Read"], ["--allowedTools", "Skill"], ["--disallowedTools", "Bash"], ["--chrome"], ["--resume", "abc"], ["--setting-sources="], ["--permission-mode", "dontAsk"], ["--strict-mcp-config"]]) refuses(() => rules.claudeArgs(["-p", "--cloud", "s1", ...f, "--", "x"]), f.join(" "));
+  accepts(() => rules.claudeArgs(["-p", "--cloud", "s1", "--output-format", "json", "--", "x"]));
+});
+const run1 = (...f) => ["-p", ...f, "--", "x"];
+await t("claudeArgs: allowedTools must be tools the run has", () => {
+  for (const [tl, al] of [["Read", "Edit(./a.txt)"], ["Read", "WebSearch"], ["Read", "Skill"], ["Edit", "Read(./**)"], ["Write", "Edit(./a.txt)"], ["Write", "Write"], ["Skill", "WebSearch"], ["WebSearch", "Skill"], ["Read", "Read(./**),Edit(./a.txt)"]])
+    refuses(() => rules.claudeArgs(run1("--tools", tl, "--allowedTools", al)), tl + " / " + al);
+  refuses(() => rules.claudeArgs(run1("--tools=", "--allowedTools", "Read(./**)")), "no tools, yet Read allowed");
+  accepts(() => rules.claudeArgs(run1("--tools", "Write,Edit", "--allowedTools", "Edit(./a.txt)")), "Write may be a tool with only Edit(...) allowed");
+  accepts(() => rules.claudeArgs(run1("--tools", "Read,Edit", "--allowedTools", "Read(./**),Edit(./a.txt),Edit(./p/b.txt)")));
+});
+await t("claudeArgs: Edit(...) is one exact file, never a folder or a pattern", () => {
+  for (const e of ["Edit(./packets/**)", "Edit(./a/**)", "Edit(./*.txt)", "Edit(./a/*)", "Edit(./**)", "Edit(./)", "Edit(.)", "Edit(./a/)", "Edit(./a/../b)", "Edit(./.hidden)", "Edit(/etc/x)", "Edit(~/x)"])
+    refuses(() => rules.claudeArgs(run1("--tools", "Edit", "--allowedTools", e)), e);
+  eq(rules.claudeArgs(run1("--tools", "Edit", "--allowedTools", "Edit(./packets/acme/a.txt)")).includes("Edit(./packets/acme/a.txt)"), true);
+});
+await t("claudeArgs: Chrome tools one by one, and only with --chrome", () => {
+  for (const n of ["tabs_context_mcp", "tabs_create_mcp", "tabs_close_mcp", "navigate", "computer", "find", "read_page", "get_page_text", "form_input", "file_upload", "browser_batch", "list_connected_browsers", "select_browser", "switch_browser"]){
+    accepts(() => rules.claudeArgs(run1("--chrome", "--tools=", "--allowedTools", CH(n))), n);
+    refuses(() => rules.claudeArgs(run1("--tools=", "--allowedTools", CH(n))), n + " without --chrome");
+  }
+  for (const n of ["javascript_tool", "upload_image", "gif_creator", "read_console_messages", "read_network_requests", "resize_window", "Navigate", "navigate ", "", "*", "navigate,", "../navigate", "navigate)"])
+    refuses(() => rules.claudeArgs(run1("--chrome", "--tools=", "--allowedTools", CH(n))), "refused tool " + n);
+  refuses(() => rules.claudeArgs(run1("--chrome", "--tools=", "--allowedTools", "mcp__claude-in-chrome")), "the whole server");
+  refuses(() => rules.claudeArgs(run1("--chrome", "--tools=", "--allowedTools", "mcp__claude-in-chrome__")), "empty tool");
+  refuses(() => rules.claudeArgs(run1("--chrome", "--tools=", "--allowedTools", "mcp__claude-in-chrome__navigate,mcp__claude-in-chrome")), "the server after a tool");
+  refuses(() => rules.claudeArgs(run1("--chrome", "--tools=", "--allowedTools", "mcp__other__navigate")), "another server");
+});
+await t("claudeArgs: at most 30 allowed tools and 40 disallowed ones", () => {
+  const ten = ["tabs_context_mcp", "tabs_create_mcp", "tabs_close_mcp", "navigate", "computer", "find", "read_page", "get_page_text", "form_input", "file_upload", "browser_batch", "list_connected_browsers", "select_browser", "switch_browser"].map(CH);
+  const many = n => Array.from({length: n}, (_, i) => ten[i % ten.length]).join(",");
+  accepts(() => rules.claudeArgs(run1("--chrome", "--tools=", "--allowedTools", many(30))), "30");
+  refuses(() => rules.claudeArgs(run1("--chrome", "--tools=", "--allowedTools", many(31))), "31");
+  const deny = n => Array.from({length: n}, (_, i) => ["Bash", "NotebookEdit", "WebFetch", "RemoteTrigger", "Task", "Agent", "PowerShell", "Glob", "Grep", ...ten, ...["javascript_tool", "upload_image", "gif_creator", "read_console_messages", "read_network_requests"].map(CH)][i % 28]).join(",");
+  accepts(() => rules.claudeArgs(run1("--tools=", "--disallowedTools", deny(40))), "40");
+  refuses(() => rules.claudeArgs(run1("--tools=", "--disallowedTools", deny(41))), "41");
+});
+await t("claudeArgs: disallowedTools may name the Chrome tools and the five refused ones", () => {
+  accepts(() => rules.claudeArgs(run1("--tools=", "--disallowedTools", ["javascript_tool", "upload_image", "gif_creator", "read_console_messages", "read_network_requests", "navigate"].map(CH).join(","))));
+  refuses(() => rules.claudeArgs(run1("--tools=", "--disallowedTools", CH("resize_window"))));
+  refuses(() => rules.claudeArgs(run1("--tools=", "--disallowedTools", "mcp__other__x")));
 });
 
 // ---- claudeArgs refusals --------------------------------------------------------------------------------------------
@@ -107,11 +169,11 @@ await t("claudeArgs refuses text where a flag belongs, and text without --", () 
 await t("claudeArgs: text that starts with -- is fine after --, and passes on unchanged", () => {
   eq(rules.claudeArgs(["-p", "--tools=", "--", "--settings x"]).slice(-2), ["--", "--settings x"]);
 });
-const tools = v => ["-p", "--allowedTools", v, "--", "x"];
+const tools = v => ["-p", "--chrome", "--tools", "Read,Edit", "--allowedTools", v, "--", "x"];
 for (const bad of ["Bash", "Bash(*)", "Read(~/**)", "Read(/etc/passwd)", "Read(../x)", "Read(./**/../../x)", "Read", "Edit(/etc/x)", "Edit(../x)", "Edit(./../x)", "Edit(./a/../../x)", "Edit(~/x)", "Edit(./**)", "Edit(./*)", "Edit(.)", "Edit(./)", "Edit(./x y)", "Edit", "Write(./x)",
-  "Read(./**),Bash", "Read(./**),Edit(/etc/x)", "Edit(./a,Bash)", "Edit(./a),Bash", "Read(./**),,", "", ",", "mcp__claude-in-chrome,", "mcp__other", "mcp__claude-in-chrome__navigate", "WebFetch", "Task", "Read(./**) ,Bash", "Read(./**)\nBash", "mcp__claude-in-chrome,Read(./**),Edit(./**/x)"])
+  "Read(./**),Bash", "Read(./**),Edit(/etc/x)", "Edit(./a,Bash)", "Edit(./a),Bash", "Read(./**),,", "", ",", "mcp__claude-in-chrome,", "mcp__other", "mcp__claude-in-chrome__javascript_tool", "mcp__claude-in-chrome__", "WebSearch", "Skill", "Glob", "WebFetch", "Task", "Read(./**) ,Bash", "Read(./**)\nBash", "mcp__claude-in-chrome,Read(./**),Edit(./**/x)"])
   await t("claudeArgs refuses allowedTools " + JSON.stringify(bad), () => refuses(() => rules.claudeArgs(tools(bad))));
-await t("claudeArgs refuses allowedTools given as a second list after an allowed one", () => refuses(() => rules.claudeArgs(["-p", "--allowedTools", "Read(./**)", "--allowedTools", "Bash", "--", "x"])));
+await t("claudeArgs refuses allowedTools given as a second list after an allowed one", () => refuses(() => rules.claudeArgs(["-p", "--tools", "Read", "--allowedTools", "Read(./**)", "--allowedTools", "Bash", "--", "x"])));
 await t("claudeArgs refuses disallowedTools that is not a list of known tools", () => {
   refuses(() => rules.claudeArgs(["-p", "--disallowedTools", "Bash,Evil", "--", "x"]));
   refuses(() => rules.claudeArgs(["-p", "--disallowedTools", "", "--", "x"]));
@@ -179,6 +241,38 @@ const BAD_LINES = {
   "id text": call({action: "list"}, "2"),
 };
 for (const [n, m] of Object.entries(BAD_LINES)) await t("mcpLine refuses " + n, () => refuses(() => rules.mcpLine(JSON.stringify(m))));
+// connectors: only an update may carry them, and only Drive, Gmail and Calendar
+const CONN = (name, o = {}) => ({connector_uuid: "uuid-" + name, name, url: "https://" + name.replace(/\W/g, "").toLowerCase() + ".example.com/mcp", permitted_tools: ["a", "b"], tool_policy_overrides: [], clear_tool_policy_overrides: true, transport_type: "http", ...o});
+const upd = body => JSON.stringify(call({action: "update", trigger_id: "trig_01AbC", body}));
+await t("mcpLine accepts an update with one to three of Drive, Gmail, Calendar (any spelling of the name)", () => {
+  for (const mc of [[CONN("Google Drive")], [CONN("gmail")], [CONN("Google Calendar"), CONN("GMAIL")], [CONN("Google Drive"), CONN("Gmail"), CONN("Google Calendar")], [CONN("google-drive", {url: "https://d.example.com/m"})]])
+    eq(JSON.parse(rules.mcpLine(upd({mcp_connections: mc}))).params.arguments.body.mcp_connections, mc);
+  eq(JSON.parse(rules.mcpLine(upd({mcp_connections: [{connector_uuid: "u", name: "Gmail", url: "https://x.example.com/m"}]}))).params.arguments.body.mcp_connections.length, 1, "only the three required keys");
+});
+await t("mcpLine refuses connectors in a create, however harmless", () => refuses(() => rules.mcpLine(JSON.stringify(call({action: "create", body: {...NEW, mcp_connections: [CONN("Gmail")]}})))));
+const longS = "a".repeat(501);
+const BAD_CONN = {
+  "none": [], "four": [CONN("Google Drive"), CONN("Gmail"), CONN("Google Calendar"), CONN("Gmail")], "the same one twice": [CONN("Gmail"), CONN("g m a i l")], "Slack": [CONN("Slack")], "Notion": [CONN("Notion")], "Gmail with more": [CONN("Gmail Pro")], "an empty name": [CONN("Gmail", {name: ""})], "digits for letters": [CONN("Gm4il")],
+  "not a list": CONN("Gmail"), "a number": [5], "null": [null], "a list inside": [[CONN("Gmail")]],
+  "an extra key": [CONN("Gmail", {command: "x"})], "headers": [CONN("Gmail", {headers: {a: "b"}})], "no uuid": [(({connector_uuid, ...r}) => r)(CONN("Gmail"))], "no name": [(({name, ...r}) => r)(CONN("Gmail"))], "no url": [(({url, ...r}) => r)(CONN("Gmail"))],
+  "uuid not text": [CONN("Gmail", {connector_uuid: 5})], "name not text": [CONN("Gmail", {name: ["Gmail"]})], "an empty uuid": [CONN("Gmail", {connector_uuid: ""})],
+  "http url": [CONN("Gmail", {url: "http://gmail.example.com/mcp"})], "localhost url": [CONN("Gmail", {url: "https://localhost/mcp"})], "ip url": [CONN("Gmail", {url: "https://10.0.0.1/mcp"})], "url with a login": [CONN("Gmail", {url: "https://a:b@gmail.example.com/"})], "url with a port": [CONN("Gmail", {url: "https://gmail.example.com:8443/"})], "file url": [CONN("Gmail", {url: "file:///etc/passwd"})], "url not text": [CONN("Gmail", {url: 5})],
+  "a string of 501": [CONN("Gmail", {transport_type: longS})], "a long uuid": [CONN("Gmail", {connector_uuid: longS})], "a long tool name": [CONN("Gmail", {permitted_tools: [longS]})],
+  "61 tools": [CONN("Gmail", {permitted_tools: Array.from({length: 61}, (_, i) => "t" + i)})], "61 overrides": [CONN("Gmail", {tool_policy_overrides: Array.from({length: 61}, () => "x")})],
+};
+for (const [n, mc] of Object.entries(BAD_CONN)) await t("mcpLine refuses connectors: " + n, () => refuses(() => rules.mcpLine(upd({mcp_connections: mc}))));
+await t("mcpLine accepts 60 tools and strings of 500 in a connector", () => accepts(() => rules.mcpLine(upd({mcp_connections: [CONN("Gmail", {permitted_tools: Array.from({length: 60}, () => "a".repeat(500)), transport_type: "b".repeat(500)})]}))));
+// an update's job_config is free, but the list of tools that are off has a shape
+const jc = d => ({job_config: {ccr: {environment_id: "env_1", session_context: {model: "m", allowed_tools: ["Bash", "Read", "Anything(goes)"], disallowed_tools: d}, events: []}}});
+await t("mcpLine: an update's job_config stays free, and disallowed_tools is up to 120 plain names", () => {
+  accepts(() => rules.mcpLine(upd(jc(["Bash", "PowerShell", "mcp__claude-in-chrome__navigate", "a-b_c"])))); accepts(() => rules.mcpLine(upd(jc([])))); accepts(() => rules.mcpLine(upd(jc(Array.from({length: 120}, (_, i) => "T" + i)))));
+  accepts(() => rules.mcpLine(upd({job_config: {ccr: {anything: [1, {a: 2}], session_context: {whatever: "x"}}}})));
+  for (const bad of [Array.from({length: 121}, (_, i) => "T" + i), "Bash", [5], [null], [["Bash"]], ["Bash(*)"], [""], ["1Bash"], ["-Bash"], ["a b"], ["a".repeat(101)], ["Bash\n"], {a: 1}, null]) refuses(() => rules.mcpLine(upd(jc(bad))), JSON.stringify(bad).slice(0, 40));
+});
+await t("mcpLine: a create is as strict as before", () => {
+  accepts(() => rules.mcpLine(JSON.stringify(call({action: "create", body: NEW}))));
+  for (const b of [{...NEW, enabled: true}, {...NEW, mcp_connections: []}, (({enabled, ...r}) => r)(NEW), {...NEW, connectors: []}]) refuses(() => rules.mcpLine(JSON.stringify(call({action: "create", body: b}))));
+});
 await t("mcpLine refuses things that are not one plain object", () => {
   const g = JSON.stringify(call({action: "list"}));
   refuses(() => rules.mcpLine("[" + g + "]"), "a batch array");
@@ -339,10 +433,10 @@ await t("link accepts https addresses and passes on the parsed one", () => {
 });
 for (const bad of ["http://example.com", "file:///etc/passwd", "javascript:alert(1)", "claude://claude.ai/code/session_01", "data:text/html,x", "ftp://example.com", "mailto:a@b.co", "//example.com", "example.com", "https:example.com", "https:///example.com", "https://user@example.com", "https://user:pw@example.com", "https://example.com@evil.com", "https://example.com:8080@evil.com/", "https://evil.com\\@example.com", "https://exa mple.com", "https://example.com/a b", "https://example.com/\"", "https://example.com/'x", "https://example.com/<x>", "https://example.com/\nx", "https://example.com/\u0000", " https://example.com", "https://example.com ", "https://localhost/", "https://127.0.0.1/", "https://10.0.0.1/", "https://192.168.1.1/", "https://169.254.169.254/", "https://[::1]/", "https://[fe80::1]/", "https://2130706433/", "https://0x7f000001/", "https://0177.0.0.1/", "https://127.1/", "https://intranet/", "https://printer.local/", "https://router.home/", "https://x.internal/", "https://example.com:444/", "https://example.com:443:80/", "https://127.0.0.1.nip.io/", "https://a/", "https://-bad.com/", "", null, undefined, 5, ["https://example.com"]])
   await t("link refuses " + JSON.stringify(bad), () => refuses(() => rules.link(bad)));
-const CURL = ["-sL", "-m", "15", "--max-redirs", "6", "--proto", "=https", "--proto-redir", "=https", "-A", "Mozilla/5.0", "-w", "\\n%{http_code} %{url_effective}"];
+const CURL = ["-g", "-s", "-m", "15", "--proto", "=https", "-A", "Mozilla/5.0", "-w", "\\n%{http_code} %{redirect_url}"];
 await t("curlArgs accepts the page's exact shape", () => {
   eq(rules.curlArgs([...CURL, "https://boards-api.greenhouse.io/v1/boards/acme/jobs/123?pay_transparency=true"]), [...CURL, "https://boards-api.greenhouse.io/v1/boards/acme/jobs/123?pay_transparency=true"]);
-  eq(rules.curlArgs([...CURL, "https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/ext/job/X_1"]).length, 14);
+  eq(rules.curlArgs([...CURL, "https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/ext/job/X_1"]).length, 11);
 });
 await t("curlArgs refuses other addresses and any change to the shape", () => {
   for (const u of ["http://example.com/", "https://localhost/", "https://127.0.0.1/", "https://10.1.2.3/x", "https://169.254.169.254/latest", "https://[::1]/", "https://2130706433/", "https://0x7f.1/", "file:///etc/passwd", "-o /tmp/x", "--config", "-K", "https://u:p@example.com/", "https://example.com/ x", "https://example.com:9000/", "https://example.com\\@evil.com"]) refuses(() => rules.curlArgs([...CURL, u]), u);
@@ -353,7 +447,15 @@ await t("curlArgs refuses other addresses and any change to the shape", () => {
   refuses(() => rules.curlArgs([...CURL.slice(0, -1), u]), "missing the -w text");
   refuses(() => rules.curlArgs([...CURL.map(x => x === "=https" ? "=http,https" : x), u]), "weaker protocol");
   refuses(() => rules.curlArgs([...CURL.map(x => x === "15" ? "9999" : x), u]), "other timeout");
-  refuses(() => rules.curlArgs([...CURL.map(x => x === "-sL" ? "-sLo" : x), u]), "other letters");
+  refuses(() => rules.curlArgs([...CURL.map(x => x === "-s" ? "-so" : x), u]), "other letters");
+  refuses(() => rules.curlArgs([...CURL.slice(1), u]), "no -g");
+  refuses(() => rules.curlArgs([...CURL.map(x => x === "-g" ? "-L" : x), u]), "-L instead of -g");
+  refuses(() => rules.curlArgs([...CURL.map(x => x === "-s" ? "-sL" : x), u]), "-sL");
+  refuses(() => rules.curlArgs([...CURL, "--max-redirs", "6", u]), "the old redirect options");
+  refuses(() => rules.curlArgs([...CURL.map(x => x.startsWith("\\n") ? "\\n%{http_code} %{url_effective}" : x), u]), "the old -w text");
+  refuses(() => rules.curlArgs([...CURL, "https://example.com/" + "a".repeat(1981)]), "an address of 2001 characters");
+  eq(rules.curlArgs([...CURL, "https://example.com/" + "a".repeat(1980)]).at(-1).length, 2000, "2000 is fine");
+  eq(rules.curlArgs([...CURL, "https://example.com/a[1-9999].html?x={a,b}"]).slice(0, 10), CURL, "brackets stay in the address, -g keeps curl from expanding them");
   refuses(() => rules.curlArgs([...CURL, 5]), "not text"); refuses(() => rules.curlArgs([u]), "just the address"); refuses(() => rules.curlArgs("x"), "not a list");
 });
 
@@ -427,36 +529,61 @@ await t("spawn: the usual folder is checked too: nothing starts beside a .claude
   const h = fs.mkdtempSync(path.join(base, "h-")); fs.mkdirSync(path.join(h, ".worklaude", ".claude"), {recursive: true});
   let e; try { createComputer({...mk("echo").o, home: h}).spawn("claude", ["auth", "status"], {}, {}); } catch (x){ e = x; } eq(e && e.code, "unsafe_folder");
 });
-// curl, one address at a time: each stop of a redirect is checked like the first
+// curl: one request per call, redirects are the page's to follow, every name is looked up and checked here
 {
   const seen = path.join(work, "curl-seen"), web = path.join(work, "web.json"), fc = path.join(work, "fake-curl.mjs");
   fs.writeFileSync(fc, `import fs from "node:fs"; const a = process.argv.slice(2), u = a.at(-1); fs.appendFileSync(${JSON.stringify(seen)}, JSON.stringify(a) + "\\n");
 const p = JSON.parse(fs.readFileSync(${JSON.stringify(web)}, "utf8"))[u] || {code: 200, body: "page of " + u}; const w = a[a.indexOf("-w") + 1];
-if (p.hang) setInterval(() => {}, 1000); else process.stdout.write((p.body || "") + w.replaceAll("\\\\n", "\\n").replace("%{http_code}", String(p.code)).replace("%{url_effective}", u).replace("%{redirect_url}", p.to || ""));`);
-  const names = {"private.example.com": ["10.0.0.5"], "mixed.example.com": ["93.184.216.34", "127.0.0.1"], "six.example.com": ["::1"], "mapped.example.com": ["::ffff:192.168.1.1"], "link.example.com": ["fe80::1"], "gone.example.com": null};
+if (p.hang) setInterval(() => {}, 1000); else process.stdout.write((p.body || "") + w.replaceAll("\\\\n", "\\n").replace("%{http_code}", String(p.code)).replace("%{redirect_url}", p.to || ""));`);
+  const names = {"private.example.com": ["10.0.0.5"], "mixed.example.com": ["93.184.216.34", "127.0.0.1"], "six.example.com": ["::1"], "mapped.example.com": ["::ffff:192.168.1.1"], "link.example.com": ["fe80::1"], "gone.example.com": null, "empty.example.com": []};
+  const mkc = () => createComputer({...mk("echo").o, curl: () => ({cmd: process.execPath, pre: [fc]}), lookup: async h => { if (names[h] === null) throw new Error("ENOTFOUND"); return h in names ? names[h] : ["93.184.216.34"]; }});
+  const readSeen = () => { try { return fs.readFileSync(seen, "utf8").trim().split("\n").map(l => JSON.parse(l)); } catch { return []; } };
   const go = async (pages, first, o = {}) => { fs.writeFileSync(web, JSON.stringify(pages)); fs.rmSync(seen, {force: true});
-    const c = createComputer({...mk("echo").o, curl: () => ({cmd: process.execPath, pre: [fc]}), lookup: async h => { if (names[h] === null) throw new Error("ENOTFOUND"); return names[h] || ["93.184.216.34"]; }});
-    const r = o.with ? await o.with(c, first) : await run(c, "curl", [...CURL, first]); let asked = []; try { asked = fs.readFileSync(seen, "utf8").trim().split("\n").map(l => JSON.parse(l)); } catch {} return {...r, asked, urls: asked.map(a => a.at(-1))}; };
+    const c = mkc(); const r = o.with ? await o.with(c, first) : await run(c, "curl", [...CURL, first]); const asked = readSeen(); return {...r, asked, urls: asked.map(a => a.at(-1))}; };
   await t("curl: a page comes back in the shape the page reads, asked for once, without following by itself", async () => {
-    const r = await go({}, "https://jobs.example.com/1"); eq(r.out, "page of https://jobs.example.com/1\n200 https://jobs.example.com/1"); eq(r.code, 0); eq(r.urls, ["https://jobs.example.com/1"]);
-    yes(!r.asked[0].some(x => /L|location/.test(x) && x.startsWith("-")), "no -L"); yes(r.asked[0].join(" ").includes("--resolve jobs.example.com:443:93.184.216.34"), "the address that was checked is the one used");
+    const r = await go({}, "https://jobs.example.com/1"); eq(r.out, "page of https://jobs.example.com/1\n200 "); eq(r.code, 0); eq(r.urls, ["https://jobs.example.com/1"]);
+    yes(!r.asked[0].some(x => /^-[a-zA-Z]*L/.test(x) || x === "--location"), "no -L"); yes(r.asked[0].includes("-g"), "-g: no curl globbing"); yes(r.asked[0].join(" ").includes("--resolve jobs.example.com:443:93.184.216.34"), "the address that was checked is the one used");
   });
-  await t("curl: follows a redirect to another public address, and says where it ended", async () => {
-    const r = await go({"https://a.example.com/": {code: 302, to: "https://b.example.com/x", body: "moved"}}, "https://a.example.com/"); eq(r.out, "page of https://b.example.com/x\n200 https://b.example.com/x"); eq(r.urls.length, 2);
+  await t("curl: a redirect is NOT followed: the page gets the new address and asks again", async () => {
+    const r = await go({"https://a.example.com/": {code: 302, to: "https://b.example.com/x", body: "moved"}}, "https://a.example.com/"); eq(r.out, "moved\n302 https://b.example.com/x"); eq(r.urls, ["https://a.example.com/"]); eq(r.code, 0);
   });
-  await t("curl: never goes on to a private, local or other-port address, nor to a name that leads to one", async () => {
-    for (const to of ["https://192.168.1.10/x", "https://192.168.1.10:8443/x", "https://127.0.0.1/", "https://[::1]/", "https://service.internal/", "https://printer.local/", "https://b.example.com:8443/", "http://b.example.com/", "file:///etc/passwd", "https://u:p@b.example.com/",
-      "https://private.example.com/", "https://mixed.example.com/", "https://six.example.com/", "https://mapped.example.com/", "https://link.example.com/"]){
-      const r = await go({"https://a.example.com/": {code: 302, to}}, "https://a.example.com/"); eq(r.urls, ["https://a.example.com/"], to); yes(r.code !== 0, "ends as failed: " + to); eq(r.out.split("\n").at(-1), "302 https://a.example.com/", to);
-    }
-    const r = await go({}, "https://private.example.com/"); eq(r.urls, [], "the first name too"); yes(r.code !== 0);
+  await t("curl: square brackets in the address are not expanded (-g)", async () => {
+    const u = "https://jobs.example.com/a[1-500].html?x={a,b,c}"; const r = await go({}, u); eq(r.urls, [new URL(u).href]); eq(r.asked.length, 1); yes(r.asked[0].includes("-g"));
   });
-  await t("curl: stops after six redirects; a name that can't be looked up is left to curl", async () => {
-    const pages = {}; for (let i = 0; i < 20; i++) pages["https://a.example.com/" + i] = {code: 301, to: "https://a.example.com/" + (i + 1)};
-    const r = await go(pages, "https://a.example.com/0"); eq(r.urls.length, 7); yes(r.code !== 0); eq((await go({}, "https://gone.example.com/")).urls.length, 1);
+  await t("curl: every address comes through the check: private, local, mixed and mapped answers never start curl", async () => {
+    for (const h of ["private.example.com", "mixed.example.com", "six.example.com", "mapped.example.com", "link.example.com"]){ const r = await go({}, "https://" + h + "/"); eq(r.urls, [], h); eq(r.code, 7, h); eq(r.out, "", h); }
+    for (const u of ["https://192.168.1.10/x", "https://127.0.0.1/", "https://[::1]/", "https://service.internal/", "https://printer.local/", "https://b.example.com:8443/", "http://b.example.com/", "file:///etc/passwd", "https://u:p@b.example.com/"]) refuses(() => mkc().spawn("curl", [...CURL, u], {}, {}), u);
+    eq(readSeen().length, 0);
   });
-  await t("curl: kill() and stopAll() end it, also between two addresses", async () => {
-    for (const how of ["kill", "stopAll"]){ const r = await go({"https://a.example.com/": {code: 302, to: "https://b.example.com/"}, "https://b.example.com/": {hang: true}}, "https://a.example.com/", {with: (c, u) => new Promise(res => { let h; h = c.spawn("curl", [...CURL, u], {}, {onExit: code => res({code})}); h.end(); setTimeout(() => how === "kill" ? h.kill() : c.stopAll(), 700); })}); yes(r.code !== 0, how); }
+  await t("curl: a name that can't be looked up (or comes back empty) ends with exit code 6 and curl is never started", async () => {
+    for (const h of ["gone.example.com", "empty.example.com"]){ const r = await go({}, "https://" + h + "/"); eq(r.code, 6, h); eq(r.urls, [], h); eq(r.error, null); }
+  });
+  await t("curl: kill() and stopAll() and stopCurl() end it", async () => {
+    for (const how of ["kill", "stopAll", "stopCurl"]){ const r = await go({"https://a.example.com/": {hang: true}}, "https://a.example.com/", {with: (c, u) => new Promise(res => { let h; h = c.spawn("curl", [...CURL, u], {}, {onExit: code => res({code})}); h.end(); setTimeout(() => how === "kill" ? h.kill() : c[how](), 700); })}); yes(r.code !== 0, how); eq(r.urls.length, 1, how); }
+  });
+  await t("curl: stopCurl() ends curl runs and leaves a Claude run alone", async () => {
+    fs.writeFileSync(web, JSON.stringify({"https://a.example.com/": {hang: true}})); const c = createComputer({...mk("sleep").o, curl: () => ({cmd: process.execPath, pre: [fc]}), lookup: async () => ["93.184.216.34"]});
+    let curlOver = false; const h = c.spawn("curl", [...CURL, "https://a.example.com/"], {}, {onExit: () => { curlOver = true; }}); let claudeOver = false;
+    const k = c.spawn("claude", ["-p", "--tools=", "--", "x"], {}, {onExit: () => { claudeOver = true; }}); await sleep(600); await c.stopCurl(); await sleep(200);
+    yes(curlOver, "curl ended"); yes(!claudeOver, "claude kept going"); await k.kill(); void h;
+  });
+  await t("curl: at most 8 at once, the rest wait their turn", async () => {
+    fs.writeFileSync(web, JSON.stringify(Object.fromEntries(Array.from({length: 12}, (_, i) => ["https://h" + i + ".example.com/", {hang: true}])))); fs.rmSync(seen, {force: true}); const c = mkc();
+    for (let i = 0; i < 12; i++) c.spawn("curl", [...CURL, `https://h${i}.example.com/`], {}, {});
+    await sleep(1500); eq(readSeen().length, 8, "eight started"); await c.stopAll(); await sleep(200);
+    eq(readSeen().length, 8, "none of the waiting ones started after they were ended");
+  });
+  await t("curl: a waiting one starts when a place is free", async () => {
+    fs.writeFileSync(web, JSON.stringify(Object.fromEntries([...Array.from({length: 8}, (_, i) => ["https://h" + i + ".example.com/", {hang: true}]), ["https://last.example.com/", {code: 200, body: "last"}]]))); fs.rmSync(seen, {force: true}); const c = mkc(); const hs = [];
+    for (let i = 0; i < 8; i++) hs.push(c.spawn("curl", [...CURL, `https://h${i}.example.com/`], {}, {}));
+    const last = run(c, "curl", [...CURL, "https://last.example.com/"]); await sleep(700); eq(readSeen().length, 8, "the ninth waits"); await hs[0].kill(); const r = await last; eq(r.out, "last\n200 "); await c.stopAll();
+  });
+  await t("curl: 400 in ten minutes, then it refuses", async () => {
+    const c = mkc(); for (let i = 0; i < 400; i++) c.spawn("curl", [...CURL, "https://empty.example.com/" + i], {}, {}); refuses(() => c.spawn("curl", [...CURL, "https://empty.example.com/x"], {}, {}), "the 401st");
+    await sleep(100); refuses(() => c.spawn("curl", [...CURL, "https://empty.example.com/y"], {}, {}), "still, a moment later");
+  });
+  await t("curl: ends after 15 seconds in all", async () => {
+    const t0 = Date.now(); const r = await go({"https://a.example.com/": {hang: true}}, "https://a.example.com/"); const took = Date.now() - t0; eq(r.code, 28); yes(took > 13000 && took < 18000, "took " + took);
   });
 }
 await t("spawn refuses names that are not claude, chrome or curl, and paths", () => {
@@ -518,7 +645,7 @@ await t("mcp serve: text that is not a string is refused, a line over the size l
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 for (const stubborn of [false, true]) await t("kill() ends the whole process tree" + (stubborn ? " (even a child that ignores the stop signal)" : ""), async () => {
   const pids = path.join(work, "pids" + stubborn); const {c} = mk("tree", {PIDS: pids, ...(stubborn ? {STUBBORN: "1"} : {})}); let out = "";
-  const h = c.spawn("claude", ["-p", "--", "x"], {}, {onOut: s => out += s}); for (let i = 0; i < 100 && !out.includes("ready"); i++) await sleep(50);
+  const h = c.spawn("claude", ["-p", "--tools=", "--", "x"], {}, {onOut: s => out += s}); for (let i = 0; i < 100 && !out.includes("ready"); i++) await sleep(50);
   const [p, k] = fs.readFileSync(pids, "utf8").split(" ").map(Number); yes(alive(p) && alive(k), "both running");
   const t0 = Date.now(); await h.kill(); await sleep(100); yes(!alive(p), "parent gone"); yes(!alive(k), "child gone"); yes(Date.now() - t0 < 5000, "took " + (Date.now() - t0));
 });
@@ -528,7 +655,7 @@ await t("stopAll() ends every run's whole tree, and busy() counts only runs with
   const script2 = path.join(work, "wrap.mjs"); fs.writeFileSync(script2, `process.env.PIDS = process.env.PIDS + (process.argv.includes("--chrome") ? "-chrome" : "-plain"); await import(${JSON.stringify(pathToFileURL(script).href)});`);
   const c2 = createComputer({...a.o, claude: () => ({cmd: process.execPath, pre: [script2]}), env: {...a.o.env, PIDS: path.join(work, "run")}});
   eq(c2.busy(), 0);
-  const h1 = c2.spawn("claude", ["-p", "--", "plain"], {}, {}), h2 = c2.spawn("claude", page.runChromeNew, {}, {}), h3 = c2.spawn("claude", page.runChrome, {}, {});
+  const h1 = c2.spawn("claude", ["-p", "--tools=", "--", "plain"], {}, {}), h2 = c2.spawn("claude", page.runChromeNew, {}, {}), h3 = c2.spawn("claude", page.runChrome, {}, {});
   for (let i = 0; i < 100 && !(fs.existsSync(path.join(work, "run-chrome")) && fs.existsSync(path.join(work, "run-plain"))); i++) await sleep(50);
   eq(c2.busy(), 2, "two chrome runs, one plain"); yes(h1.pid && h2.pid && h3.pid);
   const pids = [...fs.readFileSync(path.join(work, "run-chrome"), "utf8").split(" "), ...fs.readFileSync(path.join(work, "run-plain"), "utf8").split(" ")].map(Number);
@@ -666,6 +793,31 @@ await t("settings feed the file rules: the picked log is used as the person's ch
   const c = createComputer({...mk("echo").o, settings: s}); eq(await c.fs.readFile(path.join(picked, "outreach.csv"), "utf8"), "x"); await refusesA(() => c.fs.readFile(path.join(picked, "secret.txt"), "utf8"));
   s.clear("log"); await refusesA(() => c.fs.readFile(path.join(picked, "outreach.csv"), "utf8"));
 });
+
+// what the app saves under ~/.worklaude is private to this person (not on Windows)
+if (process.platform !== "win32"){
+  const mode = f => fs.statSync(f).mode & 0o777;
+  await t("files: new files in .worklaude are 0600, folders it makes are 0700, an old open file and the folder are tightened", async () => {
+    const h = fs.mkdtempSync(path.join(base, "priv-")), w = path.join(h, ".worklaude"); fs.mkdirSync(w, {mode: 0o755}); fs.chmodSync(w, 0o755);
+    fs.writeFileSync(path.join(w, "old.txt"), "x"); fs.chmodSync(path.join(w, "old.txt"), 0o644);
+    const c = createComputer({...mk("echo").o, home: h}); eq(mode(w), 0o700, "the folder is tightened at start");
+    await c.fs.writeFile(path.join(w, "new.txt"), "secret"); eq(mode(path.join(w, "new.txt")), 0o600, "new file");
+    await c.fs.writeFile(path.join(w, "old.txt"), "again"); eq(mode(path.join(w, "old.txt")), 0o600, "old file written again");
+    await c.fs.writeFile(path.join(w, "bytes.bin"), new Uint8Array([1, 2]), undefined); eq(mode(path.join(w, "bytes.bin")), 0o600);
+    await c.fs.mkdir(path.join(w, "a", "b"), {recursive: true}); eq(mode(path.join(w, "a")), 0o700, "folder"); eq(mode(path.join(w, "a", "b")), 0o700, "inner folder");
+    fs.writeFileSync(path.join(w, "src.txt"), "s", {mode: 0o644}); await c.fs.copyFile(path.join(w, "src.txt"), path.join(w, "a", "copy.txt")); eq(mode(path.join(w, "a", "copy.txt")), 0o600, "copy");
+    await c.fs.writeFile(path.join(w, "a", "deep.txt"), "d"); eq(mode(path.join(w, "a", "deep.txt")), 0o600);
+  });
+  await t("files: the folder that starts a run is made 0700, and a symlink named .worklaude is not followed by the tightening", async () => {
+    const h = fs.mkdtempSync(path.join(base, "priv-")); const c = createComputer({...mk("echo").o, home: h}); await run(c, "claude", ["auth", "status"]); eq(mode(path.join(h, ".worklaude")), 0o700);
+    const h2 = fs.mkdtempSync(path.join(base, "priv-")), far = path.join(h2, "far"); fs.mkdirSync(far, {mode: 0o755}); fs.chmodSync(far, 0o755); fs.symlinkSync(far, path.join(h2, ".worklaude")); createComputer({...mk("echo").o, home: h2}); eq(mode(far), 0o755, "left alone");
+  });
+  await t("files: files outside .worklaude (the person's own log) keep the mode they have", async () => {
+    const d = fs.mkdtempSync(path.join(base, "own-")), f = path.join(d, "my log.csv"); fs.writeFileSync(f, "a\n"); fs.chmodSync(f, 0o644);
+    const c = createComputer({...mk("echo").o, settings: {get: () => ({applicationsCsv: f, notesFile: ""})}}); await c.fs.writeFile(f, "b\n"); eq(mode(f), 0o644); eq(fs.readFileSync(f, "utf8"), "b\n");
+    await c.fs.copyFile(f, path.join(WL, "log-copy.csv")); eq(mode(path.join(WL, "log-copy.csv")), 0o600); eq(mode(f), 0o644);
+  });
+}
 
 fs.rmSync(base, {recursive: true, force: true});
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");

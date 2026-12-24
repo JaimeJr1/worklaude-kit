@@ -13,42 +13,70 @@ const CTRL = /[\u0000-\u001f\u007f]/;
 // ---- claude -------------------------------------------------------------------------------------------------------
 const SID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/; // never starts with - (would read as a flag)
 const oneOf = (...l) => v => l.includes(v);
-const EDIT = /^Edit\(\.\/[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*(?:\/\*\*)?\)$/; // inside the run's folder, never the folder as a whole
-const ALLOW_TOOLS = new Set(["mcp__claude-in-chrome", "Read(./**)", "WebSearch", "Skill"]);
-const DENY_TOOLS = new Set(["Bash", "NotebookEdit", "WebFetch", "WebSearch", "RemoteTrigger", "Skill", "Task", "Agent", "PowerShell", "Read", "Write", "Edit", "Glob", "Grep", "mcp__claude-in-chrome"]);
+const EDIT = /^Edit\(\.\/[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\)$/; // one exact file inside the run's folder, never a folder
+// Claude in Chrome's tools, one by one. The whole server name, and the five that read the page's scripts, console, network or make files, are never allowed.
+const CHROME = "mcp__claude-in-chrome__";
+const CHROME_OK = ["tabs_context_mcp", "tabs_create_mcp", "tabs_close_mcp", "navigate", "computer", "find", "read_page", "get_page_text", "form_input", "file_upload", "browser_batch", "list_connected_browsers", "select_browser", "switch_browser"];
+const CHROME_NO = ["javascript_tool", "upload_image", "gif_creator", "read_console_messages", "read_network_requests"];
+const BUILTIN = new Set(["Read", "Edit", "Write", "WebSearch", "Skill"]);
+const allowOk = t => t === "Read(./**)" || t === "WebSearch" || t === "Skill" || EDIT.test(t) || (t.startsWith(CHROME) && CHROME_OK.includes(t.slice(CHROME.length)));
+const DENY_TOOLS = new Set(["Bash", "NotebookEdit", "WebFetch", "WebSearch", "RemoteTrigger", "Skill", "Task", "Agent", "PowerShell", "Read", "Write", "Edit", "Glob", "Grep", "mcp__claude-in-chrome",
+  ...CHROME_OK.concat(CHROME_NO).map(n => CHROME + n)]);
 const list = (ok, max) => v => { const l = v.split(","); return l.length <= max && l.every(ok); };
+// --tools: which built-in tools exist at all. Skill and WebSearch only alone: never next to file access.
+const toolsOk = v => { const l = v.split(","); return l.length <= 3 && new Set(l).size === l.length && l.every(x => BUILTIN.has(x)) && (l.length === 1 || !l.some(x => x === "Skill" || x === "WebSearch")); };
 const FLAGS = new Map([ // flag -> null (no value) or a check of the value that follows it as its own argument
   ["--chrome", null], ["--verbose", null], ["--strict-mcp-config", null],
   ["--resume", v => SID.test(v)], ["--cloud", v => SID.test(v)],
   ["--model", oneOf("sonnet", "haiku")], ["--output-format", oneOf("json", "stream-json")],
   ["--max-turns", v => /^[1-9]\d?$/.test(v)], ["--permission-mode", oneOf("dontAsk")],
-  ["--allowedTools", list(t => ALLOW_TOOLS.has(t) || EDIT.test(t), 8)],
-  ["--disallowedTools", list(t => DENY_TOOLS.has(t), 20)],
+  ["--tools", toolsOk],
+  ["--allowedTools", list(allowOk, 30)],
+  ["--disallowedTools", list(t => DENY_TOOLS.has(t), 40)],
 ]);
+const LITERALS = ["--tools=", "--setting-sources="]; // the only flags that carry their value in the same word
 // Shapes: `auth status`, `mcp serve`, or `-p <flags> -- <one text>`. Flags once each, values exact, no --flag=value
-// (the one exception is the literal `--tools=`), and the text is always the single argument after `--`.
+// (the exceptions are the two literals above), and the text is always the single argument after `--`.
+// A -p run is an allowlist: none of the person's settings (--setting-sources=), only the tools it names, and it never asks for permission.
+// A cloud run only talks to the cloud and keeps the person's user settings, as it needs the login.
 export function claudeArgs(args){
   if (!Array.isArray(args) || args.length > 40 || args.some(a => !str(a) || a.includes("\0"))) no("Claude Code can't be started like that.");
   if (args.length === 2 && args[0] === "auth" && args[1] === "status") return ["auth", "status"];
   if (args.length === 2 && args[0] === "mcp" && args[1] === "serve") return ["mcp", "serve"];
   if (args[0] !== "-p") no("Claude Code can't be started like that.");
-  const out = ["-p", "--setting-sources", "user"], seen = new Set(); let i = 1; // files in the run's folder are never a source of settings
+  const flags = [], seen = new Set(), val = new Map(); let i = 1;
   for (; i < args.length && args[i] !== "--"; i++){
     const a = args[i];
     if (seen.has(a)) no("An option was given twice.");
-    if (a === "--tools="){ seen.add(a); out.push(a); continue; }
+    if (LITERALS.includes(a)){ seen.add(a); flags.push(a); continue; }
     const check = FLAGS.get(a);
     if (check === undefined) no("That option isn't allowed.");
-    seen.add(a); out.push(a);
-    if (check){ const v = args[++i]; if (!str(v) || !check(v)) no("That option's value isn't allowed."); out.push(v); }
+    seen.add(a); flags.push(a);
+    if (check){ const v = args[++i]; if (!str(v) || !check(v)) no("That option's value isn't allowed."); val.set(a, v); flags.push(v); }
   }
   if (args[i] !== "--" || args.length !== i + 2) no("The message has to follow -- as one piece of text.");
-  if (!seen.has("--tools=") && !seen.has("--cloud")){ // the person's own settings may allow Bash and PowerShell everywhere: switch them off here
+  const text = args[i + 1];
+  if (seen.has("--cloud")){ // nothing here but the cloud session, its answer format and its size
+    if (flags.some(f => LITERALS.includes(f)) || ["--tools", "--allowedTools", "--disallowedTools", "--chrome", "--resume", "--permission-mode", "--strict-mcp-config"].some(f => seen.has(f))) no("That option isn't allowed.");
+    return ["-p", "--setting-sources", "user", ...flags, "--", text];
+  }
+  if (seen.has("--tools=") === seen.has("--tools")) no("Say which tools the run has."); // exactly one of the two
+  const tools = seen.has("--tools") ? val.get("--tools").split(",") : [];
+  if (seen.has("--allowedTools")){
+    for (const t of val.get("--allowedTools").split(",")){
+      if (t.startsWith(CHROME)){ if (!seen.has("--chrome")) no("That tool needs Chrome."); }
+      else if (!tools.includes(t.startsWith("Edit(") ? "Edit" : t.startsWith("Read(") ? "Read" : t)) no("That tool isn't one the run has.");
+    }
+  }
+  const out = ["-p", "--setting-sources=", ...flags.filter(f => f !== "--setting-sources=")];
+  if (!seen.has("--strict-mcp-config")) out.push("--strict-mcp-config");
+  if (!seen.has("--permission-mode")) out.push("--permission-mode", "dontAsk");
+  if (!seen.has("--tools=")){ // the person's own settings may allow Bash and PowerShell everywhere: switch them off here
     const at = out.indexOf("--disallowedTools");
     if (at < 0) out.push("--disallowedTools", "Bash,PowerShell");
     else { const have = out[at + 1].split(","); out[at + 1] = [...have, ...["Bash", "PowerShell"].filter(t => !have.includes(t))].join(","); }
   }
-  return [...out, "--", args[i + 1]];
+  return [...out, "--", text];
 }
 
 // ---- the lines written to `claude mcp serve` -----------------------------------------------------------------------
@@ -100,13 +128,44 @@ const TRIG = /^trig_[A-Za-z0-9]{1,64}$/;
 const NAME = /^[A-Za-z0-9._ -]{1,64}$/;
 // What the page sends about a routine: these keys and no others, and a new one is off, in the cloud, with the tools setup gives it.
 const ROUTINE_TOOLS = new Set(["Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch"]); // src/js/16-wizard-logic.js
+const CONN_KEYS = ["connector_uuid", "name", "permitted_tools", "tool_policy_overrides", "clear_tool_policy_overrides", "transport_type", "url"];
+const CONN_NAMES = ["googledrive", "gmail", "googlecalendar"];
+const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,99}$/;
+// Strings at most 500 characters, lists at most 60 items, nothing nested deeper than 4 levels.
+function small(v, d = 0){
+  if (str(v)) return v.length <= 500;
+  if (v === null || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) return true;
+  if (d >= 4) return false;
+  if (Array.isArray(v)) return v.length <= 60 && v.every(x => small(x, d + 1));
+  return plain(v) && Object.keys(v).length <= 60 && Object.entries(v).every(([k, x]) => k.length <= 500 && small(x, d + 1));
+}
+// Which connectors the daily search may use: Drive, Gmail and Calendar, each once, with a public https address.
+function connections(a){
+  if (!Array.isArray(a) || a.length < 1 || a.length > 3) return false;
+  const names = new Set();
+  for (const c of a){
+    if (!only(c, CONN_KEYS) || !["connector_uuid", "name", "url"].every(k => str(c[k]) && c[k])) return false;
+    if (!Object.values(c).every(v => small(v))) return false;
+    try { parseHttps(c.url, false); } catch { return false; }
+    const n = c.name.replace(/[^\p{L}]/gu, "").toLowerCase();
+    if (!CONN_NAMES.includes(n) || names.has(n)) return false;
+    names.add(n);
+  }
+  return true;
+}
 function routineBody(b, act){
-  if (!only(b, ["name", "cron_expression", "enabled", "job_config"]) || !Object.keys(b).length) return false;
+  if (!only(b, ["name", "cron_expression", "enabled", "job_config", "mcp_connections"]) || !Object.keys(b).length) return false;
   if ("name" in b && !(str(b.name) && b.name.length <= 200)) return false;
   if ("cron_expression" in b && !(str(b.cron_expression) && b.cron_expression.length <= 200)) return false;
   if ("enabled" in b && typeof b.enabled !== "boolean") return false;
   if ("job_config" in b && !(only(b.job_config, ["ccr"]) && plain(b.job_config.ccr))) return false;
-  if (act === "update") return true; // an older shortlist's steps: the rest goes back as Claude gave it
+  if (act === "update"){ // an older shortlist's steps: the rest goes back as Claude gave it
+    if ("mcp_connections" in b && !connections(b.mcp_connections)) return false;
+    const sc = b.job_config && b.job_config.ccr.session_context;
+    if (plain(sc) && "disallowed_tools" in sc && !(Array.isArray(sc.disallowed_tools) && sc.disallowed_tools.length <= 120 && sc.disallowed_tools.every(t => str(t) && TOOL_NAME.test(t)))) return false;
+    return true;
+  }
+  if ("mcp_connections" in b) return false; // a new routine never gets connectors
   const c = b.job_config && b.job_config.ccr, s = c && c.session_context, ev = c && c.events;
   return b.enabled === false && !!c && only(c, ["environment_id", "session_context", "events"]) && only(s, ["model", "allowed_tools"])
     && Array.isArray(s.allowed_tools) && s.allowed_tools.every(t => ROUTINE_TOOLS.has(t)) && Array.isArray(ev) && ev.length === 1;
@@ -165,14 +224,15 @@ export function notifyArgs(kind, n){
   return {title: "Your first internships are here", body: n === 0 ? "Open the app to see them." : n === 1 ? "1 internship fits you. Open the app to see it." : n + " internships fit you. Open the app to see them."};
 }
 
-// The only curl the page runs (src/js/04-job-links.js): one https address, nothing else.
-const CURL_FIXED = ["-sL", "-m", "15", "--max-redirs", "6", "--proto", "=https", "--proto-redir", "=https", "-A", "Mozilla/5.0", "-w", "\\n%{http_code} %{url_effective}"];
+// The only curl the page runs (src/js/04-job-links.js): one https address, one request. curl follows no redirect (the page
+// asks again for each one, so every stop comes through here), and -g keeps [ ] { } in the address from becoming many requests.
+const CURL_FIXED = ["-g", "-s", "-m", "15", "--proto", "=https", "-A", "Mozilla/5.0", "-w", "\\n%{http_code} %{redirect_url}"];
 export function curlArgs(args){
   if (!Array.isArray(args) || args.length !== CURL_FIXED.length + 1 || CURL_FIXED.some((x, i) => args[i] !== x)) no("That check isn't allowed.");
-  return [...CURL_FIXED, parseHttps(args[CURL_FIXED.length], false).href];
+  const raw = args[CURL_FIXED.length];
+  if (!str(raw) || raw.length > 2000) no("That check isn't allowed.");
+  return [...CURL_FIXED, parseHttps(raw, false).href];
 }
-// Where a redirect may lead: the same rules as for the first address.
-export const nextHop = raw => parseHttps(raw, false).href;
 // An address in somebody's home or office network, or this computer itself. Anything that isn't plainly public counts as one.
 const PRIVATE = new net.BlockList();
 for (const [a, n] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3]]) PRIVATE.addSubnet(a, n, "ipv4");

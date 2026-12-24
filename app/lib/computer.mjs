@@ -19,6 +19,12 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
   const P = (p, how) => rules.filePath(p, how, ctx);
   const running = new Set();
 
+  // ---- what the app saves in ~/.worklaude is for this person only: files 0600, folders 0700 (not on Windows) ----
+  const wlDir = path.join(home, ".worklaude");
+  const inWl = r => { if (win) return false; try { const b = fs.realpathSync.native(wlDir); return r === b || r.startsWith(b + path.sep); } catch { return false; } };
+  const lock = (r, mode) => { if (inWl(r)) try { fs.chmodSync(r, mode); } catch {} };
+  if (!win) try { if (fs.lstatSync(wlDir).isDirectory()) fs.chmodSync(wlDir, 0o700); } catch {} // an older version made it open to others
+
   // ---- files ----
   const enc = e => e === undefined || e === "utf8" ? "utf8" : e === "base64" ? "base64" : (() => { throw new WlError("bad_input", "Unknown encoding."); })();
   const bool = v => v === undefined ? false : typeof v === "boolean" ? v : (() => { throw new WlError("bad_input", "Expected true or false."); })();
@@ -35,12 +41,12 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
       else if (data instanceof Uint8Array) buf = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
       else throw new WlError("bad_input", "Expected text or bytes.");
       if (buf.length > MAX_FILE) throw new WlError("too_big", "That is too big to save.");
-      await fs.promises.writeFile(r, buf);
+      await fs.promises.writeFile(r, buf, {mode: 0o600}); lock(r, 0o600); // the mode only counts for a new file: an old one is tightened
     },
     async rm(p, o){ const r = P(p, "rm"), x = o || {}; await fs.promises.rm(r, {recursive: bool(x.recursive), force: bool(x.force)}); },
-    async mkdir(p, o){ const r = P(p, "mkdir"); await fs.promises.mkdir(r, {recursive: bool((o || {}).recursive)}); },
+    async mkdir(p, o){ const r = P(p, "mkdir"); await fs.promises.mkdir(r, {recursive: bool((o || {}).recursive), mode: 0o700}); },
     async readdir(p){ return (await fs.promises.readdir(P(p, "list"), {withFileTypes: true})).map(d => ({name: d.name, isDirectory: d.isDirectory()})); },
-    async copyFile(from, to){ const a = P(from, "read"), b = P(to, "write"); await fs.promises.copyFile(a, b); },
+    async copyFile(from, to){ const a = P(from, "read"), b = P(to, "write"); await fs.promises.copyFile(a, b); lock(b, 0o600); },
   };
 
   // ---- programs the app finds itself ----
@@ -63,41 +69,44 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
   const curlCmd = curl || (() => ({cmd: win ? path.join(E.SystemRoot || E.SYSTEMROOT || "C:\\Windows", "System32", "curl.exe") : process.platform === "darwin" ? "/usr/bin/curl" : "curl", pre: []}));
 
   // ---- curl ----
-  // One address at a time: curl doesn't follow a redirect by itself. Each stop is checked like the first address, the name
-  // is looked up here, and curl gets that answer, so a job link can't lead to something in the person's own network.
+  // One request per call, and curl never follows a redirect: the page reads the redirect address and asks again, so every
+  // stop comes through the same check. The name is looked up here, a private answer is refused, and curl is told to use
+  // that answer. No answer at all: curl doesn't start (it would look the name up itself, past the check).
+  // At most 8 at once (the rest wait their turn) and at most 400 in ten minutes.
   const find = lookup || (async h => (await dns.promises.lookup(h, {all: true})).map(x => x.address));
+  const WAIT = [], started = []; let active = 0;
+  const next = () => { while (active < 8 && WAIT.length) WAIT.shift()(); };
   function runCurl(args, cb){
     const c = curlCmd(); if (!c) throw new WlError("no_curl", "curl isn't available.");
-    const first = rules.curlArgs(args).at(-1), end = Date.now() + 15000, e = {chrome: false, over: false, child: null};
+    const url = rules.curlArgs(args).at(-1), now = Date.now(), end = now + 15000, e = {chrome: false, over: false, child: null, curl: true};
+    while (started.length && started[0] < now - 600000) started.shift();
+    if (started.length >= 400) throw new WlError("not_allowed", "Too many checks for now. Try again in a few minutes.");
+    started.push(now);
     const safe = (fn, ...a) => { try { if (fn) fn(...a); } catch (err){ log("callback failed: " + (err && err.code || "error")); } };
     e.done = new Promise(res => { e.finish = res; }); running.add(e);
-    const stop = (out, code, signal) => { if (e.over) return; e.over = true; running.delete(e); if (out) safe(cb.onOut, out); e.finish(); safe(cb.onExit, code, signal || null); };
-    const once = async url => {
-      const h = new URL(url).hostname; let ips = []; try { ips = await find(h); } catch {} // not found: curl says so itself
+    let slot = false, timer = null;
+    const stop = (out, code, signal) => {
+      if (e.over) return; e.over = true; running.delete(e); clearTimeout(timer);
+      const at = WAIT.indexOf(e.go); if (at >= 0) WAIT.splice(at, 1);
+      if (slot){ slot = false; active--; next(); }
+      if (out) safe(cb.onOut, out); e.finish(); safe(cb.onExit, code, signal || null);
+    };
+    const once = async () => {
+      const h = new URL(url).hostname; let ips = []; try { ips = await find(h); } catch {}
       if (e.over) return null;
-      if (ips.some(ip => !rules.publicAddress(ip))) return {no: true};
-      const pin = ips.length ? ["--resolve", `${h}:443:${ips.map(ip => ip.includes(":") ? `[${ip}]` : ip).join(",")}`] : [];
+      if (!Array.isArray(ips) || !ips.length) return {code: 6, out: ""}; // as curl says it for a name it can't find
+      if (ips.some(ip => !rules.publicAddress(ip))) return {code: 7, out: ""};
       return new Promise(res => {
-        const child = e.child = cp.spawn(c.cmd, [...(c.pre || []), "-s", "-m", String(Math.max(1, Math.ceil((end - Date.now()) / 1000))), "--proto", "=https", "-A", "Mozilla/5.0", ...pin, "-w", "\\n%{http_code} %{url_effective}\\n%{redirect_url}", url], {env: E, stdio: ["ignore", "pipe", "ignore"], windowsHide: true, shell: false});
+        const child = e.child = cp.spawn(c.cmd, [...(c.pre || []), "-g", "-s", "-m", String(Math.max(1, Math.ceil((end - Date.now()) / 1000))), "--proto", "=https", "-A", "Mozilla/5.0", "--resolve", `${h}:443:${ips.map(ip => ip.includes(":") ? `[${ip}]` : ip).join(",")}`, "-w", "\\n%{http_code} %{redirect_url}", url], {env: E, stdio: ["ignore", "pipe", "ignore"], windowsHide: true, shell: false});
         const dec = new StringDecoder("utf8"); let head = "", tail = "";
-        const add = t => { if (head.length < 5e6) head += t; else tail = (tail + t).slice(-20000); };
-        child.stdout.on("data", d => add(dec.write(d))); child.on("error", () => res(null)); child.on("close", code => { add(dec.end()); res({code, out: head + tail}); });
+        const add = t => { if (head.length < 5e6) head += t; else tail = (tail + t).slice(-20000); }; // the last line stays whatever the page was
+        child.stdout.on("data", d => add(dec.write(d))); child.on("error", () => res({code: 2, out: ""})); child.on("close", code => { add(dec.end()); res({code, out: head + tail}); });
       });
     };
-    (async () => {
-      let url = first, last = "";
-      for (let hop = 0; hop < 7; hop++){
-        if (Date.now() >= end) return stop(last, 28);
-        const r = await once(url);
-        if (e.over) return;
-        if (!r) return stop(last, 2);
-        if (r.no) return stop(last, 7);
-        const cut = r.out.lastIndexOf("\n"), to = r.out.slice(cut + 1).trim(); last = r.out.slice(0, Math.max(0, cut));
-        if (r.code !== 0 || !to) return stop(last, r.code === null ? 1 : r.code);
-        try { url = rules.nextHop(to); } catch { return stop(last, 1); }
-      }
-      stop(last, 47); // too many redirects, as curl says it
-    })().catch(() => stop("", 1));
+    e.go = () => { if (e.over) return; slot = true; active++; once().then(r => { if (r) stop(r.out, r.code === null ? 1 : r.code); }).catch(() => stop("", 1)); };
+    timer = setTimeout(() => { const k = e.child; stop("", 28); if (k && k.exitCode === null) k.kill("SIGKILL"); }, Math.max(1, end - Date.now())); // 15 seconds in all, waiting included
+    timer.unref();
+    if (active < 8) e.go(); else WAIT.push(e.go);
     e.kill = async () => { const k = e.child; stop("", null, "SIGTERM"); if (k && k.exitCode === null){ const gone = new Promise(r => k.once("close", r)); k.kill("SIGKILL"); await Promise.race([gone, new Promise(r => setTimeout(r, 2000).unref())]); } };
     return {pid: undefined, write: async () => {}, end: async () => {}, kill: e.kill};
   }
@@ -115,7 +124,7 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
       argv = rules.chromeArgs(args, home); cmd = c.bin; pre = c.pre || [];
     } else throw new WlError("not_allowed", "That program isn't allowed.");
     let cwd;
-    if (o.cwd === undefined || o.cwd === null || o.cwd === ""){ cwd = path.join(home, ".worklaude"); fs.mkdirSync(cwd, {recursive: true}); if (name === "claude") cwd = P(cwd, "cwd"); }
+    if (o.cwd === undefined || o.cwd === null || o.cwd === ""){ cwd = path.join(home, ".worklaude"); fs.mkdirSync(cwd, {recursive: true, mode: 0o700}); if (name === "claude") cwd = P(cwd, "cwd"); }
     else cwd = P(o.cwd, "cwd");
 
     if (name === "chrome"){ // Chrome never sees the page's own file: it prints a harmless copy, in a folder the page can't reach
@@ -244,5 +253,6 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
     fs: files, spawn, host,
     busy: () => [...running].filter(e => e.chrome).length,
     stopAll: () => Promise.all([...running].map(e => e.kill())).then(() => {}),
+    stopCurl: () => Promise.all([...running].filter(e => e.curl).map(e => e.kill())).then(() => {}), // the page that asked is gone
   };
 }
