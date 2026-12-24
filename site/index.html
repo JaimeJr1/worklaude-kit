@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Workamigo: internships that fit you, with the forms filled in</title>
+<meta name="description" content="Workamigo is a free app for Mac and Windows. Every day it finds internships that match your CV, and Claude fills in each application form. You always press Submit yourself.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Workamigo: internships that fit you, with the forms filled in">
+<meta property="og:description" content="A free app for Mac and Windows. It finds internships that match your CV every day, and Claude fills in the forms. You press Submit.">
+<meta property="og:image" content="og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Workamigo logo and name">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="font/font.css">
+<link rel="stylesheet" href="style.css">
+<script src="page.js" defer></script>
+</head>
+<body>
+
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="gp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f8f63"/><stop offset="1" stop-color="#1d6b45"/></linearGradient>
+    <symbol id="logo" viewBox="100 100 824 824">
+      <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#gp)"/>
+      <path d="M352 246 H588 L716 374 V722 a56 56 0 0 1 -56 56 H364 a56 56 0 0 1 -56 -56 V290 a44 44 0 0 1 44 -44 Z" fill="#fff"/>
+      <path d="M588 246 L716 374 H632 a44 44 0 0 1 -44 -44 Z" fill="#bfe3cf"/>
+      <circle cx="430" cy="470" r="34" fill="#17392a"/><circle cx="594" cy="470" r="34" fill="#17392a"/>
+      <path d="M416 604 L492 676 L622 562" fill="none" stroke="#f0653a" stroke-width="54" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="top wrap">
+  <a class="brand" href="./" aria-label="Workamigo, back to the top of this page">
+    <svg width="36" height="36" aria-hidden="true" focusable="false"><use href="#logo"/></svg>
+    <span>Workamigo</span>
+  </a>
+</header>
+
+<main>
+
+<section class="hero wrap" aria-labelledby="top-title">
+  <div class="hero-text">
+    <h1 id="top-title">Internships that fit you, with the forms filled in</h1>
+    <p class="lead">Every day Workamigo finds open internships that match your CV. You pick the ones you like, Claude fills in each form, and you press Submit.</p>
+
+    <div class="get" id="get">
+      <!-- The two download links live here, and only here: the script reads them from this list. -->
+      <ul class="both" data-for="both">
+        <li><a class="btn" data-os="mac" href="https://github.com/Workamigo/workamigo.github.io/releases/latest/download/Workamigo.dmg">Download for Mac</a></li>
+        <li><a class="btn" data-os="windows" href="https://github.com/Workamigo/workamigo.github.io/releases/latest/download/Workamigo-Setup.exe">Download for Windows</a></li>
+      </ul>
+
+      <div class="one" data-for="one" hidden>
+        <a class="btn big" id="big" href="#get"></a>
+        <p class="meta" id="filemeta" hidden></p>
+        <p class="other"><a id="other" href="#get"></a></p>
+      </div>
+
+      <div class="phone" data-for="phone" hidden>
+        <h2>Open this page on your computer</h2>
+        <p>Workamigo is for Mac and Windows computers. Send yourself this address, then open it on your computer to download.</p>
+        <button type="button" class="btn" id="share">Copy the address</button>
+        <p class="meta" id="shared" role="status"></p>
+      </div>
+
+      <p class="free"><strong>Free.</strong> You need a paid Claude plan and a Google account.</p>
+    </div>
+  </div>
+
+  <div class="pic pic-hero f-terra" aria-hidden="true">
+    <div class="tile"><svg width="76" height="76" focusable="false"><use href="#logo"/></svg></div>
+    <div class="paper">
+      <p class="ptitle">Internships for you</p>
+      <ul class="jobs">
+        <li class="job a1"><i class="lg c-violet">E</i><span><b>Example Robotics</b><small>Software intern</small></span><em class="tk"></em></li>
+        <li class="job a2"><i class="lg c-blue">M</i><span><b>Made-up Cloud</b><small>Data intern</small></span><em class="tk"></em></li>
+        <li class="job a3"><i class="lg c-teal">S</i><span><b>Sample Motors</b><small>Firmware intern</small></span><em class="tk"></em></li>
+        <li class="job a4"><i class="lg c-pink">F</i><span><b>Fake Finance</b><small>Web intern</small></span><em class="tk"></em></li>
+      </ul>
+      <p class="pmore">and more</p>
+    </div>
+  </div>
+</section>
+
+<section class="need wrap" aria-labelledby="need-title">
+  <h2 id="need-title">What you need</h2>
+  <ul class="cards">
+    <li><b>A paid Claude plan</b><span>Workamigo uses your own plan. It has no accounts of its own.</span></li>
+    <li><b>A Google account</b><span>Your CV and results are kept in your own Google Drive.</span></li>
+    <li><b>A Mac or a Windows PC</b><span>A Mac with macOS 13 or newer (Apple or Intel chip), or Windows 10 or 11. On Windows it installs for you only and needs no administrator password.</span></li>
+    <li><b>Google Chrome</b><span>Claude fills in the forms there. Workamigo asks for it the first time you apply.</span></li>
+  </ul>
+</section>
+
+<section class="how wrap" id="how" aria-labelledby="how-title">
+  <h2 id="how-title">How it works</h2>
+  <ol class="steps">
+    <li class="step">
+      <div class="pic f-violet" aria-hidden="true">
+        <div class="paper">
+          <p class="ptitle">Set up</p>
+          <ul class="todo">
+            <li class="a1"><em class="tk"></em><span>Sign in to Claude</span></li>
+            <li class="a2"><em class="tk"></em><span>Connect Google Drive</span></li>
+            <li class="a3"><em class="tk"></em><span>Add your CV</span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="step-text">
+        <p class="num">Step 1</p>
+        <h3>Set it up once</h3>
+        <p>Six short screens ask you to sign in to Claude, connect Google Drive and add your CV.</p>
+      </div>
+    </li>
+    <li class="step">
+      <div class="pic f-terra" aria-hidden="true">
+        <div class="paper">
+          <p class="ptitle">Today's internships</p>
+          <ul class="jobs">
+            <li class="job a1"><i class="lg c-violet">E</i><span><b>Example Robotics</b><small>Software intern</small></span></li>
+            <li class="job a2"><i class="lg c-blue">M</i><span><b>Made-up Cloud</b><small>Data intern</small></span></li>
+            <li class="job a3"><i class="lg c-teal">S</i><span><b>Sample Motors</b><small>Mechanical intern</small></span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="step-text">
+        <p class="num">Step 2</p>
+        <h3>Get a list every day</h3>
+        <p>Workamigo looks at job sites and keeps the internships that fit your CV. The search runs in the cloud, so you can close the app.</p>
+      </div>
+    </li>
+    <li class="step">
+      <div class="pic f-green" aria-hidden="true">
+        <div class="paper">
+          <p class="ptitle">Example Robotics</p>
+          <ul class="form">
+            <li class="a1"><small>Name</small><span class="fill"></span></li>
+            <li class="a2"><small>Email</small><span class="fill"></span></li>
+            <li class="a3"><small>Cover letter</small><span class="fill long"></span></li>
+          </ul>
+          <p class="submit a4"><span>Submit</span><i class="ring"></i></p>
+        </div>
+      </div>
+      <div class="step-text">
+        <p class="num">Step 3</p>
+        <h3>Claude fills in, you press Submit</h3>
+        <p>Pick an internship and press Apply. Claude tailors your resume, writes a cover letter and fills in the form in Chrome. It never presses Submit. You check it and do that yourself.</p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<section class="first wrap" id="first-time" aria-labelledby="first-title">
+  <h2 id="first-title">Opening it the first time</h2>
+  <p class="intro">Your computer does not know Workamigo yet, so it asks you to confirm before it opens. This is expected. Open the part for your computer.</p>
+
+  <details class="fold" id="open-mac" open>
+    <summary>On a Mac</summary>
+    <div class="fold-body">
+      <ol class="how-to">
+        <li>Open the file you downloaded and drag Workamigo to the Applications folder.</li>
+        <li>Open Workamigo from Applications. Your Mac says it did not open it. Press <b>Done</b>.</li>
+        <li>Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>. Scroll down to the message about Workamigo and press <b>Open Anyway</b>.</li>
+        <li>Type your Mac password. Open Workamigo again if it does not open by itself.</li>
+      </ol>
+      <div class="shots">
+        <figure>
+          <svg class="win" viewBox="0 0 360 210" role="img" aria-label="Drawing of a Mac message saying the app was not opened, with the Done button marked">
+            <rect x="20" y="14" width="320" height="182" rx="16" fill="#f4f2ef" stroke="#cfc9c3"/>
+            <svg x="40" y="34" width="52" height="52" viewBox="0 0 100 100"><use href="#logo" width="100" height="100"/></svg>
+            <text x="108" y="58" class="w-h">Workamigo was not opened</text>
+            <rect x="108" y="70" width="200" height="8" rx="4" fill="#d6d1cb"/><rect x="108" y="86" width="170" height="8" rx="4" fill="#d6d1cb"/><rect x="108" y="102" width="120" height="8" rx="4" fill="#d6d1cb"/>
+            <rect x="196" y="140" width="116" height="36" rx="9" fill="#fff" stroke="#cfc9c3"/><text x="254" y="163" text-anchor="middle" class="w-t">Move to Trash</text>
+            <rect x="60" y="140" width="116" height="36" rx="9" fill="#2563c9"/><text x="118" y="163" text-anchor="middle" class="w-t w-w">Done</text>
+            <rect x="54" y="134" width="128" height="48" rx="13" fill="none" stroke="#e0501f" stroke-width="3"/>
+          </svg>
+          <figcaption>Press Done.</figcaption>
+        </figure>
+        <figure>
+          <svg class="win" viewBox="0 0 360 210" role="img" aria-label="Drawing of the Mac Privacy and Security settings with the Open Anyway button marked">
+            <rect x="20" y="14" width="320" height="182" rx="16" fill="#f4f2ef" stroke="#cfc9c3"/>
+            <rect x="20" y="14" width="96" height="182" rx="16" fill="#e6e2dd"/><rect x="100" y="14" width="16" height="182" fill="#e6e2dd"/>
+            <rect x="30" y="40" width="76" height="22" rx="7" fill="#d6d1cb"/><rect x="30" y="68" width="76" height="22" rx="7" fill="#2563c9"/><rect x="42" y="76" width="52" height="6" rx="3" fill="#fff"/><rect x="30" y="96" width="76" height="22" rx="7" fill="#d6d1cb"/>
+            <text x="132" y="52" class="w-h">Privacy &amp; Security</text>
+            <rect x="132" y="68" width="190" height="86" rx="10" fill="#fff" stroke="#e0dbd5"/>
+            <text x="144" y="92" class="w-s">Workamigo was blocked to</text><text x="144" y="108" class="w-s">protect your Mac.</text>
+            <rect x="214" y="118" width="96" height="28" rx="8" fill="#eceae6" stroke="#cfc9c3"/><text x="262" y="137" text-anchor="middle" class="w-s">Open Anyway</text>
+            <rect x="208" y="112" width="108" height="40" rx="12" fill="none" stroke="#e0501f" stroke-width="3"/>
+          </svg>
+          <figcaption>Press Open Anyway.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </details>
+
+  <details class="fold" id="open-windows" open>
+    <summary>On Windows</summary>
+    <div class="fold-body">
+      <ol class="how-to">
+        <li>Open <b>Workamigo-Setup.exe</b> from your Downloads folder.</li>
+        <li>A blue window says <b>Windows protected your PC</b>. Press <b>More info</b>.</li>
+        <li>Press <b>Run anyway</b>. The installer starts.</li>
+      </ol>
+      <div class="shots">
+        <figure>
+          <svg class="win" viewBox="0 0 360 210" role="img" aria-label="Drawing of a blue Windows window saying Windows protected your PC, with More info marked">
+            <rect x="20" y="14" width="320" height="182" rx="6" fill="#fff" stroke="#b9c3d6"/>
+            <rect x="20" y="14" width="320" height="182" rx="6" fill="#1b4f9c"/>
+            <text x="44" y="60" class="w-h w-w">Windows protected your PC</text>
+            <rect x="44" y="76" width="250" height="8" rx="4" fill="#7e9bd0"/><rect x="44" y="92" width="210" height="8" rx="4" fill="#7e9bd0"/>
+            <text x="44" y="128" class="w-t w-u w-w">More info</text>
+            <rect x="34" y="108" width="84" height="30" rx="6" fill="none" stroke="#ffb199" stroke-width="3"/>
+            <rect x="236" y="156" width="88" height="30" rx="4" fill="#fff" stroke="#fff"/><text x="280" y="176" text-anchor="middle" class="w-s">Don't run</text>
+          </svg>
+          <figcaption>Press More info.</figcaption>
+        </figure>
+        <figure>
+          <svg class="win" viewBox="0 0 360 210" role="img" aria-label="Drawing of the same window after More info, with the Run anyway button marked">
+            <rect x="20" y="14" width="320" height="182" rx="6" fill="#1b4f9c"/>
+            <text x="44" y="56" class="w-h w-w">Windows protected your PC</text>
+            <rect x="44" y="70" width="250" height="8" rx="4" fill="#7e9bd0"/><rect x="44" y="86" width="210" height="8" rx="4" fill="#7e9bd0"/>
+            <text x="44" y="116" class="w-s w-w">App: Workamigo-Setup.exe</text>
+            <rect x="44" y="154" width="112" height="30" rx="4" fill="#fff"/><text x="100" y="174" text-anchor="middle" class="w-s">Run anyway</text>
+            <rect x="166" y="154" width="88" height="30" rx="4" fill="none" stroke="#fff"/><text x="210" y="174" text-anchor="middle" class="w-s w-w">Don't run</text>
+            <rect x="38" y="148" width="124" height="42" rx="7" fill="none" stroke="#ffb199" stroke-width="3"/>
+          </svg>
+          <figcaption>Press Run anyway.</figcaption>
+        </figure>
+      </div>
+      <div class="note" id="sac">
+        <h3>If there is no Run anyway button</h3>
+        <p>Some Windows computers have Smart App Control. It can block an app like this one and give you no way to allow it. On those computers Workamigo can't be used yet. We don't ask you to change that setting. A Mac, or another Windows computer, works.</p>
+      </div>
+    </div>
+  </details>
+</section>
+
+<section class="see wrap" id="privacy" aria-labelledby="see-title">
+  <h2 id="see-title">What it can see, and where things are kept</h2>
+  <ul class="facts">
+    <li><b>No server of ours.</b> Workamigo has no accounts and no tracking. Nothing about you is sent to us.</li>
+    <li><b>Your files stay yours.</b> Your CV, your answers and your results are kept in your own Google Drive and on your computer.</li>
+    <li><b>Claude reads your CV and the job ads.</b> That is how it finds matches and fills in forms. It happens in your own Claude account, on your own plan.</li>
+    <li><b>Your password stays with Claude.</b> You sign in on Claude's own page in your browser.</li>
+    <li><b>You press Submit.</b> Workamigo never sends an application for you.</li>
+  </ul>
+  <h3>Who the app talks to</h3>
+  <ul class="chips">
+    <li>Claude and Google, for your account and your Drive</li>
+    <li>GitHub, to look for updates</li>
+    <li>Job sites, to check that a job is still open</li>
+    <li>Google's icon service, for company logos</li>
+    <li>zenquotes.io, for the daily quote</li>
+  </ul>
+</section>
+
+<section class="remove wrap" id="remove" aria-labelledby="remove-title">
+  <h2 id="remove-title">How to remove it</h2>
+  <p class="intro">Do these in this order.</p>
+  <ol class="rm">
+    <li>
+      <b>Switch the daily searches off.</b>
+      <span>In Workamigo, open Settings. Under <b>Before you remove Workamigo</b>, press <b>Stop my routines</b>. The daily searches run in the cloud, so they keep using your Claude plan until you do, even after the app is gone.</span>
+    </li>
+    <li>
+      <b>Remove the app.</b>
+      <span>On a Mac, move Workamigo from the Applications folder to the Trash. On Windows, open Settings, then Apps, find Workamigo and press Uninstall. Windows then reminds you once about the daily searches. Your CV and your Google Drive are not touched.</span>
+    </li>
+    <li>
+      <b>If you want, delete your folders.</b>
+      <span>In Google Drive it is usually called Workamigo (with an older version of the app it may have another name). It holds your CV and your results. On your computer, copies of your CV stay in the folder .worklaude in your home folder.</span>
+    </li>
+  </ol>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>Workamigo is an independent project. It is not made by or connected with Anthropic, Google, Apple or Microsoft.</p>
+    <!-- Placeholder: the real address of the source code goes here, and nowhere else. -->
+    <p><a data-source href="https://github.com/Workamigo/workamigo">Source code</a></p>
+  </div>
+</footer>
+
+</body>
+</html>
