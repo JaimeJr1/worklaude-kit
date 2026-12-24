@@ -11,3 +11,4 @@ proof/window/node_modules/
 proof/window/dist/
 app/node_modules/
 app/dist/
+app/dist-next/

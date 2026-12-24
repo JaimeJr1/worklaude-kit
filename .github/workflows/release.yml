@@ -46,6 +46,7 @@ jobs:
           unset P8
           npm run dist --prefix app
           rm -f "$RUNNER_TEMP/key.p8"
+      - run: WL_NEXT_VERSION=9999.0.0 npm run dist --prefix app # never published: only to try an update with
       - run: node app/test/installer-test.mjs
       - uses: actions/upload-artifact@v4
         with:

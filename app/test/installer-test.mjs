@@ -1,7 +1,7 @@
 // Installs the app from the real installer in app/dist and uses it like somebody who has never had it. Only on GitHub's empty
 // computers: the installed app takes no test settings, so anywhere else it would open the person's own account.
-//   npm run dist --prefix app && node app/test/installer-test.mjs
-import cp from "node:child_process"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import {fileURLToPath} from "node:url";
+//   npm run dist --prefix app && WL_NEXT_VERSION=0.9.1 npm run dist --prefix app && node app/test/installer-test.mjs
+import cp from "node:child_process"; import http from "node:http"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import {fileURLToPath} from "node:url";
 if (process.env.GITHUB_ACTIONS !== "true" || process.env.RUNNER_ENVIRONMENT !== "github-hosted"){ console.log("SKIP installer-test: it only runs on GitHub's own computers"); process.exit(0); }
 const win = process.platform === "win32", dist = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist"), home = os.homedir(), sleep = ms => new Promise(r => setTimeout(r, ms));
 const data = win ? path.join(process.env.APPDATA, "io.github.workamigo") : path.join(home, "Library", "Application Support", "io.github.workamigo");
@@ -57,6 +57,27 @@ await check("a changed app file is refused", async () => {
   const asar = win ? path.join(path.dirname(exe), "resources", "app.asar") : path.join(path.dirname(exe), "..", "Resources", "app.asar"), was = fs.readFileSync(asar), now = Buffer.from(was), i = now.indexOf("Workamigo: one window"); must(i > 0, "the text to change isn't there"); now.write("X", i);
   fs.writeFileSync(asar, now); try { fs.rmSync(path.join(data, "DevToolsActivePort"), {force: true}); const c = cp.spawn(exe, ["--remote-debugging-port=0"], {stdio: "ignore"}); const code = await Promise.race([new Promise(r => c.once("exit", (n, s) => r(n ?? s))), sleep(12000).then(() => "open")]); if (code === "open") c.kill("SIGKILL"); must(code !== "open" && code !== 0, "it opened: " + code); return "ended with " + code; } finally { fs.writeFileSync(asar, was); if (win) sh("taskkill", ["/IM", "Workamigo.exe", "/T", "/F"]); } });
 await check("installed again over itself: still where the person was", async () => { await install(); a = await open(); await until("the sign-in screen", async () => /Sign in to Claude/.test(await a.text())); await a.close(); });
+// Updates, for real: a local server stands in for GitHub, and the installed app is pointed at it.
+{
+  const next = path.join(dist, "..", "dist-next"), yml = win ? "latest.yml" : "latest-mac.yml", want = (/^version: (.+)$/m.exec(fs.readFileSync(path.join(next, yml), "utf8")) || [])[1].trim(), asked = []; let harm = false, down = false;
+  const server = http.createServer((q, r) => { const f = path.basename(new URL(q.url, "http://x").pathname), at = path.join(next, f); asked.push(f); if (down){ r.writeHead(503).end(); return; } if (!fs.existsSync(at)){ r.writeHead(404).end(); return; }
+    let body = fs.readFileSync(at); if (harm && /\.(exe|zip)$/.test(f)){ body = Buffer.from(body); body[body.length >> 1] ^= 255; }
+    const m = /^bytes=(\d+)-(\d+)$/.exec(q.headers.range || ""); if (m){ const a = +m[1], b = Math.min(+m[2], body.length - 1); r.writeHead(206, {"content-range": `bytes ${a}-${b}/${body.length}`, "content-length": b - a + 1}); r.end(body.subarray(a, b + 1)); } else { r.writeHead(200, {"content-length": body.length}); r.end(body); } });
+  await new Promise(ok => server.listen(0, "127.0.0.1", ok));
+  const point = () => fs.writeFileSync(path.join(path.dirname(exe), ...(win ? ["resources"] : ["..", "Resources"]), "app-update.yml"), `provider: generic\nurl: http://127.0.0.1:${server.address().port}/\nupdaterCacheDirName: workamigo-updater\n`);
+  const version = () => win ? sh("powershell", ["-NoProfile", "-Command", `(Get-Item '${exe}').VersionInfo.ProductVersion`]).out.trim().replace(/^(\d+\.\d+\.\d+)\.0$/, "$1") : sh("plutil", ["-extract", "CFBundleShortVersionString", "raw", path.join(path.dirname(exe), "..", "Info.plist")]).out.trim();
+  const state = () => a.run("HOST.updateState()"), was = version(), away = () => { if (win) sh("taskkill", ["/IM", "Workamigo.exe", "/T", "/F"]); };
+  await check("a server that is down: the app says nothing and works", async () => { down = true; point(); a = await open(); await until("a look for updates", () => asked.length, 60000); await sleep(4000); must((await state()).status === "none", JSON.stringify(await state())); must(!/update/i.test(await a.text()), "it says something about updates"); await a.close(); down = false; });
+  if (!win && !/TeamIdentifier=not set/.test(sh("codesign", ["-dv", path.join(path.dirname(exe), "..", "..")]).out)) console.log("     a signed Mac copy: its own update has to be tried by hand, with two signed versions");
+  else if (!win) await check("an unsigned Mac copy only says that a new version is there, and downloads nothing", async () => { asked.length = 0; a = await open(); await until("the news", async () => (await state()).status === "manual", 60000); must((await state()).version === want && !asked.some(f => /zip|dmg/.test(f)), asked.join()); await a.close(); must(version() === was, "it changed itself"); });
+  else {
+    await check("a damaged update is not installed", async () => { harm = true; asked.length = 0; a = await open(); await until("the download to be refused", async () => asked.some(f => /\.exe$/.test(f)) && (await state()).status === "none", 180000); await a.close(); await sleep(5000); must(version() === was, "it became " + version()); harm = false; });
+    await check("a good one is downloaded quietly; the button installs it, and the app opens again", async () => { a = await open(); await until("the update", async () => (await state()).status === "ready", 180000); must((await state()).version === want, JSON.stringify(await state())); const b = a; b.run("HOST.updateNow()").catch(() => {}); await Promise.race([b.ended, sleep(60000).then(() => { throw new Error("the app didn't close"); })]);
+      await until("the new version", () => version() === want, 180000); await until("the app to open again", () => running(/Workamigo\.exe/).length > 0, 60000); away(); a = await open(); await until("the sign-in screen", async () => /Sign in to Claude/.test(await a.text())); await a.close(); return was + " to " + version(); });
+    await check("without the button it is installed when the app is closed", async () => { await install(); must(version() === was, "the older one isn't back: " + version()); point(); a = await open(); await until("the update", async () => (await state()).status === "ready", 180000); await a.close(); await until("the new version", () => version() === want, 180000); });
+  }
+  server.close();
+}
 if (win) await check("removing it takes the program away and leaves the person's own files", async () => {
   const mine = path.join(home, ".worklaude"); fs.mkdirSync(mine, {recursive: true}); fs.writeFileSync(path.join(mine, "cv.pdf"), "x"); const un = fs.readdirSync(path.dirname(exe)).find(f => /^Uninstall.*\.exe$/.test(f)); must(un, "no uninstaller"); sh(path.join(path.dirname(exe), un), ["/S"]); await until("the program to go", () => !fs.existsSync(exe)); must(fs.existsSync(path.join(mine, "cv.pdf")), "the person's CV is gone"); });
 console.log(bad ? `\n${bad} failed` : "\ninstaller-test passed"); process.exit(bad ? 1 : 0);
