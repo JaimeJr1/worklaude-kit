@@ -1,4 +1,4 @@
 {
-  "version": 23,
-  "what": "Safer resumes: a tailored resume or cover letter is now printed as plain paper, so nothing hidden in a job ad can run when its PDF is made. Setting up works with the newest Claude Code, and Settings fits narrow screens."
+  "version": 24,
+  "what": "Safer everywhere: each application runs on its own, new routines get only the access they need, and fake job links are caught. Workamigo also has its own app now, at workamigo.github.io."
 }

@@ -1,6 +1,6 @@
 # Tests on a real Windows PC whether the downloadable app can work there. Nothing here is the app itself.
 # To run it, paste this line in PowerShell:
-#   irm https://raw.githubusercontent.com/JaimeJr1/worklaude-kit/app-design/proof/windows/try-me.ps1 | iex
+#   irm https://raw.githubusercontent.com/Workamigo/workamigo.github.io/main/proof/windows/try-me.ps1 | iex
 # To run it from a copy on this PC (a folder or a .zip of the repository), nothing uploaded:
 #   $env:WL_TRY_ME_SOURCE = 'Z:\design'; Get-Content -Raw "$env:WL_TRY_ME_SOURCE\proof\windows\try-me.ps1" | iex
 # It needs no administrator rights. It gets Node and the test files into one folder in your user folder, runs
@@ -9,7 +9,7 @@
 & {
   $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
   $alone = $env:WL_TRY_ME_UNATTENDED -eq '1'; $code = 3; $node = $null; $runner = $null; $proc = $null; $source = $env:WL_TRY_ME_SOURCE
-  $nodeVersion = 'v22.24.0'; $zipAddress = 'https://codeload.github.com/JaimeJr1/worklaude-kit/zip/refs/heads/app-design'
+  $nodeVersion = 'v22.24.0'; $zipAddress = 'https://codeload.github.com/Workamigo/workamigo.github.io/zip/refs/heads/main'
   $say = { param($text) [Console]::WriteLine($text) }
   if ($PSVersionTable.PSEdition -eq 'Core' -and -not $IsWindows) { & $say 'This test is for a Windows PC.'; return }
   if ($Host.Name -match 'ISE') { & $say 'Please use the normal PowerShell window, not PowerShell ISE.'; return }

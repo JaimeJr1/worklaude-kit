@@ -3,7 +3,7 @@ name: App
 # Google Drive. Nobody is signed in here. The same tests run on the owner's Mac, in tests/all.mjs.
 on:
   push:
-    branches: [app-design]
+    branches: [main, app-design]
     paths: ["app/**", "src/**", "build.mjs", "tests/print-check.mjs", "tests/six-look-check.mjs", ".github/workflows/app.yml"]
   workflow_dispatch:
 permissions:

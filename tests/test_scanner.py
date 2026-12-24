@@ -1466,7 +1466,7 @@ class Kit(unittest.TestCase):
         self.assertNotIn(v9, self.prompts()[0])
         self.assertIn('"Other jobs the search should look for (used by the job search)"', self.prompts()[0])  # the box under the shortlist
         self.assertNotIn(v9, (old, last, v7))
-        self.assertIn("[SHORTLIST_V9_STEPS, SHORTLIST_V7_STEPS, SHORTLIST_V6_STEPS, SHORTLIST_V5_STEPS, SHORTLIST_V2_STEPS, SHORTLIST_OLD_STEPS]", page)
+        self.assertIn("[SHORTLIST_V10_STEPS, SHORTLIST_V9_STEPS, SHORTLIST_V7_STEPS, SHORTLIST_V6_STEPS, SHORTLIST_V5_STEPS, SHORTLIST_V2_STEPS, SHORTLIST_OLD_STEPS]", page)
         today = self.prompts()[0]                                                 # what the page swaps in: today's steps 3 to 5
         self.assertLess(today.index("3. FIRST, before any web search"), today.index("6. Reply with a numbered list"))
         for bad in ("${", "\\"):

@@ -292,7 +292,7 @@ await check("the name shown is wlHost.name; the Drive folder, the routines' prom
   const made = await p.run(`__t.triggers.slice(1).map(t => t.job_config.ccr.events[0].data.message.content)`);
   const folder = await p.run(`__t.drive.filter(f => f.mimeType === "application/vnd.google-apps.folder").map(f => f.title)`);
   must(made.length === 1 && made[0].includes('(the "Worklaude" folder)') && /Worklaude/.test(made[0]), "the routine's prompt changed");
-  must(!/Workamigo/.test(made[0]), "the app's name got into a routine's prompt");
+  must(!/Workamigo/.test(made[0].split("https://raw.githubusercontent.com/Workamigo/workamigo.github.io/").join("")), "the app's name got into a routine's prompt");
   must(folder.join() === "Workamigo", "the Drive folder is called " + folder.join());
   const id = await p.run(`findClaude().then(() => 1)`); must(id === 1, "findClaude");
   const old = await p.run(`FOLDER_NAMES.join("|")`); must(old === "Workamigo|Worklaude|Routine feed", "the folder names changed: " + old);

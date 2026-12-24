@@ -37,7 +37,7 @@ JavaScript, in `src/js/`:
 - `02-basics.js`: icons, small helpers, time and schedule helpers, parsing of results, and the page's state.
 - `03-access-chat.js`: talking to a run, desktop access to this computer, the chat with a run, the Claude check.
 - `04-job-links.js`: checking that job links are still open, and the note about blocked job sites.
-- `05-shortlist-steps.js`: the job shortlist's older steps (`SHORTLIST_OLD_STEPS` to `SHORTLIST_V9_STEPS`); upgrades of older routines need them.
+- `05-shortlist-steps.js`: the job shortlist's older steps (`SHORTLIST_OLD_STEPS` to `SHORTLIST_V10_STEPS`); upgrades of older routines need them.
 - `06-upgrade-chrome.js`: upgrading older shortlists, then Chrome, the CV and making the resume PDF.
 - `07-resume.js`: the Resume tab and file pickers.
 - `08-runs.js`: finding and starting Claude, running a routine, sending to a run, matching runs to results.
@@ -56,7 +56,7 @@ JavaScript, in `src/js/`:
 
 ## The downloadable app (for changes to this kit)
 
-`app/` is Workamigo, the same page in a window of its own (Electron), for Mac and Windows. Nobody downloads it yet. The design is in `docs/superpowers/specs/2026-12-23-downloadable-app-design.md`, the parts and their interface in `docs/superpowers/plans/2026-12-24-stage-2-the-app.md`.
+`app/` is Workamigo, the same page in a window of its own (Electron), for Mac and Windows. People download it from workamigo.github.io (`site/`); `release.yml` makes the files as a draft release, started by hand from `main`. The design is in `docs/superpowers/specs/2026-12-23-downloadable-app-design.md`, the parts and their interface in `docs/superpowers/plans/2026-12-24-stage-2-the-app.md`.
 
 - `node build.mjs` also writes `app/page/` from the same `src/`. Commit it too. Never edit it.
 - `const HOST = window.wlHost || null` in `01-prompts.js` is only there in the app. Without it the page must behave exactly as before. `APP_NAME` is the name people read; everything sent to routines keeps the old name, "Worklaude". The folder in Drive has the first name in `FOLDER_NAMES`; older ones are still found.

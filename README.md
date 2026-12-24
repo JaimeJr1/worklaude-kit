@@ -11,7 +11,17 @@ Workamigo helps students find and apply to internships with Claude.
 
 It installs as its own app, with a menu in three sections. First your jobs: **Jobs** (your shortlist, with each job's details beside it), **Check and submit** (forms Claude filled that wait for you), **Applications** and **Resume**. Then **Outreach**, if you have an outreach routine or a list of people to write to. Last your routines: one tab for each other routine you have, like **Inbox watch**, with its last result and next run, and a gear at the bottom, **Settings**, where you add, change or remove routines and see which runs are coming up. Each routine's page shows its result in parts (calendar, news, each e-mail), the links it found, and its earlier results. **Weekly review** adds the week's numbers and what to do next week. A dot on a routine's tab means it failed, didn't run or waits for you. Drag a tab to move it inside its section, or press Alt (Option on a Mac) and an arrow key; each computer keeps its own order. The moon or sun at the top right switches between dark and light; until you press it, Workamigo looks the way your computer does.
 
-## Set it up from scratch (about 30 minutes)
+## Get the app
+
+**Download it at [workamigo.github.io](https://workamigo.github.io/)**, for Mac or Windows. The page says how to open it the first time, and the app walks you through the rest: sign in to Claude, connect Google Drive, add your CV.
+
+The app isn't signed yet, so your computer warns you the first time. On Windows, updates install by themselves. On a Mac the app tells you when there is a new version, and you download it again.
+
+Its code is in `app/`, and the download page is in `site/`.
+
+## The other way: as a page inside the Claude app (about 30 minutes)
+
+This is how Workamigo worked before it had its own app. It does the same things. New here? Use the app above.
 
 You don't need to know anything technical. Do the parts in order; each step is one click or one action.
 

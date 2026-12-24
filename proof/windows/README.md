@@ -13,7 +13,7 @@ This checks whether the downloadable app can work on a Windows computer: a norma
 2. Paste this line and press Enter:
 
    ```
-   irm https://raw.githubusercontent.com/JaimeJr1/worklaude-kit/app-design/proof/windows/try-me.ps1 | iex
+   irm https://raw.githubusercontent.com/Workamigo/workamigo.github.io/main/proof/windows/try-me.ps1 | iex
    ```
 
 If the files are already on that computer, as a folder or a zip of the repository, use this instead, with the real place in the first part. For a folder:

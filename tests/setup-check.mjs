@@ -38,7 +38,7 @@ const must = (ok, msg) => { if (!ok) throw new Error(msg); };
 const same = (a, b, msg) => must(JSON.stringify(a) === JSON.stringify(b), `${msg}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`);
 const fails = async (fn, re, msg) => { try { await fn(); } catch (e){ must(re.test(String(e && e.message)), `${msg}: wrong error ${e && e.message}`); return; } throw new Error(msg + ": did not fail"); };
 
-const OLD_NAMES = ["SHORTLIST_OLD_STEPS", "SHORTLIST_V2_STEPS", "SHORTLIST_V5_STEPS", "SHORTLIST_V6_STEPS", "SHORTLIST_V7_STEPS", "SHORTLIST_V9_STEPS"];
+const OLD_NAMES = ["SHORTLIST_OLD_STEPS", "SHORTLIST_V2_STEPS", "SHORTLIST_V5_STEPS", "SHORTLIST_V6_STEPS", "SHORTLIST_V7_STEPS", "SHORTLIST_V9_STEPS", "SHORTLIST_V10_STEPS"];
 const LOGIC = [
   "let ccHere = 'ok', access = 'granted', cc = null, creating = false, wizErr = '', tidyAt = 1, envGuess = null, cvFile = null;",
   "const wizRows = new Map();",
@@ -404,7 +404,7 @@ for (const [i, old] of U.P.OLD.entries()){
     same(sent, orig, "job_config after the upgrade");
     must(sent.ccr.events[1].data.message.content.includes(TODAY), "today's steps are not in the prompt");
     must(!sent.ccr.events[1].data.message.content.includes(old), "old steps still in the prompt");
-    same(u.store.get("upg:job-shortlist"), "also-look-for", "marked as done");
+    same(u.store.get("upg:job-shortlist"), "new-address", "marked as done");
     same(u.store.get("upgnote"), "1", "the note for the person");
   });
 }
@@ -412,7 +412,7 @@ await check("upgradeShortlists: a prompt that already has today's steps is left 
   const u = upgOnly(wrap(TODAY));
   await u.P.upgradeShortlists();
   same(u.fake.log.filter(x => x.startsWith("update")), [], "updates");
-  same(u.store.get("upg:job-shortlist"), "also-look-for", "marked");
+  same(u.store.get("upg:job-shortlist"), "new-address", "marked");
   must(!u.store.has("upgnote"), "note shown");
 });
 await check("upgradeShortlists: a prompt the person edited is left alone", async () => {
@@ -427,7 +427,7 @@ await check("upgradeShortlists: a 404 is not retried, now or when the app opens 
   const u = upgOnly(wrap(U.P.OLD[0]), {getErr: "HTTP 404 not found"});
   await u.P.upgradeShortlists(); await u.P.upgradeShortlists();
   same(u.fake.log.filter(x => x === "get").length, 1, "gets in this session");
-  same(u.store.get("upg:job-shortlist"), "also-look-for", "marked as done");
+  same(u.store.get("upg:job-shortlist"), "new-address", "marked as done");
   const again = upgOnly(wrap(U.P.OLD[0]), {store: u.store, getErr: "HTTP 404 not found"});
   await again.P.upgradeShortlists();
   same(again.fake.log.filter(x => x === "get").length, 0, "gets after reopening");
@@ -440,7 +440,7 @@ await check("upgradeShortlists: another error is retried when the app opens agai
   const again = upgOnly(wrap(U.P.OLD[0]), {store: u.store});
   await again.P.upgradeShortlists();
   same(again.fake.log.filter(x => x.startsWith("update")).length, 1, "upgrade after reopening");
-  same(again.store.get("upg:job-shortlist"), "also-look-for", "marked after the retry worked");
+  same(again.store.get("upg:job-shortlist"), "new-address", "marked after the retry worked");
 });
 await check("upgradeShortlists: an error while saving the upgrade is also retried next time", async () => {
   const u = upgOnly(wrap(U.P.OLD[0]), {updateErr: "HTTP 503 down"});

@@ -1,9 +1,8 @@
 name: Release
-# Makes the files people download, tries them on empty computers, and leaves them as a DRAFT release in the Workamigo organization.
+# Makes the files people download, tries them on empty computers, and leaves them as a DRAFT release in this repository.
 # Nobody can download a draft: a person looks at it there and presses Publish. It only starts by hand, never from a change or a pull request.
 #
 # Settings it reads from the "release" environment of this repository (Settings, Environments; let only the branch main use it there). All are optional:
-#   WL_RELEASE_TOKEN   lets it write releases in Workamigo/workamigo.github.io only (a fine-grained token: Contents, read and write). Without it: no draft, only the tested files.
 #   CSC_LINK, CSC_KEY_PASSWORD, APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER   sign the Mac app and have Apple check it. Without them it is unsigned.
 on:
   workflow_dispatch:
@@ -63,7 +62,8 @@ jobs:
   draft:
     needs: build
     runs-on: ubuntu-latest
-    environment: release
+    permissions:
+      contents: write # only this job, and it runs none of the app's code: it puts the tested files in a draft
     steps:
       - uses: actions/checkout@v4
         with:
@@ -74,8 +74,7 @@ jobs:
           merge-multiple: true
       - name: Leave a draft release
         env:
-          GH_TOKEN: ${{ secrets.WL_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           v=$(node -p 'require("./app/package.json").version'); ls -l files
-          if [ -z "$GH_TOKEN" ]; then echo "No WL_RELEASE_TOKEN: the files stay with this run"; exit 0; fi
-          gh release create "v$v" files/* --repo Workamigo/workamigo.github.io --draft --title "Workamigo $v" --notes ""
+          gh release create "v$v" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Workamigo $v" --notes ""

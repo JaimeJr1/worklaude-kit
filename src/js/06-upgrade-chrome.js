@@ -1,4 +1,4 @@
-const UPGRADE_ID = "also-look-for";
+const UPGRADE_ID = "new-address";
 let upgrading = false;
 const upgTried = new Set(); // tried since the app opened: Drive refreshes every few minutes and must not retry each time
 async function upgradeShortlists(){
