@@ -1,9 +1,10 @@
 // Workamigo: one window with the page, and the few things the page may ask for. The page shows text from strangers (job
 // ads, e-mails), so it runs shut off from the computer, and every request is checked here or in lib/, never only there.
 import {app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, protocol, session, shell} from "electron";
+import electronUpdater from "electron-updater"; import {EventEmitter} from "node:events";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import {fileURLToPath} from "node:url";
 import {cleanEnv, findClaude, WlError} from "./lib/common.mjs";
-import {createComputer} from "./lib/computer.mjs"; import {createDrive} from "./lib/drive.mjs"; import {createSettings} from "./lib/settings.mjs"; import {createSetup} from "./lib/setup.mjs";
+import {createComputer} from "./lib/computer.mjs"; import {createDrive} from "./lib/drive.mjs"; import {createSettings} from "./lib/settings.mjs"; import {createSetup} from "./lib/setup.mjs"; import {createUpdates} from "./lib/updates.mjs";
 
 const NAME = "Workamigo", here = path.dirname(fileURLToPath(import.meta.url)), PAGE = "wl-app://page/", ICON = path.join(here, "icon", process.platform === "win32" ? "icon.ico" : "icon.png");
 // Tests use another home folder, a stand-in for Claude Code and ready answers to questions. Never in the app people get.
@@ -17,7 +18,8 @@ const POLICY = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-
 const TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"};
 protocol.registerSchemesAsPrivileged([{scheme: "wl-app", privileges: {standard: true, secure: true}}]);
 
-let win = null, computer, drive, settings, setup, leaving = false, waiting = null;
+const DOWNLOAD = "https://workamigo.github.io/"; // where an app that can't replace itself sends the person
+let win = null, computer, drive, settings, setup, updates, leaving = false, waiting = null;
 const watches = new Map(), runs = new Map();
 const send = ev => { if (win && !win.isDestroyed()) win.webContents.send("wl:event", ev); };
 const visible = () => !!win && !win.isDestroyed() && (win.isVisible() || !!T.data) && !win.isMinimized(); // a test's window is never shown
@@ -56,6 +58,7 @@ const ASK = {
 };
 // The setup calls take nothing from the page (notify takes a kind and a number, checked in rules.mjs): what the page passes is dropped.
 for (const k of ["claudeState", "installClaude", "signIn", "stopSignIn", "signInOther", "driveState", "openConnectors"]) ASK["host." + k] = () => setup[k]();
+ASK["host.updateState"] = () => updates.state(); ASK["host.updateNow"] = () => updates.installNow();
 ASK["host.notify"] = (kind, n) => setup.notify(kind, n);
 for (const k of ["exists", "readFile", "writeFile", "rm", "mkdir", "readdir", "copyFile"]) ASK["fs." + k] = (...a) => computer.fs[k](...a);
 for (const k of ["has", "hasClaudeExt", "openInChrome", "openFile", "openLink", "logo", "quote"]) ASK["host." + k] = (...a) => computer.host[k](...a);
@@ -68,6 +71,14 @@ ipcMain.handle("wl:ask", async (e, what, args) => {
     return {ok: true, value: await ASK[what](...args)};
   } catch (err){ return {ok: false, code: err && err.code || "failed", message: String(err && err.message || err).slice(0, 400)}; }
 });
+
+// electron-updater, but everything the app started ends before the new version takes over.
+function updater(endAll){
+  const {autoUpdater: u} = electronUpdater, install = u.quitAndInstall.bind(u); u.logger = null;
+  u.quitAndInstall = (...a) => { leaving = true; stopWaiting(); endAll().then(() => {
+    install(...a); setTimeout(() => { note({update: "didn't take over"}); app.relaunch(); app.exit(0); }, process.platform === "darwin" ? 120000 : 20000); }); }; // still here: the same version opens again
+  return u;
+}
 
 function openWindow(){
   win = new BrowserWindow({width: 1180, height: 880, icon: ICON, minWidth: 380, minHeight: 480, title: NAME, show: !T.data || process.env.WL_SHOW === "1", backgroundColor: "#14161a",
@@ -89,7 +100,7 @@ function openWindow(){
 // the app asks and does the same on both: it stays, without a window, until Claude is done, or it ends Claude.
 async function closing(e){
   if (leaving) return;
-  const n = computer.busy();
+  const n = computer.busy(); updates.closing();
   if (!n){ leaving = true; return; }
   e.preventDefault();
   const ask = {type: "question", message: "Claude is still filling in a form", detail: "Keep going: the window closes, and Claude finishes in Chrome. Stop and close: the form stays as it is now.", buttons: ["Keep going", "Stop and close", "Cancel"], defaultId: 0, cancelId: 2, noLink: true};
@@ -109,9 +120,10 @@ else {
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", e => { if (!leaving && win && computer.busy()){ e.preventDefault(); win.close(); } else leaving = true; });
   let ended = false;
-  app.on("will-quit", e => { // nothing of ours stays running
-    if (ended || !computer) return; e.preventDefault(); ended = true;
-    Promise.race([Promise.all([computer.stopAll(), drive.close(), setup.stopAll()]), new Promise(ok => setTimeout(ok, 5000))]).catch(() => {}).then(() => { tidy(t => t < began); note({quit: true}); app.exit(0); }); // not quit(): asked for while it is quitting already, that did nothing
+  const endAll = () => { ended = true; updates.stop(); return Promise.race([Promise.all([computer.stopAll(), drive.close(), setup.stopAll()]), new Promise(ok => setTimeout(ok, 5000))]).catch(() => {}).then(() => { tidy(t => t < began); note({quit: true}); }); }; // nothing of ours stays running
+  app.on("will-quit", e => {
+    if (ended || !computer) return; e.preventDefault();
+    endAll().then(() => app.exit(0)); // not quit(): asked for while it is quitting already, that did nothing
   });
   const began = Date.now(), tidy = keep => { try { for (const f of fs.readdirSync(tmp)){ const t = Number((/^worklaude-fill-(\d{13})$/.exec(f) || [])[1]); if (t && !keep(t)) fs.rmSync(path.join(tmp, f), {recursive: true, force: true}); } } catch {} }; // copies of a CV that a closed app left while Claude was reading them
   // The menu has no Reload: people don't need it, and Ctrl+R by accident would end what is on screen.
@@ -130,6 +142,11 @@ else {
     setup = createSetup({claude, env, home, tmp, log: note, openLink: url => computer.host.openLink(url),
       install: T.data ? () => T.install ? {cmd: process.env.WL_NODE, args: [T.install]} : null : undefined, // a test never runs the real installer
       ...(T.data ? {openTerminal: async s => note({openTerminal: !!(s.file || s.cmd)}), notify: async m => note({notify: m.body})} : {notify: m => { const n = new Notification(m); n.on("click", back); n.show(); }})});
+    // An app without Apple's signature can't replace itself on a Mac, and neither can one that was opened from the disk image: they only say that a new one is there.
+    const signed = (() => { try { return JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8")).signed || {}; } catch { return {}; } })();
+    updates = createUpdates({updater: app.isPackaged ? updater(endAll) : Object.assign(new EventEmitter(), {checkForUpdates: async () => null}), version: app.getVersion(), busy: () => computer.busy() > 0,
+      canInstall: process.platform === "win32" || process.platform === "darwin" && !!signed.darwin && app.isInApplicationsFolder(), openDownload: () => computer.host.openLink(DOWNLOAD), log: note});
+    if (app.isPackaged) updates.start();
     drive = createDrive({claude, env, tmp, visible, cacheDir: path.join(data, "drive-files"), log: note});
     const files = new Set(["", "font"].flatMap(d => fs.readdirSync(path.join(here, "page", d), {withFileTypes: true}).filter(f => f.isFile()).map(f => d ? d + "/" + f.name : f.name)));
     protocol.handle("wl-app", req => {
