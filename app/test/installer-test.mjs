@@ -16,9 +16,12 @@ async function install(){
   if (win){
     const root = path.join(process.env.LOCALAPPDATA, "Programs"), size = d => { try { return fs.readdirSync(d, {recursive: true, withFileTypes: true}).filter(f => f.isFile()).reduce((n, f) => n + fs.statSync(path.join(f.parentPath, f.name)).size, 0) / 1e6 | 0; } catch { return -1; } };
     const said = [], look = () => said.push(`${size(path.join(root, "workamigo"))} MB in place, ${fs.readdirSync(os.tmpdir()).filter(d => /^ns/i.test(d)).map(d => d + " " + size(path.join(os.tmpdir(), d)) + " MB").join(", ") || "nothing"} in Temp; running: ${running(/Workamigo|ns[a-z0-9]+\.tmp|tasklist|powershell|cmd\.exe/i).map(l => l.trim().slice(0, 160)).join(" / ")}`);
-    const child = cp.spawn(path.join(dist, "Workamigo-Setup.exe"), ["/S"], {stdio: "ignore"}), ended = new Promise(r => child.once("exit", r)); let code = "open";
+    // Programs the setup looks up must come from the Windows folder, not from the folder it was opened from: plant look-alikes there.
+    const mark = path.join(os.tmpdir(), "wl-planted-ran"), planted = ["tasklist.bat", "tasklist.cmd", "tasklist.exe", "taskkill.bat", "taskkill.cmd", "findstr.bat", "findstr.cmd", "cmd.bat"].map(f => path.join(dist, f));
+    fs.rmSync(mark, {force: true}); for (const f of planted) fs.writeFileSync(f, /\.(bat|cmd)$/.test(f) ? `@echo ran> "${mark}"\r\n` : "MZ not a program");
+    const child = cp.spawn(path.join(dist, "Workamigo-Setup.exe"), ["/S"], {stdio: "ignore", cwd: dist}), ended = new Promise(r => child.once("exit", r)); let code = "open";
     for (let i = 0; i < 20 && code === "open"; i++){ code = await Promise.race([ended, sleep(30000).then(() => "open")]); if (code === "open") look(); }
-    if (said.length) console.log("     it took long:\n     " + said.join("\n     ")); must(code === 0, "the setup program: " + code); exe = fs.readdirSync(root).map(d => path.join(root, d, "Workamigo.exe")).find(f => fs.existsSync(f)); must(exe, "Workamigo.exe isn't in " + root); return;
+    if (said.length) console.log("     it took long:\n     " + said.join("\n     ")); for (const f of planted) fs.rmSync(f, {force: true}); must(!fs.existsSync(mark), "the setup program started a program planted next to it"); must(code === 0, "the setup program: " + code); exe = fs.readdirSync(root).map(d => path.join(root, d, "Workamigo.exe")).find(f => fs.existsSync(f)); must(exe, "Workamigo.exe isn't in " + root); return;
   }
   const at = path.join(os.tmpdir(), "wl-dmg"), apps = path.join(home, "Applications"); fs.mkdirSync(apps, {recursive: true});
   let r = sh("hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", at, path.join(dist, "Workamigo.dmg")]); must(r.code === 0, r.out);
@@ -57,7 +60,7 @@ await check("a changed app file is refused", async () => {
   const asar = win ? path.join(path.dirname(exe), "resources", "app.asar") : path.join(path.dirname(exe), "..", "Resources", "app.asar"), was = fs.readFileSync(asar), now = Buffer.from(was), i = now.indexOf("Workamigo: one window"); must(i > 0, "the text to change isn't there"); now.write("X", i);
   fs.writeFileSync(asar, now); try { fs.rmSync(path.join(data, "DevToolsActivePort"), {force: true}); const c = cp.spawn(exe, ["--remote-debugging-port=0"], {stdio: "ignore"}); const code = await Promise.race([new Promise(r => c.once("exit", (n, s) => r(n ?? s))), sleep(12000).then(() => "open")]); if (code === "open") c.kill("SIGKILL"); must(code !== "open" && code !== 0, "it opened: " + code); return "ended with " + code; } finally { fs.writeFileSync(asar, was); if (win) sh("taskkill", ["/IM", "Workamigo.exe", "/T", "/F"]); } });
 if (win) await check("installed while the app is open: the setup program closes it first", async () => { a = await open(); await install(); must(await Promise.race([a.ended.then(() => 1), sleep(5000)]) === 1, "the old one is still open"); });
-await check("installed again over itself: still where the person was", async () => { await install(); a = await open(); await until("the sign-in screen", async () => /Sign in to Claude/.test(await a.text())); await a.close(); });
+await check("installed again over itself: still where the person was, and nothing of theirs deleted", async () => { const mine = path.join(data, "keep-me.txt"); fs.writeFileSync(mine, "x"); await install(); must(fs.existsSync(mine), "an update deleted the app's data"); a = await open(); await until("the sign-in screen", async () => /Sign in to Claude/.test(await a.text())); await a.close(); });
 // Updates, for real: a local server stands in for GitHub, and the installed app is pointed at it.
 {
   const next = path.join(dist, "..", "dist-next"), yml = win ? "latest.yml" : "latest-mac.yml", want = (/^version: (.+)$/m.exec(fs.readFileSync(path.join(next, yml), "utf8")) || [])[1].trim(), asked = []; let harm = false, down = false;
@@ -79,6 +82,11 @@ await check("installed again over itself: still where the person was", async () 
   }
   server.close();
 }
-if (win) await check("removing it takes the program away and leaves the person's own files", async () => {
-  const mine = path.join(home, ".worklaude"); fs.mkdirSync(mine, {recursive: true}); fs.writeFileSync(path.join(mine, "cv.pdf"), "x"); const kept = path.join(data, "drive-files"); fs.mkdirSync(kept, {recursive: true}); fs.writeFileSync(path.join(kept, "a.json"), "{}"); const un = fs.readdirSync(path.dirname(exe)).find(f => /^Uninstall.*\.exe$/.test(f)); must(un, "no uninstaller"); sh(path.join(path.dirname(exe), un), ["/S"]); await until("the program to go", () => !fs.existsSync(exe)); must(fs.existsSync(path.join(mine, "cv.pdf")), "the person's CV is gone"); must(!fs.existsSync(kept), "the copy of the results is still there"); });
+if (win) await check("removing it takes the program and the app's saved data away, and leaves the person's own files", async () => {
+  const mine = path.join(home, ".worklaude"); fs.mkdirSync(mine, {recursive: true}); fs.writeFileSync(path.join(mine, "cv.pdf"), "x");
+  const cache = path.join(process.env.LOCALAPPDATA, "workamigo-updater"), things = [path.join(data, "drive-files", "a.json"), path.join(data, "Local Storage", "leveldb", "000003.log"), path.join(data, "settings.json"), path.join(cache, "pending", "x.exe")];
+  for (const f of things){ fs.mkdirSync(path.dirname(f), {recursive: true}); fs.writeFileSync(f, "{}"); }
+  const un = fs.readdirSync(path.dirname(exe)).find(f => /^Uninstall.*\.exe$/.test(f)); must(un, "no uninstaller"); sh(path.join(path.dirname(exe), un), ["/S"]); await until("the program to go", () => !fs.existsSync(exe));
+  must(fs.existsSync(path.join(mine, "cv.pdf")), "the person's CV is gone"); for (const f of things) must(!fs.existsSync(f), f + " is still there");
+  must(!fs.existsSync(data), "the app's data folder is still there"); must(!fs.existsSync(cache), "the updater's folder is still there"); });
 console.log(bad ? `\n${bad} failed` : "\ninstaller-test passed"); process.exit(bad ? 1 : 0);
