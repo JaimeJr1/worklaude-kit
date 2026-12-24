@@ -23,8 +23,8 @@ const psq = s => "'" + String(s).replace(/'/g, "''") + "'";      // one word for
 // What a new terminal window runs. Only the path to Claude Code is not a constant; the keys are removed first, as everywhere.
 export function terminalScript(parts, platform = process.platform){
   if (parts.some(p => typeof p !== "string" || !p || /[\u0000-\u001f\u007f]/.test(p))) throw new WlError("failed", "Claude Code isn't where it should be.");
-  if (platform === "win32") return `Remove-Item ${SECRETS.map(k => "Env:" + k).join(",")} -ErrorAction SilentlyContinue; & ${parts.map(psq).join(" ")} auth login`;
-  return `#!/bin/bash\nunset ${SECRETS.join(" ")}\nclear\necho "Sign in to Claude here. When it says you are signed in, close this window."\necho\n${parts.map(shq).join(" ")} auth login\necho\necho "You can close this window and go back to the app."\n`;
+  if (platform === "win32") return `Remove-Item ${SECRETS.map(k => "Env:" + k).join(",")} -ErrorAction SilentlyContinue; & ${parts.map(psq).join(" ")} auth login --claudeai`;
+  return `#!/bin/bash\nunset ${SECRETS.join(" ")}\nclear\necho "Sign in to Claude here. When it says you are signed in, close this window."\necho\n${parts.map(shq).join(" ")} auth login --claudeai\necho\necho "You can close this window and go back to the app."\n`;
 }
 // Opens {file} (a Mac: the system's own open) or {cmd, args} (Windows: a window of its own).
 function openHere(spec){
@@ -95,11 +95,11 @@ export function createSetup({claude, env, home, tmp, openLink, openTerminal = op
         if (prev) await prev.done;
         if (mine.why) return mine.why;
         const c = claude(); if (!c) return "failed";
-        let child; try { child = cp.spawn(c.cmd, [...(c.pre || []), "auth", "login", "--claudeai"], {cwd: (fs.mkdirSync(tmp, {recursive: true}), tmp), env: E, stdio: "ignore", windowsHide: true, shell: false, detached: !win}); } catch { return "failed"; }
+        let child; try { child = cp.spawn(c.cmd, [...(c.pre || []), "auth", "login", "--claudeai"], {cwd: (fs.mkdirSync(tmp, {recursive: true}), tmp), env: E, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, shell: false, detached: !win}); child.stdout.resume(); child.stderr.resume(); /* thrown away unread: a login code can be in it */ } catch { return "failed"; }
         mine.child = child;
         const code = await new Promise(res => {
           const t = setTimeout(() => { mine.why ||= "timeout"; endTree(child); }, signInMs);
-          child.on("error", () => { clearTimeout(t); res(null); }); child.on("close", c => { clearTimeout(t); res(c); });
+          child.on("error", () => { clearTimeout(t); res(null); }); child.on("exit", c => { clearTimeout(t); res(c); });
         });
         await endTree(child);
         if (mine.why) return mine.why;

@@ -72,6 +72,9 @@ await check("An expired Drive connection, and Drive that doesn't answer", async 
   const a = world({wiz: structuredClone(at), host: {driveState: "expired"}}); await a.until("expired", () => /ran out/.test(a.v.err));
   const b = world({wiz: structuredClone(at), drive: false, host: {driveState: "connected"}}); await b.until("no answer", () => /didn't answer/.test(b.v.err)); same(b.v.main.act, "connect", "a way on");
 });
+await check("The list of connections can't be read, but Drive answers: it goes on", async () => {
+  const w = world({host: {driveState: "unknown"}, wiz: {six: {step: 2, got: [1, 0, 0, 0, 0], cv: "", found: 0}, picks: ["job-shortlist"]}}); await nap(10); w.act("connect"); await w.until("CV", () => w.v.screen === "cv");
+});
 const cvAt = () => ({six: {step: 3, got: [1, 1, 0, 0, 0], cv: "", found: 0}, picks: ["job-shortlist"]});
 await check("A CV that can't be saved, can't be read, is of another kind, or is skipped", async () => {
   const a = world({wiz: cvAt(), saveFails: true}); await a.P.sixCv(file("a.pdf")); must(/^Not saved/.test(a.v.err) && a.v.drop && a.v.got[2] < 1, JSON.stringify(a.v));

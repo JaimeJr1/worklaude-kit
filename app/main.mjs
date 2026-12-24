@@ -22,7 +22,7 @@ const watches = new Map(), runs = new Map();
 const send = ev => { if (win && !win.isDestroyed()) win.webContents.send("wl:event", ev); };
 const visible = () => !!win && !win.isDestroyed() && (win.isVisible() || !!T.data) && !win.isMinimized(); // a test's window is never shown
 const home = T.home || os.homedir(), tmp = T.tmp || os.tmpdir();
-const claude = () => T.claude ? {cmd: process.env.WL_NODE, pre: [T.claude]} : findClaude(home);
+const claude = () => T.claude ? fs.existsSync(T.claude) ? {cmd: process.env.WL_NODE, pre: [T.claude]} : null : findClaude(home);
 
 async function pick(kind){
   if (T.answers) return answer("pick:" + kind) || "";

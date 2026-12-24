@@ -191,7 +191,7 @@ const cmdOf = (w, mode) => { w.imode = mode; return w.setup.installClaude(); };
   ok(path.dirname(dir) === w.tmp && path.basename(dir).startsWith("wl-signin-") && f.endsWith(".command"), "in a new folder of its own under the temporary folder, as a .command file");
   ok(win || ((fs.statSync(dir).mode & 0o777) === 0o700 && (fs.statSync(f).mode & 0o777) === 0o700), "folder and file are private (0700)");
   const q = path.join(w.root, "it's here", "claude").replace(/'/g, "'\\''");
-  ok(txt.startsWith("#!/bin/bash\n") && txt.includes(`\n'${q}' auth login\n`) && /\nunset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN\n/.test(txt), "fixed content, the path to Claude Code quoted, the keys removed first");
+  ok(txt.startsWith("#!/bin/bash\n") && txt.includes(`\n'${q}' auth login --claudeai\n`) && /\nunset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN\n/.test(txt), "fixed content, the path to Claude Code quoted, the keys removed first");
   await nap(900); ok(!fs.existsSync(dir), "it is removed after a while");
   await s.signInOther(); const d2 = path.dirname(w.opened[1].file); await s.stopAll(); ok(!fs.existsSync(d2), "and when the app quits");
 }
@@ -200,21 +200,21 @@ if (!win){
   fs.writeFileSync(path.join(dir, "claude"), `#!/bin/sh\nprintf '%s|' "$@" > ${JSON.stringify(path.join(w.root, "ran.txt"))}\n`, {mode: 0o700});
   const s = w.use({platform: "darwin", claude: () => ({cmd: path.join(dir, "claude"), pre: []})}); await s.signInOther();
   const r = cp.spawnSync("/bin/bash", [w.opened[0].file], {env: {...process.env, ANTHROPIC_API_KEY: "k"}, encoding: "utf8"});
-  ok(r.status === 0 && fs.readFileSync(path.join(w.root, "ran.txt"), "utf8") === "auth|login|", "the quoted path runs, even with quotes, spaces and $ in it");
+  ok(r.status === 0 && fs.readFileSync(path.join(w.root, "ran.txt"), "utf8") === "auth|login|--claudeai|", "the quoted path runs, even with quotes, spaces and $ in it");
   await s.stopAll();
 }
 {
   const w = world(); const s = w.use({platform: "win32", env: {...w.env, SystemRoot: "C:\\Windows"}, claude: () => ({cmd: "C:\\Users\\it's me\\.local\\bin\\claude.exe", pre: []})});
   await s.signInOther(); const o = w.opened[0], c = o.args.at(-1);
   ok(o.cmd === "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" && JSON.stringify(o.args.slice(0, -1)) === JSON.stringify(["-NoProfile", "-ExecutionPolicy", "Bypass", "-NoExit", "-Command"]), "signInOther (Windows): powershell in a window of its own, fixed arguments");
-  ok(c.endsWith("& 'C:\\Users\\it''s me\\.local\\bin\\claude.exe' auth login") && c.startsWith("Remove-Item Env:ANTHROPIC_API_KEY,Env:ANTHROPIC_AUTH_TOKEN,Env:CLAUDE_CODE_OAUTH_TOKEN"), "the path is quoted for PowerShell, the keys removed first");
+  ok(c.endsWith("& 'C:\\Users\\it''s me\\.local\\bin\\claude.exe' auth login --claudeai") && c.startsWith("Remove-Item Env:ANTHROPIC_API_KEY,Env:ANTHROPIC_AUTH_TOKEN,Env:CLAUDE_CODE_OAUTH_TOKEN"), "the path is quoted for PowerShell, the keys removed first");
   ok(w.opened.length === 1 && !fs.readdirSync(w.tmp).length, "nothing written on Windows");
 }
 {
   const w = world(); const bad = absent(), s = w.use({platform: "darwin", openTerminal: async () => { throw new Error("no"); }});
   const e = await caught(s.signInOther()); ok(e && e.code === "terminal_failed" && !fs.readdirSync(w.tmp).length, "the window didn't open: an error, and the folder is removed");
   const e2 = await caught(bad.setup.signInOther()); ok(e2 && e2.code === "no_claude", "no Claude Code: no_claude");
-  ok(terminalScript(["/a/b"], "darwin").includes("'/a/b' auth login"), "terminalScript quotes the path");
+  ok(terminalScript(["/a/b"], "darwin").includes("'/a/b' auth login --claudeai"), "terminalScript quotes the path");
   let t = null; try { terminalScript(["/a\nb"]); } catch (x){ t = x; } ok(!!t, "terminalScript throws for a control character in the path");
 }
 {

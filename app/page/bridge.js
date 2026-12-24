@@ -30,7 +30,7 @@
       stdin: {write: t => pid.then(() => ask("computer.write", id, String(t))), end: () => then(() => ask("computer.end", id))}, on: (e, f) => { if (on[e]) on[e].push(f); }};
   }
   const perms = {state: async () => "granted", request: async () => "granted", manage: async () => {}}; // installing the app was the permission
-  window.wlHost = {name, platform, settings, ...all("host", ["has", "hasClaudeExt", "openInChrome", "openFile", "openLink", "logo", "quote", "chooseFile", "clearFile", "setOpenChrome"])};
+  window.wlHost = {name, platform, settings, ...all("host", ["has", "hasClaudeExt", "openInChrome", "openFile", "openLink", "logo", "quote", "chooseFile", "clearFile", "setOpenChrome", "claudeState", "installClaude", "signIn", "stopSignIn", "signInOther", "driveState", "openConnectors", "notify"])};
   const desk = {
     host: window.wlHost, permissions: perms,
     os: {platform: async () => platform, homedir: async () => home, tmpdir: async () => tmp},

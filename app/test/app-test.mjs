@@ -134,6 +134,12 @@ await check("a new person goes through the six screens to a running search and t
   await a.until("the first list", `/first internships are here/.test(document.querySelector("#setup").innerText)`); must(pc.log().filter(l => l.notify).length === 1, "notifications: " + pc.log().filter(l => l.notify).length);
   must(!(await a.run("window.__hacked")), "text from a result ran as code"); await a.press('[data-six="finish"]'); await loaded(a); must(!(await a.run(`document.querySelector("#setup").classList.contains("six")`)), "the setup is still there");
 });
+await check("a computer without Claude Code: it is installed first, and a failed try can be repeated", {triggers: OTHER, mode: {signedOut: true, loginMs: 100}}, async (a, pc) => {
+  await a.end(); const claude = pc.p("bin/claude.mjs"), extra = {WL_CLAUDE: claude, WL_INSTALL: pc.p("install.mjs")}; pc.put("install.mjs", `console.log("curl: (6) Could not resolve host"); process.exit(1);`);
+  const b = await start(pc, extra); await b.press('[data-six="next"]'); await b.press('[data-six="signin"]'); await b.until("no internet", `/no internet/.test(document.querySelector("#setup").innerText)`);
+  pc.put("install.mjs", `import fs from "node:fs"; fs.mkdirSync(${JSON.stringify(pc.p("bin"))}, {recursive: true}); fs.copyFileSync(${JSON.stringify(path.join(here, "fake-claude.mjs"))}, ${JSON.stringify(claude)});`);
+  await b.press('[data-six="signin"]'); await screen(b, "drive", 40000); await b.until("Drive", `/connected/.test(document.querySelector("#setup").innerText)`, 40000); must(!b.errors.length, b.errors.join(" | ")); await b.end();
+});
 await check("the setup goes on where it was closed, and makes nothing twice", {triggers: OTHER}, async (a, pc) => {
   await a.press('[data-six="next"]'); await a.until("signed in", `/Signed in/.test(document.querySelector("#setup").innerText)`); await a.press('[data-six="next"]'); await a.until("Drive", `/connected/.test(document.querySelector("#setup").innerText)`, 40000);
   await a.press('[data-six="next"]'); await a.press('[data-six="skipcv"]'); await a.type("#six-roles", "nurse"); await a.type("#six-locations", "Berlin"); await sleep(600); await a.end();

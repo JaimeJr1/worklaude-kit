@@ -4447,9 +4447,10 @@ async function sixConnect(){
   const gone = sixWork("Waiting for Google Drive", "Press Connect next to Google Drive on the page that opened, and allow it. This screen moves on by itself.");
   six.waits = 1; sixRender();
   try { await HOST.openConnectors(); } catch { if (!gone()) sixRest({err: "The page didn't open. Press Connect again."}); return; }
-  for (const end = Date.now() + 15*6e4; Date.now() < end;){
+  for (let odd = 0, end = Date.now() + 15*6e4; Date.now() < end;){
     const st = await HOST.driveState().catch(() => "unknown"); if (gone()) return;
     if (st === "connected"){ if (await sixDriveOk(gone)) await sixOnward(gone); return; }
+    if (st === "unknown" && ++odd % 3 === 0){ await boot2(); if (gone()) return; if (driveOk()){ if (await sixDriveOk(gone)) await sixOnward(gone); return; } } // the list of connections can't be read: ask Drive itself
     await sixPause(4000); if (gone()) return;
   }
   sixRest({err: "Google Drive isn't connected yet. Press Connect to open the page again."});
