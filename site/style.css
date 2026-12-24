@@ -185,3 +185,4 @@ figcaption{font-size:0.9375rem;color:var(--muted);font-weight:500}
 @keyframes bob{0%,100%{transform:translateY(0) rotate(4deg)}50%{transform:translateY(-8px) rotate(4deg)}}
 @keyframes ring{0%,100%{opacity:.35;transform:scale(1)}50%{opacity:1;transform:scale(1.06)}}
 @keyframes settle{0%{transform:rotate(-2deg)}50%{transform:rotate(-1deg)}100%{transform:rotate(-2deg)}}
+@media (forced-colors:active){.chips li,.cards li,.rm li{border:1px solid CanvasText}}
