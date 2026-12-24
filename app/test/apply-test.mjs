@@ -140,6 +140,12 @@ await check("9. a copy today's Worklaude left is shown for approval, not deleted
   pc.chrome(1); pc.ext(1); await loaded(a); await ls(a, BASE); await apply(a); await a.until("the question", `/Is this your resume/.test(document.querySelector("#access").innerText)`, 20000);
   must(!pc.runs().some(r => r.kind === "resume") && /APPROVED TODAY/.test(pc.wl("base-resume.html")), "it was made again"); await a.press('[data-wiz="resumeok"]');
   await a.until("a fill", async () => pc.runs().some(r => r.kind === "prepare"), 25000); must(JSON.parse(pc.wl("base-resume.json")).ok === true, "not noted"); await a.until("idle", "filling.size === 0", 40000); });
+await check("a form that failed says why, and a missing tailored resume isn't called too long", W(), async (a, pc) => {
+  const said = () => a.run(`(t => t.slice(t.indexOf("Updates")))(document.querySelector("main").innerText)`);
+  pc.chrome(1); pc.ext(1); pc.mode({fill: "failed"}); pc.put("home/.worklaude/base-resume.html", GOOD); await loaded(a); await ls(a, {...BASE, resumeMode: BASE.cvSha + ":tailor", resumeFor: BASE.cvSha}); await apply(a); await a.until("done", async () => /Not done/.test(await said()), 40000);
+  let t = await said(); must(/Claude didn't say why\. Press Apply/.test(t) && !/tailored resume/.test(t), "what it says: " + t.slice(0, 500)); await a.until("idle", "filling.size === 0", 40000);
+  pc.mode({}); await apply(a); await a.until("filled", async () => /Ready for you to submit/.test(await said()), 40000); await a.until("idle", "filling.size === 0", 40000);
+  t = await a.run("JSON.stringify(Object.values(fillState(lastView.listId)).map(s => s.note))"); must(/couldn't be made, so it got your CV as it is/.test(t) && !/longer than a page/.test(t), "the note: " + t); });
 await check("9. no Chrome: the Resume tab says that Chrome is needed and Claude isn't started", W(), async (a, pc) => {
   pc.chrome(0); await loaded(a); await ls(a, BASE); await go(a, "resume"); await a.until("the words", `/Chrome/.test(document.querySelector("main").innerText) && !/making a copy/.test(document.querySelector("main").innerText)`, 15000);
   must(!pc.runs().some(r => r.kind === "resume") && !/Claude Code isn't set up/.test(await a.text()), "Claude was started, or the wrong thing was said: " + (await a.text()).slice(0, 300)); });

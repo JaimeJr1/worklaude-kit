@@ -3134,7 +3134,7 @@ async function fillHere(v, jobs, extra){
             if (!(await desk.fs.exists(pdir + sep + "resume.html"))) throw new Error("no resume");
             resume = pdir + sep + cv.name; await toPdf(pdir + sep + "resume.html", resume);
             if ((await pdfPages(resume)) > 1) throw new Error("too long");
-          } catch { resume = cv.path; note = "Its tailored resume came out longer than a page, so it got your CV as it is."; }
+          } catch (e){ resume = cv.path; note = `Its tailored resume ${String(e && e.message) === "too long" ? "came out longer than a page" : "couldn't be made"}, so it got your CV as it is.`; }
         }
         let cover = "";
         if (await desk.fs.exists(pdir + sep + "cover.html")){ cover = pdir + sep + "Cover_Letter.pdf"; await toPdf(pdir + sep + "cover.html", cover).catch(() => { cover = ""; }); }
@@ -3151,7 +3151,7 @@ async function fillHere(v, jobs, extra){
           if (!x){ lines.push(`${g.it.n}. ${g.it.company}: Claude didn't say. Check its tab in Chrome.`); continue; }
           const status = x.status === "question" && !questionsOf(x).length ? "failed" : ["submitted", "review", "question", "skipped", "failed", "signin"].includes(x.status) ? x.status : "failed", qs = status === "question" ? questionsOf(x) : [];
           const written = status === "review" ? (Array.isArray(x.written) ? x.written : []).filter(w => w && w.q && w.a).slice(0, 8).map(w => ({q: clip(w.q, 200), a: String(w.a).trim().slice(0, 3000)})) : [];
-          const s = {status, questions: qs, question: qs.map(y => y.q).join("; "), note: [g.note, clip(x.note, 200)].filter(Boolean).join(" "), written,
+          const s = {status, questions: qs, question: qs.map(y => y.q).join("; "), note: status === "failed" ? clip(x.note, 200) || "Claude didn't say why." : [g.note, clip(x.note, 200)].filter(Boolean).join(" "), written,
             sess: p2.sid || p1.sid, resume: g.resume, cover: g.cover, answers: g.pdir + sep + "answers.md", form: safeUrl(x.form_url) || safeUrl(g.x.form_url) || "",
             ...(status === "signin" ? {site: clip(x.site, 30), rel: g.rel} : {})};
           put(g.it, s);
