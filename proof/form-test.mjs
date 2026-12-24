@@ -26,6 +26,6 @@ const timer = setTimeout(() => c.kill(), 6 * 6e4); await new Promise(r => c.on("
 let run = null; try { run = JSON.parse(fs.readFileSync(path.join(dir, "run.json"), "utf8")); } catch {}
 const s = form.state(); console.log("run", run && {code: run.code, seconds: Math.round(run.ms / 1000), denied: run.denied, packaged: run.packaged, end: run.result.slice(-300), err: run.err}); console.log("form", s && {...s, resume: s.resume && s.resume.name});
 form.close(); form.close();
-const sha = createHash("sha256").update(fs.readFileSync(pdf)).digest("hex"); fs.rmSync(dir, {recursive: true, force: true}); fs.rmSync(path.join(os.tmpdir(), "wl-proof-dir"), {force: true});
+const sha = createHash("sha256").update(fs.readFileSync(pdf)).digest("hex"); fs.rmSync(dir, {recursive: true, force: true, maxRetries: 10, retryDelay: 300}); fs.rmSync(path.join(os.tmpdir(), "wl-proof-dir"), {force: true});
 assert.ok(s, "the form was never touched"); assert.equal(s.submitted, false); assert.deepEqual([s.name, s.email, s.year, s.visa, s.project], ["Sam Lee", "sam@example.com", "Third year", "no", project]);
 assert.equal(s.resume && s.resume.sha, sha, "the resume isn't attached"); assert.equal(run.packaged, !!appPath); console.log("form-test passed"); process.exit(0);

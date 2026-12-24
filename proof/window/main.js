@@ -19,6 +19,7 @@ async function check(){
   if (!r.signin) r.said = said.replace(/https?:\S+/g, "<address>").slice(0, 300);
   fs.writeFileSync(path.join(DIR, "check.json"), JSON.stringify(r)); app.quit();
 }
+if (process.env.PROOF_USERDATA) app.setPath("userData", process.env.PROOF_USERDATA); // the Windows test keeps everything in one folder, deleted at the end
 app.whenReady().then(async () => {
   if (process.env.PROOF_CHECK || fs.existsSync(path.join(DIR, "check"))) return check();
   const w = new BrowserWindow({width: 520, height: 260, webPreferences: {contextIsolation: true, sandbox: true}});

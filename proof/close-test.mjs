@@ -1,5 +1,5 @@
 // Quits the proof window while Claude is filling in the practice form, and reports whether Claude Code keeps going. node proof/close-test.mjs
-import assert from "node:assert/strict"; import {spawn} from "node:child_process"; import {createHash} from "node:crypto";
+import assert from "node:assert/strict"; import {spawn, spawnSync} from "node:child_process"; import {createHash} from "node:crypto";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import {fileURLToPath} from "node:url"; import {createRequire} from "node:module"; import {serve} from "./form/server.mjs";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wl-form-")), form = await serve(dir), pdf = path.join(dir, "Sam-Lee-resume.pdf"), project = "I built a small drone for a class in 2026 and wrote its flight controller in C.";
 const text = "BT /F1 18 Tf 60 700 Td (Sam Lee, resume. Test only.) Tj ET", objs = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 5 0 R>>>>/Contents 4 0 R>>", `<</Length ${text.length}>>stream\n${text}\nendstream`, "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"];
@@ -25,8 +25,8 @@ const c = spawn(bin, appPath ? win ? [] : ["-W", appPath] : [win0], {env: {...pr
 const nap = ms => new Promise(r => setTimeout(r, ms)), alive = p => { try { process.kill(p, 0); return true; } catch { return false; } };
 for (let i = 0; i < 90 && !form.state(); i++) await nap(500);
 const mine = [Number(fs.readFileSync(path.join(dir, "pid"), "utf8"))].filter(p => p && alive(p)); assert.ok(form.state(), "the form was never opened"); assert.equal(mine.length, 1, "Claude Code wasn't found");
-const quit = Date.now(), gone = new Promise(r => c.on("close", r)); c.kill(); await gone; console.log("window closed after ms:", Date.now() - quit, "| filled in by then:", JSON.stringify(form.state()).length);
+const quit = Date.now(), gone = new Promise(r => c.on("close", r)); win ? spawnSync("taskkill", ["/PID", String(c.pid)], {windowsHide: true}) : c.kill(); if (win) setTimeout(() => c.kill(), 15000).unref(); /* Windows: like pressing the X, by force only after 15 s */ await gone; console.log("window closed after ms:", Date.now() - quit, "| filled in by then:", JSON.stringify(form.state()).length);
 await nap(1500); console.log("Claude Code still running 1.5 s later:", alive(mine[0]));
 let s = 0; while (alive(mine[0]) && s < 120){ await nap(1000); s++; } console.log("it ended by itself:", !alive(mine[0]), "| after seconds:", s); if (alive(mine[0])) process.kill(mine[0]);
 const f = form.state(); console.log("form", {name: f.name, email: f.email, year: f.year, visa: f.visa, project: !!f.project, resume: !!f.resume, submitted: f.submitted}); form.close(); form.close();
-fs.rmSync(dir, {recursive: true, force: true}); fs.rmSync(path.join(os.tmpdir(), "wl-proof-dir"), {force: true}); assert.equal(f.submitted, false); process.exit(0);
+fs.rmSync(dir, {recursive: true, force: true, maxRetries: 10, retryDelay: 300}); fs.rmSync(path.join(os.tmpdir(), "wl-proof-dir"), {force: true}); assert.equal(f.submitted, false); process.exit(0);

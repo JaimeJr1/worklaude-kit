@@ -41,3 +41,44 @@ jobs:
           Add-AppxPackage $appx.FullName
       - name: From the Store shape
         run: node proof/windows/check.mjs store
+  try-me: # the test for a person's own PC, without the parts that need the person
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm] # an ordinary PC, and the kind that runs in a virtual machine on a Mac
+    steps:
+      - uses: actions/checkout@v4
+      - name: Both PowerShells can read it
+        shell: powershell
+        run: |
+          foreach ($shell in 'powershell', 'pwsh') {
+            & $shell -NoProfile -Command '$e = $null; [void][Management.Automation.Language.Parser]::ParseFile((Resolve-Path proof\windows\try-me.ps1).ProviderPath, [ref]$null, [ref]$e); $e | ForEach-Object { $_.ToString() }; exit $e.Count'
+            if ($LASTEXITCODE) { exit 1 }
+          }
+      - name: Run it the way a person pastes it, from a folder
+        shell: powershell
+        env:
+          WL_TRY_ME_UNATTENDED: "1"
+        run: |
+          $env:WL_TRY_ME_SOURCE = (Get-Location).Path
+          Get-Content -Raw proof\windows\try-me.ps1 | Invoke-Expression
+      - name: And from a zip, in a PowerShell that isn't made for this computer (32-bit)
+        shell: cmd
+        env:
+          WL_TRY_ME_UNATTENDED: "1"
+        run: |
+          git archive --format=zip --prefix=kit/ -o "%RUNNER_TEMP%\kit.zip" HEAD proof src || exit /b 1
+          set WL_TRY_ME_SOURCE=%RUNNER_TEMP%\kit.zip
+          %SystemRoot%\SysWOW64\WindowsPowerShell\v1.0\powershell.exe -NoProfile -Command "Get-Content -Raw proof\windows\try-me.ps1 | Invoke-Expression"
+      - name: Nothing is left
+        shell: powershell
+        run: |
+          if (Get-ChildItem $env:USERPROFILE -Directory -Filter 'workamigo-test-*') { throw 'a test folder is left' }
+          if (Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'workamigo-test-' -and $_.ProcessId -ne $PID }) { throw 'a program is left running' }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Claude's link to Chrome is put back as it was
+        run: node proof/windows/native-host.mjs test

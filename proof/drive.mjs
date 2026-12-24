@@ -13,8 +13,13 @@ export function claudeBin(){
   if (!p) throw new Error("Claude Code isn't installed"); return p;
 }
 export function cleanEnv(env = process.env){
-  const e = {...env}; for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]) delete e[k]; return e;
+  const e = {...env}; for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]) delete e[k];
+  if (win) for (const k of Object.keys(e)) if (/^psmodulepath$/i.test(k)) delete e[k]; // left by PowerShell 7, it hides commands from the Windows PowerShell our hooks use
+  return e;
 }
+// For every run that uses Drive: start only when the connections are up. Without this, Claude Code 2.1.357 ran the hooks
+// after 0.2 s, before Drive was there, every single time (2.1.352 on a Mac didn't).
+export const driveEnv = env => ({...cleanEnv(env), MCP_CONNECTION_NONBLOCKING: "0", MCP_CONNECT_TIMEOUT_MS: "20000"});
 // Our calls are the last n hooks to start, in the order listed (seen, not documented, so callers check what they got).
 // Null while one of them hasn't answered.
 export function ourAnswers(events, n){
@@ -33,13 +38,25 @@ export function tieAnswers(ids, answers){
   }
   return {map};
 }
-export function driveCalls(calls, {timeoutMs = 60000, env = process.env, killAfter = 0} = {}){
+// Claude Code can run our hooks before Drive has connected, most of all right after a new sign-in. Such a call never
+// reached Drive, so asking again is safe, also for a save. Only the calls that got that answer are repeated.
+export const notYet = a => !a.ok && /not connected/i.test(a.error);
+export async function driveCalls(calls, opts = {}, once = callOnce, pause = 1000){
+  const t = Date.now(), r = await once(calls, opts), answers = [...r.answers]; let ai = r.aiStarted, again = 0;
+  for (; again < 5 && answers.some(notYet); again++){
+    await new Promise(ok => setTimeout(ok, pause * (again + 1)));
+    const left = answers.map((a, i) => notYet(a) ? i : -1).filter(i => i >= 0), more = await once(left.map(i => calls[i]), opts);
+    left.forEach((i, k) => { answers[i] = more.answers[k]; }); ai ||= more.aiStarted;
+  }
+  const ms = Date.now() - t; Object.assign(lastRun, {ms, aiStarted: ai, again}); return {answers, ms, aiStarted: ai, again};
+}
+function callOnce(calls, {timeoutMs = 60000, env = process.env, killAfter = 0} = {}){
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wl-proof-")), file = path.join(dir, "settings.json");
   const hold = win ? {type: "command", shell: "powershell", command: "$p=(Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId; foreach($i in 1..120){ if(-not (Get-Process -Id $p -ErrorAction SilentlyContinue)){break}; Start-Sleep -Milliseconds 500 }"} : {type: "command", command: "i=0; while [ $i -lt 300 ] && kill -0 $PPID 2>/dev/null; do sleep 0.2; i=$((i+1)); done"};
   fs.writeFileSync(file, JSON.stringify({hooks: {UserPromptSubmit: [{hooks: [hold, ...calls.map(c => ({type: "mcp_tool", server: SERVER, tool: c.tool, input: c.input}))]}]}}), {mode: 0o600});
   return new Promise((resolve, reject) => {
     const t = Date.now(), events = []; let buf = "", got = null, ai = false, why = "";
-    const child = spawn(claudeBin(), ["-p", "--model", "haiku", "--output-format", "stream-json", "--verbose", "--include-hook-events", "--no-session-persistence", "--max-turns", "1", "--tools", "", "--settings", file, "--", "ok"], {cwd: CWD(), env: cleanEnv(env), stdio: ["ignore", "pipe", "pipe"], windowsHide: true});
+    const child = spawn(claudeBin(), ["-p", "--model", "haiku", "--output-format", "stream-json", "--verbose", "--include-hook-events", "--no-session-persistence", "--max-turns", "1", "--tools", "", "--settings", file, "--", "ok"], {cwd: CWD(), env: driveEnv(env), stdio: ["ignore", "pipe", "pipe"], windowsHide: true});
     const timer = setTimeout(() => { why = `no answer after ${timeoutMs} ms`; child.kill("SIGKILL"); }, timeoutMs);
     if (killAfter) setTimeout(() => { why = "cut short"; child.kill("SIGKILL"); }, killAfter);
     child.stderr.on("data", () => {});
@@ -89,7 +106,7 @@ export function saveBySwap(f){
   fs.writeFileSync(file, JSON.stringify({hooks: {PreToolUse: [{matcher: T, hooks: [win ? {type: "command", shell: "powershell", command: `[Console]::Out.Write([IO.File]::ReadAllText('${ans.replace(/'/g, "''")}'))`} : {type: "command", command: `cat '${ans}'`}]}]}}), {mode: 0o600});
   return new Promise((resolve, reject) => {
     const t = Date.now(); let out = "";
-    const child = spawn(claudeBin(), ["-p", "--model", "haiku", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--max-turns", "4", "--permission-mode", "dontAsk", "--tools", "ToolSearch", "--allowedTools", "ToolSearch," + T, "--settings", file, "--", 'Call the Google Drive create_file tool exactly once with title "@@1". Then reply only: done.'], {cwd: CWD(), env: cleanEnv(), stdio: ["ignore", "pipe", "ignore"], windowsHide: true});
+    const child = spawn(claudeBin(), ["-p", "--model", "haiku", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--max-turns", "4", "--permission-mode", "dontAsk", "--tools", "ToolSearch", "--allowedTools", "ToolSearch," + T, "--settings", file, "--", 'Call the Google Drive create_file tool exactly once with title "@@1". Then reply only: done.'], {cwd: CWD(), env: driveEnv(), stdio: ["ignore", "pipe", "ignore"], windowsHide: true});
     const timer = setTimeout(() => child.kill("SIGKILL"), 120000);
     child.stdout.setEncoding("utf8"); child.stdout.on("data", d => out += d); child.on("error", reject);
     child.on("close", () => {
@@ -103,10 +120,10 @@ export function saveBySwap(f){
 }
 // The exact bytes: Drive's download, called the ordinary way. Claude Code puts the file on this computer and says where.
 export function readExact(id){
-  const T = "mcp__claude_ai_Google_Drive__download_file_content", root = path.join(os.homedir(), ".claude", "projects") + path.sep;
+  const T = "mcp__claude_ai_Google_Drive__download_file_content", root = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "projects") + path.sep;
   return new Promise((resolve, reject) => {
     let buf = "", bytes = null, said = "";
-    const child = spawn(claudeBin(), ["-p", "--model", "haiku", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--max-turns", "4", "--permission-mode", "dontAsk", "--tools", "ToolSearch", "--allowedTools", "ToolSearch," + T, "--", `Call the Google Drive download_file_content tool exactly once with fileId ${id}. Then reply only: done.`], {cwd: CWD(), env: cleanEnv(), stdio: ["ignore", "pipe", "ignore"], windowsHide: true});
+    const child = spawn(claudeBin(), ["-p", "--model", "haiku", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--max-turns", "4", "--permission-mode", "dontAsk", "--tools", "ToolSearch", "--allowedTools", "ToolSearch," + T, "--", `Call the Google Drive download_file_content tool exactly once with fileId ${id}. Then reply only: done.`], {cwd: CWD(), env: driveEnv(), stdio: ["ignore", "pipe", "ignore"], windowsHide: true});
     const timer = setTimeout(() => child.kill("SIGKILL"), 120000);
     child.on("error", reject); child.stdout.setEncoding("utf8");
     child.stdout.on("data", d => {

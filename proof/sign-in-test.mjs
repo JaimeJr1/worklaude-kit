@@ -4,7 +4,7 @@
 import assert from "node:assert/strict"; import {spawn, spawnSync} from "node:child_process";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import {claudeBin, cleanEnv} from "./drive.mjs";
 const envFor = dir => dir ? {...cleanEnv(), CLAUDE_CONFIG_DIR: dir} : cleanEnv();
-const status = dir => { const r = spawnSync(claudeBin(), ["auth", "status"], {env: envFor(dir), encoding: "utf8"}); let s = {}; try { s = JSON.parse(r.stdout); } catch {} return {loggedIn: !!s.loggedIn, authMethod: s.authMethod || "", plan: s.subscriptionType || "", expires: s.loginExpiresAt || ""}; };
+export const status = dir => { const r = spawnSync(claudeBin(), ["auth", "status"], {env: envFor(dir), encoding: "utf8"}); let s = {}; try { s = JSON.parse(r.stdout); } catch {} return {loggedIn: !!s.loggedIn, authMethod: s.authMethod || "", plan: s.subscriptionType || "", expires: s.loginExpiresAt || ""}; };
 export function signIn({configDir, onUrl, timeoutMs = 5 * 6e4}){ // never reads or passes on a login code
   return new Promise((resolve, reject) => {
     const t = Date.now(); let out = "", told = false;
