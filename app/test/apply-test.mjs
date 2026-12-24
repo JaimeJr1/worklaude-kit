@@ -118,6 +118,15 @@ await check("5. a newer list while the press waits: the old list stays, and the 
   pc.put("fake/drive.json", pc.drive().concat(result("job-shortlist", 0, {headline: "2 new jobs", details: "Found 2.", items: [{n: 1, company: "Newco 1", role: "Intern", url: "https://jobs.example.com/n1"}, {n: 2, company: "Newco 2", role: "Intern", url: "https://jobs.example.com/n2"}]})));
   await a.run("refresh()"); await sleep(1500); pc.chrome(1); pc.ext(1); await a.until("it starts", async () => pc.runs().some(r => r.kind === "prepare"), 25000);
   must(JSON.stringify(pc.runs().find(r => r.kind === "prepare").who).includes("Company"), "it didn't apply to the jobs pressed on: " + JSON.stringify(pc.runs()[0])); await a.until("idle", "filling.size === 0", 40000); });
+await check("5. going on to the newer list ends the press that waited on the old one", W(), async (a, pc) => {
+  pc.chrome(0); await loaded(a); await ls(a, ASIS); await apply(a); await a.until("card", `/Before the first form/.test(document.querySelector("#access").innerText)`);
+  pc.put("fake/drive.json", pc.drive().concat(result("job-shortlist", 0, {headline: "1 new job", details: "Found 1.", items: [{n: 1, company: "Newco 1", role: "Intern", url: "https://jobs.example.com/n1"}]})));
+  await a.run("refresh()"); await a.press('[data-act="skipopen"]'); await a.until("the new list", `/Newco/.test(document.body.innerText)`); pc.chrome(1); pc.ext(1); await sleep(8000);
+  must(!pc.runs().length && await a.run("pressGet() === null"), "the old press started"); });
+await check("7. the list can't be read for a moment: the press waits, then starts", W(), async (a, pc) => {
+  pc.chrome(0); await loaded(a); await ls(a, ASIS); await apply(a); await a.until("card", `/Before the first form/.test(document.querySelector("#access").innerText)`);
+  await a.run(`window.kept = lastView.listId; window.was = entries.get(kept); entries.set(kept, {error: "x"}); render(); 1`); pc.chrome(1); pc.ext(1); await a.press('[data-wiz="chromehere"]').catch(() => {}); await sleep(3000);
+  must(!pc.runs().length && await a.run("!!pressGet()"), "the press is used up"); await a.run("entries.set(kept, was); render(); 1"); await a.until("it starts", async () => pc.runs().some(r => r.kind === "prepare"), 25000); await a.until("idle", "filling.size === 0", 40000); });
 await check("6. Drive's copy can't be read: the copy is made, and the card says what is going on", W({drive: [...used().drive, base(`base-resume__${BASE.cvSha}.html`, GOOD)]}), async (a, pc) => {
   pc.chrome(1); pc.ext(1); pc.mode({resumeMs: 2500}); await loaded(a); await ls(a, BASE); pc.mode({errors: {read_file_content: "File is too large to export"}, resumeMs: 2500}); await apply(a);
   await a.until("the copy is being made", async () => pc.runs().some(r => r.kind === "resume"), 20000); await a.until("the card says so", `/Before the first form/.test(document.querySelector("#access").innerText)`); });

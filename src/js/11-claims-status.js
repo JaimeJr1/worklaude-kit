@@ -248,6 +248,7 @@ function busyOn(id){
 function skipOpen(key){
   const o = openList(key);
   if (!o) return;
+  const p = HOST && pressGet(); if (p && p.list === o.id){ p.fired = 1; pressSave(); } // you went on to the new list: the press that waited on this one is over
   if (busyOn(o.id)) skipWait.add(o.id); else lsSet("openskip:" + o.id, String(Date.now()));
   render(); syncPause();
 }

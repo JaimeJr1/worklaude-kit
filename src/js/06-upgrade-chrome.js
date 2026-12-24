@@ -196,7 +196,7 @@ async function adoptCopy(h){ // "approved" | "made" | "": nothing to make when i
     lsSet("resumeFor", h); lsSet("resumeMode", h + ":tailor"); await resumeNote(h, true).catch(() => {}); return "approved";
   }
   if (st === "made"){ lsSet("resumeFor", h); await pdfBack(); return "made"; } // made, not approved yet: shown for approval, not made again
-  if (HOST && !st && (await desk.fs.exists(base)) && !(await desk.fs.exists(dir + sep + "base-resume.json"))){ // today's Worklaude left it: nothing says whose it is, so it is shown for approval
+  if (HOST && !st && !makerOn && (await desk.fs.exists(base)) && !(await desk.fs.exists(dir + sep + "base-resume.json"))){ // today's Worklaude left it: nothing says whose it is, so it is shown for approval
     resumeFound = h; lsSet("resumeFor", h); await pdfBack(); return "made";
   }
   return "";
@@ -240,7 +240,7 @@ function resumeBrief(cv){
 }
 async function makeResume(){
   if (resumeMaking === "busy" || makerOn) return; // never two makers at once: they would write the same file
-  makerOn = true; resumeMaking = "busy"; resumeSay = ""; if (HOST) makingStart(); render();
+  makerOn = true; resumeMaking = "busy"; resumeFound = ""; if (HOST) makingStart(); render();
   let h = "", again = false;
   const stale = () => !!h && lsGet("cvSha") !== h; // another CV was chosen meanwhile: what this run made is of the old one
   try {
@@ -263,11 +263,11 @@ async function makeResume(){
     if (stale()) again = true;
     else resumeMaking = HOST && /^NOCHROME$|^Chrome isn't installed/.test(raw) ? "Google Chrome isn't installed yet. Install it, then press Try again." : /isn't installed/.test(raw) ? "Claude Code isn't set up on this computer yet." : noAccess(e) ? NO_ACCESS : "Not made: " + raw.replace(/^\w+: /, "").slice(0, 160) + ".";
   }
-  clearInterval(makeTimer); makeTimer = null; makerOn = false;
+  clearInterval(makeTimer); makeTimer = null; makerOn = false; resumeSay = "";
   if (again){ // start again for the new CV; the old one's copy is thrown away
     const {dir, sep} = await workDir();
     for (const f of ["base-resume.html", "base-resume.pdf", "base-resume.json"]) await desk.fs.rm(dir + sep + f, {force:true}).catch(() => {});
-    resumeMaking = null; return makeResume();
+    resumeMaking = null; if (resumeMode() !== "asis") return makeResume(); // the new CV goes as it is: it needs no copy
   }
   chromeHere = null; render(); checkChromeHere();
 }

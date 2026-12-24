@@ -32,6 +32,7 @@ jobs:
       - run: node app/test/setup-test.mjs | grep -v '^ok'
         if: always()
       - run: node app/test/app-test.mjs
+      - run: node app/test/apply-test.mjs
         if: always()
       - run: node tests/print-check.mjs
         if: always() && matrix.os == 'windows-latest'
