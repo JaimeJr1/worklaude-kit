@@ -19,6 +19,7 @@ async function loadResume(){ // the saved copy; made from the CV first when ther
     await newerResume();
     const cv = await cvHere(); if (!cv) throw new Error("Your CV isn't on this computer any more. Choose it again");
     const h = await cvSha(cv), {dir, sep} = await workDir(), base = dir + sep + "base-resume.html";
+    if ((lsGet("resumeFor") !== h || !(await desk.fs.exists(base))) && HOST) await adoptCopy(h); // one that is already approved (here or in Drive) is not made again
     if (lsGet("resumeFor") !== h || !(await desk.fs.exists(base))){
       if (resumeMaking && resumeMaking !== "busy") throw new Error(resumeMaking.replace(/\.$/, ""));
       if (resumeMaking !== "busy") makeResume(); // about 2 minutes; the screen is drawn again when it's done
@@ -126,6 +127,7 @@ async function setResume(html, stamp){ // the PDF is made first: if that fails, 
   await desk.fs.writeFile(dir + sep + "base-resume.html", html, "utf8"); await desk.fs.writeFile(dir + sep + "base-resume.pdf", bytes);
   await saveCvHere(new File([bytes], name, {type: "application/pdf"}));
   const h = lsGet("cvSha"); lsSet("resumeFor", h); lsSet("resumeMode", `${h}:${mode || "tailor"}`); lsSet("resumeStamp", stamp);
+  await resumeNote(h, true).catch(() => {}); // the app: another run of it finds this copy approved
   resumeSaved = {h, html, pages: await pdfPages(dir + sep + "base-resume.pdf").catch(() => 1)};
   for (const x of [".html", ".pdf"]) await desk.fs.rm(tmp + x, {force: true}).catch(() => {});
 }
@@ -169,6 +171,7 @@ function resumeHtml(){ // the middle of the screen: the resume itself
   if (!v){
     if (resumeErr) return top(esc(resumeErr) + ".") + `<div class="links"><button type="button" class="btn" data-act="resumeagain">Try again</button>${CV_PICK()}</div>`;
     setTimeout(loadResume, 0);
+    if (HOST && resumeMaking === "busy"){ setTimeout(makingTick, 0); return top("Claude is making a copy of your CV that it can edit. Only this once.") + makingHtml(); }
     return top(resumeMaking === "busy" ? "Claude is making a copy it can edit. About 2 minutes, only this once." : "Opening it…");
   }
   return top(fresh ? "New version. Changes are marked. Nothing you send uses it yet." : "Apply uses this one.", fresh ? "" : `<div class="navr"><button type="button" class="textbtn" data-act="resumepdf">Open the PDF</button></div>`)
@@ -231,13 +234,16 @@ function renderAccess(){
   // the setup steps ask for full access themselves, with their own button
   const box = $("access"), today = canChat() && setupMode() !== "wizard", need = today && (access === "prompt" || access === "denied");
   const cc = today && !need && access === "granted" && ccHere && ccHere.err ? ccHere : null;
-  const ch = today && !need && !cc && access === "granted" && chromeHere && chromeHere.err ? chromeHere : null;
-  box.hidden = !need && !cc && !ch;
+  const ch = !HOST && today && !need && !cc && access === "granted" && chromeHere && chromeHere.err ? chromeHere : null;
+  const card = HOST && today && !need && !cc && access === "granted" && lsGet("applyAsked") === "1" ? applyCardHtml() : ""; // the app: one checklist, after the first press of Apply
+  applyCard = !!card; if (HOST) applyWatch(applyCard);
+  box.hidden = !need && !cc && !ch && !card;
   setHtml(box, need ? `<div class="note"><p><b>Messaging is off.</b> Press Turn on full access, then Allow. It lets the page run programs and change files on this computer.${OS === "darwin" ? ` In full screen Claude can't show the box: use the menu bar instead, ${APP_NAME}, then Permissions.` : ""}</p>${PERMS_BTN}</div>`
     : cc ? `<div class="note"><p><b>Set up Claude Code on this computer.</b> Apply, Run it now and sending your picks use it. It's the same Claude account, nothing new to pay for.</p>
       ${ccSteps(cc.err, cc.bin, cc.api)}<div class="links"><button type="button" class="btn primary" data-wiz="cchere">Check again</button></div></div>`
     : ch ? `<div class="note"><p><b>Set up applying on this computer.</b> Apply tailors your resume for each job and fills in each application in Chrome here, with Claude's Chrome extension. It never submits: you check each form and press Submit yourself.</p>
-      ${chromeSteps(ch.err)}${ch.err === "resume" ? "" : `<div class="links"><button type="button" class="btn primary" data-wiz="chromehere">Check again</button></div>`}</div>` : "");
+      ${chromeSteps(ch.err)}${ch.err === "resume" ? "" : `<div class="links"><button type="button" class="btn primary" data-wiz="chromehere">Check again</button></div>`}</div>` : card);
+  if (card && /data-mk=/.test(card)) makingTick();
 }
 window.addEventListener("focus", () => checkAccess());
 let cvErr = "";
