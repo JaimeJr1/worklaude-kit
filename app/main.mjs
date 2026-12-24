@@ -5,7 +5,7 @@ import fs from "node:fs"; import os from "node:os"; import path from "node:path"
 import {cleanEnv, findClaude, WlError} from "./lib/common.mjs";
 import {createComputer} from "./lib/computer.mjs"; import {createDrive} from "./lib/drive.mjs"; import {createSettings} from "./lib/settings.mjs";
 
-const NAME = "Workamigo", here = path.dirname(fileURLToPath(import.meta.url)), PAGE = "wl-app://page/";
+const NAME = "Workamigo", here = path.dirname(fileURLToPath(import.meta.url)), PAGE = "wl-app://page/", ICON = path.join(here, "icon", process.platform === "win32" ? "icon.ico" : "icon.png");
 // Tests use another home folder, a stand-in for Claude Code and ready answers to questions. Never in the app people get.
 const T = app.isPackaged ? {} : {home: process.env.WL_HOME, tmp: process.env.WL_TMP, data: process.env.WL_DATA, claude: process.env.WL_CLAUDE, log: process.env.WL_LOG, answers: process.env.WL_ANSWERS, curl: process.env.WL_CURL};
 const note = o => { if (T.log) fs.appendFileSync(T.log, JSON.stringify(o) + "\n"); };
@@ -68,7 +68,7 @@ ipcMain.handle("wl:ask", async (e, what, args) => {
 });
 
 function openWindow(){
-  win = new BrowserWindow({width: 1180, height: 880, minWidth: 380, minHeight: 480, title: NAME, show: !T.data || process.env.WL_SHOW === "1", backgroundColor: "#14161a",
+  win = new BrowserWindow({width: 1180, height: 880, icon: ICON, minWidth: 380, minHeight: 480, title: NAME, show: !T.data || process.env.WL_SHOW === "1", backgroundColor: "#14161a",
     webPreferences: {preload: path.join(here, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false}}); // a hidden window finishes its forms
   win.setMenuBarVisibility(false);
   const out = url => { Promise.resolve().then(() => computer.host.openLink(url)).catch(() => {}); };
@@ -111,6 +111,7 @@ else {
     Promise.race([Promise.all([computer.stopAll(), drive.close()]), new Promise(ok => setTimeout(ok, 5000))]).catch(() => {}).then(() => { note({quit: true}); app.exit(0); }); // not quit(): asked for while it is quitting already, that did nothing
   });
   app.whenReady().then(() => {
+    if (app.dock && !app.isPackaged) app.dock.setIcon(ICON); // started from the code, a Mac would show Electron's
     const data = app.getPath("userData"), env = cleanEnv(process.env, home);
     settings = createSettings({file: path.join(data, "settings.json"), pick});
     computer = createComputer({home, tmp, claude, env, settings, log: note, ...(T.curl ? {curl: () => ({cmd: process.env.WL_NODE, pre: [T.curl]}), lookup: async () => []} : {}),
