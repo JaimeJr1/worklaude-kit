@@ -773,24 +773,63 @@ async function driveResume(h){
   const r = await mcp.callTool(DRIVE, "search_files", {query:`parentId = '${folderId}' and title = 'base-resume__${h}.html' and trashed = false`, excludeContentSnippets:true, pageSize:1}, {cache:false});
   return ((r.payload && r.payload.files) || [])[0] || null;
 }
-async function resumeReady(cv){ // true when forms can go: your CV as it is, or a checked copy to tailor
-  if (await newerResume()) cv = await cvHere(); // changed on another computer
-  const h = await cvSha(cv), mode = resumeMode(), {dir, sep} = await workDir(), base = dir + sep + "base-resume.html";
-  if (mode === "asis") return true;
-  if (mode === "tailor" && lsGet("resumeFor") === h && await desk.fs.exists(base)) return true;
+// A copy that is already approved: in this computer's .worklaude folder (base-resume.json says which CV and which html it is, no text
+// of the resume; today's Worklaude writes no such note, so only the app does), or in Drive. Used instead of making a new one.
+const htmlSha = async html => shaOf(new TextEncoder().encode(String(html)));
+async function resumeNote(h, ok){ // the app only
+  if (!HOST || !h) return;
+  const {dir, sep} = await workDir(), base = dir + sep + "base-resume";
+  await desk.fs.writeFile(base + ".json", JSON.stringify({v: 1, cv: h, html: await htmlSha(await desk.fs.readFile(base + ".html", "utf8")), ok: !!ok}), "utf8");
+}
+async function noteState(h){ // "approved" | "made" | "": the copy here is for this CV and its html is as it was written
+  if (!HOST || !h) return "";
+  try {
+    const {dir, sep} = await workDir(), base = dir + sep + "base-resume", note = JSON.parse(String(await desk.fs.readFile(base + ".json", "utf8")));
+    if (!note || note.cv !== h || typeof note.html !== "string" || !(await desk.fs.exists(base + ".html"))) return "";
+    if (note.html !== await htmlSha(await desk.fs.readFile(base + ".html", "utf8"))) return "";
+    return note.ok === true ? "approved" : "made";
+  } catch { return ""; }
+}
+async function adoptCopy(h){ // "approved" | "made" | "": nothing to make when it says so
+  const st = await noteState(h), {dir, sep} = await workDir(), base = dir + sep + "base-resume.html";
+  if (st === "approved" && !resumeMode()) lsSet("resumeMode", h + ":tailor");
+  if (st === "approved") lsSet("resumeFor", h);
+  if (st === "approved"){ if (!(await desk.fs.exists(dir + sep + "base-resume.pdf"))) await toPdf(base, dir + sep + "base-resume.pdf").catch(() => {}); return "approved"; }
   const hit = await driveResume(h).catch(() => null);
   if (hit){ // checked on another computer
     const c = await mcp.callTool(DRIVE, "read_file_content", {fileId:hit.id}, {cache:false}), pl = c.payload;
     const html = String(pl && typeof pl === "object" ? (pl.fileContent || pl.content || "") : pl || "");
     if (/<html|<body/i.test(html)){
       await desk.fs.writeFile(base, html, "utf8"); await toPdf(base, dir + sep + "base-resume.pdf");
-      lsSet("resumeFor", h); lsSet("resumeMode", h + ":tailor"); return true;
+      lsSet("resumeFor", h); lsSet("resumeMode", h + ":tailor"); await resumeNote(h, true).catch(() => {}); return "approved";
     }
   }
+  if (st === "made"){ lsSet("resumeFor", h); if (!(await desk.fs.exists(dir + sep + "base-resume.pdf"))) await toPdf(base, dir + sep + "base-resume.pdf").catch(() => {}); return "made"; } // made, not approved yet: shown for approval, not made again
+  return "";
+}
+async function resumeReady(cv){ // true when forms can go: your CV as it is, or a checked copy to tailor
+  if (await newerResume()) cv = await cvHere(); // changed on another computer
+  const h = await cvSha(cv), mode = resumeMode(), {dir, sep} = await workDir(), base = dir + sep + "base-resume.html";
+  if (mode === "asis") return true;
+  if (mode === "tailor" && lsGet("resumeFor") === h && await desk.fs.exists(base)) return true;
+  if ((await adoptCopy(h)) === "approved") return true;
   if (mode) lsSet("resumeMode", null);
   return false;
 }
 const resumeMade = async () => { const {dir, sep} = await workDir(); return lsGet("resumeFor") === lsGet("cvSha") && desk.fs.exists(dir + sep + "base-resume.pdf"); };
+let resumeStart = 0, makeTimer = null; // when the copy was started; the clock under it (the app only: the page keeps its one line)
+const makeTime = ms => { const s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60); return m ? `${m} min${s % 60 ? ` ${s % 60} s` : ""}` : `${s} s`; };
+const makingHtml = () => `<div class="making" data-mk="${resumeStart}" style="margin:10px 0"><div aria-hidden="true" style="height:8px;border-radius:4px;overflow:hidden;background:rgba(127,127,127,.25)"><i data-mk-bar style="display:block;height:100%;width:0;background:var(--accent,#d97757)"></i></div>
+  <p class="sm"><span data-mk-time></span> so far. It's usually 2 to 3 minutes. You can keep using ${esc(APP_NAME)} meanwhile.</p></div>`;
+function makingTick(){ // updates what is on screen in place: no redraw, so nothing loses focus
+  if (resumeMaking !== "busy"){ clearInterval(makeTimer); makeTimer = null; return; }
+  const ms = Date.now() - resumeStart;
+  for (const el of document.querySelectorAll("[data-mk-time]")) el.textContent = makeTime(ms);
+  for (const el of document.querySelectorAll("[data-mk-bar]")){ // with reduced motion the bar stands still, full and pale
+    el.style.transition = calm() ? "none" : "width 1s linear"; el.style.width = calm() ? "100%" : Math.min(95, ms / 18e4 * 100).toFixed(1) + "%"; el.style.opacity = calm() ? ".3" : "1";
+  }
+}
+function makingStart(){ resumeStart = Date.now(); clearInterval(makeTimer); makeTimer = setInterval(makingTick, 1000); setTimeout(makingTick, 0); }
 function resumeBrief(cv){
   return `# Make an editable copy of a resume
 
@@ -807,24 +846,27 @@ function resumeBrief(cv){
 }
 async function makeResume(){
   if (resumeMaking === "busy") return;
-  resumeMaking = "busy"; render();
+  resumeMaking = "busy"; if (HOST) makingStart(); render();
   try {
     const cv = await cvHere(); if (!cv) throw new Error("pick your CV first");
     const h = await cvSha(cv), {dir, sep} = await workDir();
-    for (const f of ["base-resume.html", "base-resume.pdf"]) await desk.fs.rm(dir + sep + f, {force:true}).catch(() => {});
+    for (const f of ["base-resume.html", "base-resume.pdf", "base-resume.json"]) await desk.fs.rm(dir + sep + f, {force:true}).catch(() => {});
     const r = await claudeRun("resume.md", resumeBrief(cv), {edit:"./base-resume.html", ms:10*6e4});
     if (!(await desk.fs.exists(dir + sep + "base-resume.html"))) throw new Error(r.res && r.res.error === "unreadable" ? "Claude couldn't read your CV. Choose a PDF of it" : "Claude didn't finish the copy");
     await toPdf(dir + sep + "base-resume.html", dir + sep + "base-resume.pdf");
     await fitCopy(cv);
+    await resumeNote(h, false).catch(() => {}); // made, not approved: shown for approval again, but not made again
     lsSet("resumeFor", h); resumeMaking = null;
   } catch (e){
     const raw = String(e && e.message || e);
     resumeMaking = /isn't installed/.test(raw) ? "Claude Code isn't set up on this computer yet." : noAccess(e) ? NO_ACCESS : "Not made: " + raw.replace(/^\w+: /, "").slice(0, 160) + ".";
   }
+  clearInterval(makeTimer); makeTimer = null;
   chromeHere = null; render(); checkChromeHere();
 }
 async function approveResume(){
   const h = lsGet("cvSha"), {dir, sep} = await workDir();
+  await resumeNote(h, true).catch(() => {});
   lsSet("resumeMode", h + ":tailor"); chromeHere = null; render(); checkChromeHere();
   if (!folderId || !mcp) return;
   try { // for your other computers; older copies (from another CV) go
@@ -837,8 +879,10 @@ async function approveResume(){
 }
 function useCvAsIs(){ lsSet("resumeMode", lsGet("cvSha") + ":asis"); chromeHere = null; render(); checkChromeHere(); }
 async function checkChromeHere(){
+  if (HOST && lsGet("applyAsked") !== "1") return; // nothing about Chrome or the resume copy until Apply was pressed once
   if (!canChat() || access !== "granted" || chromeChecking || chromeHere === "ok" || !routines.some(fillsHere)) return;
   if (chromeHere && chromeHere.err === "nolink") return; // only a fill can tell it's connected again; Check again clears it
+  if (HOST && chromeHere && chromeHere.err === "resume" && resumeMaking === "busy") return; // being made: nothing to look at
   const before = JSON.stringify(chromeHere);
   chromeChecking = true;
   let next = null;
@@ -850,7 +894,54 @@ async function checkChromeHere(){
   chromeHere = next;
   if (JSON.stringify(next) !== before) render();
   if (next && next.err === "resume" && !next.made && resumeMaking === null) makeResume(); // about 2 minutes, while you do other things
+  if (HOST) goApply(); // all three rows done: the press that started this goes on
 }
+// --- Before the first form (the app only): Chrome, Claude's extension and your resume copy, as one checklist shown after the first press of Apply ---
+const APPLY_ROWS = [["chrome", "Google Chrome"], ["ext", "Claude's Chrome extension"], ["resume", "Your resume copy"]];
+function applySetup(){ // null: forms can go now. Else {checking, rows: [{key, title, st: "ok" | "now" | "later", text}]}
+  if (chromeHere === "ok") return null;
+  const e = chromeHere && chromeHere.err, at = !chromeHere ? -1 : e === "nochrome" ? 0 : e === "noext" || e === "nolink" ? 1 : 2;
+  const said = {
+    chrome: {ok: "It's installed.", now: "It isn't installed yet.", later: "Looked at first."},
+    ext: {ok: "It's added to Chrome.", now: e === "nolink" ? "Chrome isn't connected to Claude yet." : "It isn't added to Chrome yet.", later: "Add it to Chrome, then sign in."},
+    resume: {ok: "It's ready.", now: e === "nocv" ? "Pick your CV, as a PDF." : chromeHere && chromeHere.made ? "Check the copy Claude made." : resumeMaking === "busy" || resumeMaking === null ? "Claude is making it." : "It wasn't made.", later: cvName() ? "Claude makes a copy of your CV, and you check it." : "It needs your CV, as a PDF."}};
+  return {checking: at < 0, rows: APPLY_ROWS.map(([key, title], i) => { const st = i < at ? "ok" : i === at ? "now" : "later"; return {key, title, st, text: said[key][st]}; })};
+}
+function applyOpen(e){ // [what to say, steps and the one main button] for the row that is open now
+  const again = `<li>Come back to this window. ${esc(APP_NAME)} looks again by itself.</li>`;
+  if (e === "nochrome") return ["Install it, about 5 minutes.", `<ol class="steps"><li>Press <b>Get Chrome</b>. Download it, open the file and follow the installer.</li>${again}</ol>
+    <div class="links"><a class="btn primary" href="${CHROME_URL}" target="_blank" rel="noopener">Get Chrome</a></div>`];
+  if (e === "noext") return ["Add it in about 2 minutes.", `<ol class="steps"><li>Press <b>Add the Claude extension</b>. It opens in Chrome: choose <b>Add to Chrome</b>, then <b>Add extension</b>.</li>${SIGN_IN_EXT}${again}</ol>
+    <div class="links"><button type="button" class="btn primary" data-wiz="chromeext">Add the Claude extension</button></div>`];
+  if (e === "nolink") return ["Chrome isn't connected to Claude yet. It takes about a minute.", `<ol class="steps"><li>Press <b>Open Chrome</b>.</li>${SIGN_IN_EXT}<li>Come back to this window and press <b>Check again</b>.</li></ol>
+    <div class="links"><button type="button" class="btn primary" data-wiz="chromeopen">Open Chrome</button><button type="button" class="btn" data-wiz="chromehere">Check again</button></div>`];
+  if (e === "nocv") return [cvErr ? esc(cvErr) : "Claude tailors it for each job. It stays on this computer. In Word: File, Save As, PDF.", `<div class="links">${CV_PICK().replace('class="btn"', 'class="btn primary"')}</div>`];
+  if (resumeMaking === "busy" || resumeMaking === null && !(chromeHere && chromeHere.made)) return ["Claude is copying your CV so it can tailor it for each job.", makingHtml()];
+  if (chromeHere && chromeHere.made) return ["Each job gets a tailored version of it, so it should look like yours. Press Open it.", `<div class="links"><button type="button" class="btn" data-wiz="resumeopen">Open it</button><button type="button" class="btn primary" data-wiz="resumeok">Looks right</button><button type="button" class="btn" data-wiz="resumeasis">Use my CV as it is</button></div>`];
+  return [esc(resumeMaking || "It wasn't made."), `<div class="links"><button type="button" class="btn primary" data-wiz="resumemake">Try again</button><button type="button" class="btn" data-wiz="resumeasis">Use my CV as it is</button></div>`];
+}
+function applyCardHtml(){ // "" when there is nothing to say
+  const s = applySetup(), p = pressGet(), n = p ? p.nums.length : 0;
+  if (!s) return p ? `<div class="note applycard" data-apply="1"><p><b>All set</b></p><p>Apply goes on by itself now, for the ${plural(n, "job")} you picked.</p></div>` : "";
+  if (s.checking) return "";
+  const e = chromeHere.err, state = {ok: "done", now: "now", later: "later"};
+  return `<div class="note applycard" data-apply="1"><p><b>Before the first form</b></p>
+    <p>Three quick things, so ${esc(APP_NAME)} can fill in forms for you.${p ? ` When they are done, Apply goes on by itself for the ${plural(n, "job")} you picked.` : ""}</p>
+    ${s.rows.map(r => { const [say, extra] = r.st === "now" ? applyOpen(e) : [r.text, ""], busy = r.key === "resume" && /Claude is copying/.test(say);
+      return wrow(r.st === "ok" ? "ok" : r.st === "later" ? "idle" : busy ? "busy" : "err", `${esc(r.title)} <span class="sm">(${state[r.st]})</span>`, say, extra); }).join("")}</div>`;
+}
+let applyCard = false, applyTimer = null; // a card is on screen; the clock that looks again while it is
+function applyWatch(on){
+  if (on && !applyTimer) applyTimer = setInterval(applyTick, 5000);
+  else if (!on && applyTimer){ clearInterval(applyTimer); applyTimer = null; }
+}
+function applyTick(){ // only cheap looks: is Chrome there, is the extension's folder there, is there a CV
+  if (!applyCard){ applyWatch(false); return; }
+  const e = chromeHere && chromeHere.err;
+  if (e === "nochrome" || e === "noext" || e === "nocv") checkChromeHere();
+  goApply();
+}
+if (HOST) window.addEventListener("focus", () => { if (applyCard) applyTick(); });
 async function openInChrome(url){ // the extension's page has to open in Chrome, not in the default browser
   if (HOST){ if ((await HOST.openInChrome(String(url))) === false) throw new Error("Chrome didn't open"); return; }
   const u = String(url).replace(/"/g, ""), q = u ? ` "${u}"` : "";
@@ -879,6 +970,7 @@ async function loadResume(){ // the saved copy; made from the CV first when ther
     await newerResume();
     const cv = await cvHere(); if (!cv) throw new Error("Your CV isn't on this computer any more. Choose it again");
     const h = await cvSha(cv), {dir, sep} = await workDir(), base = dir + sep + "base-resume.html";
+    if ((lsGet("resumeFor") !== h || !(await desk.fs.exists(base))) && HOST) await adoptCopy(h); // one that is already approved (here or in Drive) is not made again
     if (lsGet("resumeFor") !== h || !(await desk.fs.exists(base))){
       if (resumeMaking && resumeMaking !== "busy") throw new Error(resumeMaking.replace(/\.$/, ""));
       if (resumeMaking !== "busy") makeResume(); // about 2 minutes; the screen is drawn again when it's done
@@ -986,6 +1078,7 @@ async function setResume(html, stamp){ // the PDF is made first: if that fails, 
   await desk.fs.writeFile(dir + sep + "base-resume.html", html, "utf8"); await desk.fs.writeFile(dir + sep + "base-resume.pdf", bytes);
   await saveCvHere(new File([bytes], name, {type: "application/pdf"}));
   const h = lsGet("cvSha"); lsSet("resumeFor", h); lsSet("resumeMode", `${h}:${mode || "tailor"}`); lsSet("resumeStamp", stamp);
+  await resumeNote(h, true).catch(() => {}); // the app: another run of it finds this copy approved
   resumeSaved = {h, html, pages: await pdfPages(dir + sep + "base-resume.pdf").catch(() => 1)};
   for (const x of [".html", ".pdf"]) await desk.fs.rm(tmp + x, {force: true}).catch(() => {});
 }
@@ -1029,6 +1122,7 @@ function resumeHtml(){ // the middle of the screen: the resume itself
   if (!v){
     if (resumeErr) return top(esc(resumeErr) + ".") + `<div class="links"><button type="button" class="btn" data-act="resumeagain">Try again</button>${CV_PICK()}</div>`;
     setTimeout(loadResume, 0);
+    if (HOST && resumeMaking === "busy"){ setTimeout(makingTick, 0); return top("Claude is making a copy of your CV that it can edit. Only this once.") + makingHtml(); }
     return top(resumeMaking === "busy" ? "Claude is making a copy it can edit. About 2 minutes, only this once." : "Opening it…");
   }
   return top(fresh ? "New version. Changes are marked. Nothing you send uses it yet." : "Apply uses this one.", fresh ? "" : `<div class="navr"><button type="button" class="textbtn" data-act="resumepdf">Open the PDF</button></div>`)
@@ -1091,13 +1185,16 @@ function renderAccess(){
   // the setup steps ask for full access themselves, with their own button
   const box = $("access"), today = canChat() && setupMode() !== "wizard", need = today && (access === "prompt" || access === "denied");
   const cc = today && !need && access === "granted" && ccHere && ccHere.err ? ccHere : null;
-  const ch = today && !need && !cc && access === "granted" && chromeHere && chromeHere.err ? chromeHere : null;
-  box.hidden = !need && !cc && !ch;
+  const ch = !HOST && today && !need && !cc && access === "granted" && chromeHere && chromeHere.err ? chromeHere : null;
+  const card = HOST && today && !need && !cc && access === "granted" && lsGet("applyAsked") === "1" ? applyCardHtml() : ""; // the app: one checklist, after the first press of Apply
+  applyCard = !!card; if (HOST) applyWatch(applyCard);
+  box.hidden = !need && !cc && !ch && !card;
   setHtml(box, need ? `<div class="note"><p><b>Messaging is off.</b> Press Turn on full access, then Allow. It lets the page run programs and change files on this computer.${OS === "darwin" ? ` In full screen Claude can't show the box: use the menu bar instead, ${APP_NAME}, then Permissions.` : ""}</p>${PERMS_BTN}</div>`
     : cc ? `<div class="note"><p><b>Set up Claude Code on this computer.</b> Apply, Run it now and sending your picks use it. It's the same Claude account, nothing new to pay for.</p>
       ${ccSteps(cc.err, cc.bin, cc.api)}<div class="links"><button type="button" class="btn primary" data-wiz="cchere">Check again</button></div></div>`
     : ch ? `<div class="note"><p><b>Set up applying on this computer.</b> Apply tailors your resume for each job and fills in each application in Chrome here, with Claude's Chrome extension. It never submits: you check each form and press Submit yourself.</p>
-      ${chromeSteps(ch.err)}${ch.err === "resume" ? "" : `<div class="links"><button type="button" class="btn primary" data-wiz="chromehere">Check again</button></div>`}</div>` : "");
+      ${chromeSteps(ch.err)}${ch.err === "resume" ? "" : `<div class="links"><button type="button" class="btn primary" data-wiz="chromehere">Check again</button></div>`}</div>` : card);
+  if (card && /data-mk=/.test(card)) makingTick();
 }
 window.addEventListener("focus", () => checkAccess());
 let cvErr = "";
@@ -2102,9 +2199,41 @@ function oldNoteHtml(){ // once, after old copies were found
     <div class="links"><button type="button" class="textbtn" data-act="oldnoteok">OK</button></div></div>`;
 }
 
+// The first press of Apply in the app: if Chrome, the extension or the resume copy is missing, the press is kept (which list, which
+// jobs) and goes on by itself, once, when all three are there. In memory and in storage, so closing the app doesn't lose it.
+const PRESS_AGE = 24*36e5;
+let applyPress = null, applyStarting = false; // {id, list, nums, t, fired}
+function pressGet(){ // the press that still waits: not older than 24 hours, not started yet
+  if (!applyPress){ try { const p = JSON.parse(lsGet("applyPress") || "null"); if (p && typeof p.id === "string" && typeof p.list === "string" && Array.isArray(p.nums) && Number.isFinite(p.t)) applyPress = {id: p.id, list: p.list, nums: p.nums.filter(Number.isInteger), t: p.t, fired: p.fired ? 1 : 0}; } catch {} }
+  return applyPress && !applyPress.fired && Date.now() - applyPress.t < PRESS_AGE && applyPress.t <= Date.now() + 6e4 ? applyPress : null;
+}
+function pressSet(list, nums){ applyPress = {id: list + ":" + Date.now() + ":" + Math.random().toString(36).slice(2, 8), list, nums: [...nums], t: Date.now(), fired: 0}; lsSet("applyPress", JSON.stringify(applyPress)); }
+async function applyGate(v, jobs, keep){ // true: Chrome, the extension and the resume copy are all there. Else the press is kept (unless it is an answer, which has its own box)
+  lsSet("applyAsked", "1");
+  if (chromeHere === null || chromeHere.err && chromeHere.err !== "nolink") await checkChromeHere(); // what the card says may be old
+  if (!applySetup()) return true;
+  if (keep) pressSet(v.listId, jobs.map(it => it.n));
+  render();
+  return false;
+}
+async function goApply(){ // once, for exactly those jobs, minus any that were pressed on, removed or applied to meanwhile
+  const p = HOST && pressGet();
+  if (!p || applyStarting || chromeHere !== "ok" || filling.size || !canChat()) return false;
+  const v = lastView && lastView.listId === p.list ? lastView : null; if (!v) return false; // goes on when that list is on screen
+  const can = new Set(planOf(v).go.map(it => it.n)), gone = numsIn("removed", p.list);
+  const jobs = v.items.filter(it => p.nums.includes(it.n) && can.has(it.n) && !gone.has(it.n) && !inLog(it));
+  p.fired = 1; lsSet("applyPress", JSON.stringify(p)); // before it starts: a second start for this press never happens, also after a reload
+  if (!jobs.length){ render(); return false; }
+  const t0 = Date.now(), key = fillKey(v);
+  saveChat(key, loadChat(key).concat({t: t0, text: `Apply to ${jobs.map(it => it.n).join(", ")}.`}));
+  const ok = await fillHere(v, jobs);
+  if (!ok) saveChat(key, loadChat(key).filter(m => m.t !== t0));
+  return ok;
+}
 async function fillHere(v, jobs, extra){
   const id = v.listId, key = fillKey(v);
   if (!jobs.length || filling.size || !canChat()) return false;
+  if (typeof HOST !== "undefined" && HOST){ applyStarting = true; try { if (!(await applyGate(v, jobs, !extra)) || filling.size) return false; } finally { applyStarting = false; } } // the first press: the checklist comes first
   filling.set(id, jobs.map(it => it.n)); fillingKey = key; fillPhase = "prep"; chatError.delete(key); render(); syncPause();
   const st = fillState(id), lines = [];
   const final = new Map(), reached = new Set(); // job number -> how it ended; jobs that got to the fill step
@@ -2187,7 +2316,7 @@ async function fillHere(v, jobs, extra){
   } catch (e){
     fillError(e, key);
     if (lines.length) addFillMsg(key, lines.join("\n\n"));
-  } finally { filling.delete(id); fillingKey = null; fillPhase = ""; if (cl) settleClaims(cl.mine, final, reached); render(); checkAccess(); nextUp(); syncPause(); }
+  } finally { filling.delete(id); fillingKey = null; fillPhase = ""; if (cl) settleClaims(cl.mine, final, reached); render(); checkAccess(); nextUp(); syncPause(); if (typeof HOST !== "undefined" && HOST) setTimeout(goApply, 0); }
   return ok;
 }
 // Presses that need Chrome: I signed in, and an answer to what Claude asked. Apply drives this computer's Chrome one job
