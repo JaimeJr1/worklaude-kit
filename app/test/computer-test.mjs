@@ -559,7 +559,7 @@ if (p.hang) setInterval(() => {}, 1000); else process.stdout.write((p.body || ""
     for (const h of ["gone.example.com", "empty.example.com"]){ const r = await go({}, "https://" + h + "/"); eq(r.code, 6, h); eq(r.urls, [], h); eq(r.error, null); }
   });
   await t("curl: kill() and stopAll() and stopCurl() end it", async () => {
-    for (const how of ["kill", "stopAll", "stopCurl"]){ const r = await go({"https://a.example.com/": {hang: true}}, "https://a.example.com/", {with: (c, u) => new Promise(res => { let h; h = c.spawn("curl", [...CURL, u], {}, {onExit: code => res({code})}); h.end(); setTimeout(() => how === "kill" ? h.kill() : c[how](), 700); })}); yes(r.code !== 0, how); eq(r.urls.length, 1, how); }
+    for (const how of ["kill", "stopAll", "stopCurl"]){ const r = await go({"https://a.example.com/": {hang: true}}, "https://a.example.com/", {with: (c, u) => new Promise(res => { let h; h = c.spawn("curl", [...CURL, u], {}, {onExit: code => res({code})}); h.end(); const t0 = Date.now(), tick = setInterval(() => { let on = 0; try { on = readSeen().length; } catch {} if (!on && Date.now() - t0 < 20000) return; clearInterval(tick); how === "kill" ? h.kill() : c[how](); }, 50); })}); yes(r.code !== 0, how); eq(r.urls.length, 1, how); }
   });
   await t("curl: stopCurl() ends curl runs and leaves a Claude run alone", async () => {
     fs.writeFileSync(web, JSON.stringify({"https://a.example.com/": {hang: true}})); const c = createComputer({...mk("sleep").o, curl: () => ({cmd: process.execPath, pre: [fc]}), lookup: async () => ["93.184.216.34"]});
@@ -570,7 +570,7 @@ if (p.hang) setInterval(() => {}, 1000); else process.stdout.write((p.body || ""
   await t("curl: at most 8 at once, the rest wait their turn", async () => {
     fs.writeFileSync(web, JSON.stringify(Object.fromEntries(Array.from({length: 12}, (_, i) => ["https://h" + i + ".example.com/", {hang: true}])))); fs.rmSync(seen, {force: true}); const c = mkc();
     for (let i = 0; i < 12; i++) c.spawn("curl", [...CURL, `https://h${i}.example.com/`], {}, {});
-    await sleep(1500); eq(readSeen().length, 8, "eight started"); await c.stopAll(); await sleep(200);
+    for (let i = 0; i < 200 && (() => { try { return readSeen().length; } catch { return 0; } })() < 8; i++) await sleep(100); await sleep(500); eq(readSeen().length, 8, "eight started"); await c.stopAll(); await sleep(200);
     eq(readSeen().length, 8, "none of the waiting ones started after they were ended");
   });
   await t("curl: a waiting one starts when a place is free", async () => {
