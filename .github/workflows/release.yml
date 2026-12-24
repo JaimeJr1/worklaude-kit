@@ -1,0 +1,79 @@
+name: Release
+# Makes the files people download, tries them on empty computers, and leaves them as a DRAFT release in the Workamigo organization.
+# Nobody can download a draft: a person looks at it there and presses Publish. It only starts by hand, never from a change or a pull request.
+#
+# Settings it reads from the "release" environment of this repository (Settings, Environments). All are optional:
+#   WL_RELEASE_TOKEN   lets it write releases in Workamigo/workamigo.github.io only (a fine-grained token: Contents, read and write). Without it: no draft, only the tested files.
+#   CSC_LINK, CSC_KEY_PASSWORD, APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER   sign the Mac app and have Apple check it. Without them it is unsigned.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: release
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-latest, kind: mac}
+          - {os: windows-latest, kind: windows}
+    runs-on: ${{ matrix.os }}
+    environment: release
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix app --no-audit --no-fund
+      - run: node build.mjs && git diff --exit-code # the page in the app is the one from src
+      - name: Build
+        env:
+          CSC_LINK: ${{ matrix.kind == 'mac' && secrets.CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.kind == 'mac' && secrets.CSC_KEY_PASSWORD || '' }}
+          P8: ${{ matrix.kind == 'mac' && secrets.APPLE_API_KEY_P8 || '' }}
+          APPLE_API_KEY_ID: ${{ matrix.kind == 'mac' && secrets.APPLE_API_KEY_ID || '' }}
+          APPLE_API_ISSUER: ${{ matrix.kind == 'mac' && secrets.APPLE_API_ISSUER || '' }}
+        run: |
+          for k in CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_ID APPLE_API_ISSUER; do [ -n "${!k}" ] || unset "$k"; done
+          if [ -n "$P8" ]; then umask 077; printf '%s' "$P8" > "$RUNNER_TEMP/key.p8"; export APPLE_API_KEY="$RUNNER_TEMP/key.p8"; fi
+          unset P8
+          npm run dist --prefix app
+          rm -f "$RUNNER_TEMP/key.p8"
+      - run: node app/test/installer-test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.kind }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            app/dist/Workamigo*.dmg
+            app/dist/Workamigo*.zip
+            app/dist/Workamigo*.exe
+            app/dist/Workamigo*.blockmap
+            app/dist/latest*.yml
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: Leave a draft release
+        env:
+          GH_TOKEN: ${{ secrets.WL_RELEASE_TOKEN }}
+        run: |
+          v=$(node -p 'require("./app/package.json").version'); ls -l files
+          if [ -z "$GH_TOKEN" ]; then echo "No WL_RELEASE_TOKEN: the files stay with this run"; exit 0; fi
+          gh release create "v$v" files/* --repo Workamigo/workamigo.github.io --draft --title "Workamigo $v" --notes ""
