@@ -1216,10 +1216,11 @@ class NoStrangeAddresses(unittest.TestCase):
             self.assertTrue(any(h.startswith("CONNECT jobs.example.test:443") for h in Refuser.hits), Refuser.hits)
 
     def test_a_request_has_a_total_time_limit(self):
+        quiet, done = 2 if os.name == "nt" else 10, threading.Event()       # Windows ends a silent wait at `timeout`, not before
         class Drip(BaseHTTPRequestHandler):
             def do_GET(self):
                 if self.path.startswith("/silent"):
-                    time.sleep(4)
+                    done.wait(20)
                     return
                 self.send_response(200)
                 self.send_header("Content-Length", "1000000")
@@ -1243,10 +1244,11 @@ class NoStrangeAddresses(unittest.TestCase):
             with self.no_proxy():
                 for path in ("/drip", "/silent"):
                     started = time.time()
-                    status, _body = F.fetch("http://127.0.0.1:%d%s" % (server.server_address[1], path), tries=1, timeout=10)
+                    status, _body = F.fetch("http://127.0.0.1:%d%s" % (server.server_address[1], path), tries=1, timeout=quiet)
                     self.assertEqual(status, 0, path)
                     self.assertLess(time.time() - started, 4.0, path)
         finally:
+            done.set()
             F.REQUEST_TOTAL = old
             server.shutdown()
             server.server_close()

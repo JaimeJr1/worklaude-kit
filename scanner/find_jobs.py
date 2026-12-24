@@ -322,7 +322,8 @@ def opener():
 
 
 def _cut(socks, gone):
-    """The time for one request is up: close its connections so that whatever is waiting on them stops."""
+    """The time for one request is up: close its connections so that whatever is waiting on them stops.
+    On Windows a wait for a site that sends nothing at all does not notice this: it ends at the request's own `timeout`."""
     gone.set()
     for sock in list(socks):
         try:
