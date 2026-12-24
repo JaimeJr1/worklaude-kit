@@ -12,10 +12,13 @@ const until = async (what, f, ms = 60000) => { const end = Date.now() + ms; let 
 let bad = 0, exe = "";
 async function check(name, f){ const t = Date.now(); try { const more = await f(); console.log(`ok   ${name}${more ? " (" + more + ")" : ""}, ${((Date.now() - t) / 1000).toFixed(1)} s`); } catch (e){ bad++; console.log("FAIL " + name + ": " + String(e.message).slice(0, 900)); } }
 
-function install(){
+async function install(){
   if (win){
-    const r = sh(path.join(dist, "Workamigo-Setup.exe"), ["/S"]); must(r.code === 0, "the setup program ended with " + r.code + " " + r.out);
-    const root = path.join(process.env.LOCALAPPDATA, "Programs"); exe = fs.readdirSync(root).map(d => path.join(root, d, "Workamigo.exe")).find(f => fs.existsSync(f)); must(exe, "Workamigo.exe isn't in " + root); return;
+    const root = path.join(process.env.LOCALAPPDATA, "Programs"), size = d => { try { return fs.readdirSync(d, {recursive: true, withFileTypes: true}).filter(f => f.isFile()).reduce((n, f) => n + fs.statSync(path.join(f.parentPath, f.name)).size, 0) / 1e6 | 0; } catch { return -1; } };
+    const said = [], look = () => said.push(`${size(path.join(root, "workamigo"))} MB in place, ${fs.readdirSync(os.tmpdir()).filter(d => /^ns/i.test(d)).map(d => d + " " + size(path.join(os.tmpdir(), d)) + " MB").join(", ") || "nothing"} in Temp; running: ${running(/Workamigo|ns[a-z0-9]+\.tmp|tasklist|powershell|cmd\.exe/i).map(l => l.trim().slice(0, 160)).join(" / ")}`);
+    const child = cp.spawn(path.join(dist, "Workamigo-Setup.exe"), ["/S"], {stdio: "ignore"}), ended = new Promise(r => child.once("exit", r)); let code = "open";
+    for (let i = 0; i < 20 && code === "open"; i++){ code = await Promise.race([ended, sleep(30000).then(() => "open")]); if (code === "open") look(); }
+    if (said.length) console.log("     it took long:\n     " + said.join("\n     ")); must(code === 0, "the setup program: " + code); exe = fs.readdirSync(root).map(d => path.join(root, d, "Workamigo.exe")).find(f => fs.existsSync(f)); must(exe, "Workamigo.exe isn't in " + root); return;
   }
   const at = path.join(os.tmpdir(), "wl-dmg"), apps = path.join(home, "Applications"); fs.mkdirSync(apps, {recursive: true});
   let r = sh("hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", at, path.join(dist, "Workamigo.dmg")]); must(r.code === 0, r.out);
@@ -36,7 +39,7 @@ async function open(env = {}){
 }
 
 must(!fs.existsSync(data), "this computer had the app before");
-await check("the installer puts the app in place, without asking for an administrator", () => { install(); return exe.replace(home, "~"); });
+await check("the installer puts the app in place, without asking for an administrator", async () => { await install(); return exe.replace(home, "~"); });
 if (bad) process.exit(1);
 let a;
 await check("it opens on the first screen, and test settings are ignored", async () => {
@@ -53,7 +56,7 @@ await check("the program can't be used to run something else", () => { const mar
 await check("a changed app file is refused", async () => {
   const asar = win ? path.join(path.dirname(exe), "resources", "app.asar") : path.join(path.dirname(exe), "..", "Resources", "app.asar"), was = fs.readFileSync(asar), now = Buffer.from(was), i = now.indexOf("Workamigo: one window"); must(i > 0, "the text to change isn't there"); now.write("X", i);
   fs.writeFileSync(asar, now); try { fs.rmSync(path.join(data, "DevToolsActivePort"), {force: true}); const c = cp.spawn(exe, ["--remote-debugging-port=0"], {stdio: "ignore"}); const code = await Promise.race([new Promise(r => c.once("exit", (n, s) => r(n ?? s))), sleep(12000).then(() => "open")]); if (code === "open") c.kill("SIGKILL"); must(code !== "open" && code !== 0, "it opened: " + code); return "ended with " + code; } finally { fs.writeFileSync(asar, was); if (win) sh("taskkill", ["/IM", "Workamigo.exe", "/T", "/F"]); } });
-await check("installed again over itself: still where the person was", async () => { install(); a = await open(); await until("the sign-in screen", async () => /Sign in to Claude/.test(await a.text())); await a.close(); });
+await check("installed again over itself: still where the person was", async () => { await install(); a = await open(); await until("the sign-in screen", async () => /Sign in to Claude/.test(await a.text())); await a.close(); });
 if (win) await check("removing it takes the program away and leaves the person's own files", async () => {
   const mine = path.join(home, ".worklaude"); fs.mkdirSync(mine, {recursive: true}); fs.writeFileSync(path.join(mine, "cv.pdf"), "x"); const un = fs.readdirSync(path.dirname(exe)).find(f => /^Uninstall.*\.exe$/.test(f)); must(un, "no uninstaller"); sh(path.join(path.dirname(exe), un), ["/S"]); await until("the program to go", () => !fs.existsSync(exe)); must(fs.existsSync(path.join(mine, "cv.pdf")), "the person's CV is gone"); });
 console.log(bad ? `\n${bad} failed` : "\ninstaller-test passed"); process.exit(bad ? 1 : 0);
