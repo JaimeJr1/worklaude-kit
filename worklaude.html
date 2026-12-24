@@ -6206,19 +6206,30 @@ function writeErrorText(e, what){
 }
 
 // --- connector errors (reads) -----------------------------------------------------
+const DRIVE_FIX = ["connect", "Connect Google Drive"], FIXES = { // the app's own buttons: it has no page to load again
+  server_not_connected: ["Google Drive isn't connected in Claude.", ...DRIVE_FIX], server_not_found: ["Google Drive isn't connected in Claude.", ...DRIVE_FIX],
+  needs_reauth: ["Your Google Drive connection ran out.", ...DRIVE_FIX], signed_out: ["You're signed out of Claude.", "signin", "Sign in"]};
+async function fixIt(b){
+  if (b.dataset.fix === "connect") return void HOST.openConnectors().catch(() => {});
+  b.disabled = true; b.textContent = b.dataset.fix === "signin" ? "Waiting for you in the browser…" : "Checking…";
+  if (b.dataset.fix === "signin") await HOST.signIn().catch(() => {});
+  $("notice").innerHTML = ""; problem = null; boot2();
+}
 function showProblem(err){
   problem = err;
   const code = err && err.code;
   let html;
-  if (code === "server_not_connected" || code === "server_not_found") html = `Google Drive isn't connected. Add it in claude.ai Settings → Connectors, then reload this page.`;
+  if (HOST && FIXES[code]) html = `${FIXES[code][0]} <button class="btn primary" type="button" data-fix="${FIXES[code][1]}">${FIXES[code][2]}</button> <button class="btn" type="button" data-fix="again">Check again</button>`;
+  else if (code === "server_not_connected" || code === "server_not_found") html = `Google Drive isn't connected. Add it in claude.ai Settings → Connectors, then reload this page.`;
   else if (code === "needs_reauth") html = `Your Google Drive connection expired. Reconnect it in claude.ai Settings → Connectors, then reload.`;
   else if (code === "selection_required") html = `You have more than one Google Drive connection. Choose one in the prompt claude.ai shows, then reload.`;
   else if (code === "approval_required" || code === "not_in_manifest" || code === "consent_required") html = `This page needs your OK to read your Google Drive. <button class="btn" type="button" id="allow">Allow Google Drive</button>`;
   else if (code === "blocked_by_policy") html = `Your organization's settings block Google Drive here.`;
   else if (HOST && code === "server_unavailable" && lastFetch) html = `Offline. Showing what was here at ${esc(fmtTime(lastFetch))}.`; // the jobs stay; this refreshes on its own
   else if (code === "server_unavailable" || code === "rate_limited") html = `Google Drive isn't answering right now. This refreshes on its own.`;
-  else html = `Couldn't read your feed (${esc(code || "unknown error")}). Try reloading the page.`;
+  else html = `Couldn't read your feed (${esc(code || "unknown error")}). ${HOST ? `<button class="btn" type="button" data-fix="again">Check again</button>` : "Try reloading the page."}`;
   $("notice").innerHTML = `<div class="note err"><p>${html}</p></div>`;
+  for (const f of HOST ? $("notice").querySelectorAll("[data-fix]") : []) f.onclick = () => fixIt(f);
   const b = $("allow"); if (b) b.onclick = async () => {
     const perms = window.claude && window.claude.use ? await window.claude.use("permissions").catch(() => null) : null;
     if (perms) await perms.request(["mcp:" + DRIVE]).catch(() => {});

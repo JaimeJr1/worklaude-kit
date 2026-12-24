@@ -195,6 +195,12 @@ await check("loaded again three times: the feed still comes in, and a sign-in th
   await sleep(1500); const said = await a.run(`document.querySelector("#notice").innerText`); must(!/Couldn't read/.test(said), said); must(await a.run("!!unwatch"), "it doesn't watch");
   must(pc.log().some(l => l.signIn === "stopped"), "the sign-in goes on");
 });
+await check("Drive or the sign-in gone after the setup: a button that brings it back", used(), async (a0, pc) => {
+  await loaded(a0); await a0.end(); pc.put("fake/mode.json", {connectors: {"Google Drive": "missing"}}); const a = await start(pc);
+  await a.until("the notice", `document.querySelector('[data-fix="connect"]')`, 40000); await a.press('[data-fix="connect"]'); await a.until("the page of Claude", async () => pc.log().some(l => String(l.openExternal).includes("settings/connectors")));
+  pc.put("fake/mode.json", {signedOut: true}); await a.press('[data-fix="again"]'); await a.until("signed out", `document.querySelector('[data-fix="signin"]')`, 40000);
+  await a.press('[data-fix="signin"]'); await loaded(a); must(!(await a.run(`document.querySelector("#notice").innerText`)), "the notice stays"); await a.end();
+});
 await check("a CV given in the setup counts as newer than any copy in Drive", {triggers: OTHER}, async (a, pc) => { await toCv(a); await chooseCv(a, pc, "Sam.pdf"); await a.until("the end", `!six.busy && wiz.six.cv`, 40000); must(Date.now() - Date.parse(await a.run(`lsGet("resumeStamp")`)) < 60000, "no date for it"); });
 await check("Add a routine in Settings keeps its own screens, also when the page draws itself again", used(), async (a, pc) => {
   await loaded(a); await go(a, "manage"); await a.press('[data-act="add"]'); await a.until("its first screen", `document.querySelector("#setup").innerText.length > 80`);
