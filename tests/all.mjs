@@ -19,7 +19,7 @@ function run([name, cmd, ...args]){ // a promise: what one group holds runs at t
 async function group(list, atOnce){ const todo = list.slice(); await Promise.all(Array.from({length: atOnce}, async () => { while (todo.length) await run(todo.shift()); })); }
 const win = process.platform === "win32", appTests = path.join(here, "..", "app", "test"), app = f => ["app/" + f, process.execPath, path.join(appTests, f)]; // the downloadable app; app-test opens it, so it needs: npm ci --prefix app
 await group([...fs.readdirSync(here).filter(f => f.endsWith("-check.mjs")).sort().map(f => [f, process.execPath, path.join(here, f)]), ["test_scanner.py", win ? "py" : "python3", ...(win ? ["-3"] : []), path.join(here, "test_scanner.py")]], 6);
-await group(["computer-test.mjs", "drive-test.mjs", "page-test.mjs", "setup-test.mjs"].map(app), 4);
+await group(["computer-test.mjs", "drive-test.mjs", "page-test.mjs", "setup-test.mjs", "update-test.mjs"].map(app), 4);
 await group([app("apply-test.mjs")], 1); await group([app("app-test.mjs")], 1); // on its own: it measures how long closing takes
 console.log(failed.length ? `\n${failed.length} failed: ${failed.join(", ")}` : "\neverything passed");
 process.exit(failed.length ? 1 : 0);
