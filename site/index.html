@@ -8,9 +8,10 @@
 <meta name="description" content="Workamigo is a free app for Mac and Windows. Every day it finds internships that match your CV, and Claude fills in each application form. You always press Submit yourself.">
 <meta name="color-scheme" content="light dark">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://workamigo.github.io/">
 <meta property="og:title" content="Workamigo: internships that fit you, with the forms filled in">
 <meta property="og:description" content="A free app for Mac and Windows. It finds internships that match your CV every day, and Claude fills in the forms. You press Submit.">
-<meta property="og:image" content="og.png">
+<meta property="og:image" content="https://workamigo.github.io/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Workamigo logo and name">
@@ -69,7 +70,7 @@
         <p class="meta" id="shared" role="status"></p>
       </div>
 
-      <p class="free"><strong>Free.</strong> You need a paid Claude plan and a Google account.</p>
+      <p class="free"><strong>Free.</strong> You need a paid Claude plan and a Google account. It works on a Mac with macOS 13 or newer, and on Windows 10 or 11.</p>
     </div>
   </div>
 
@@ -150,7 +151,7 @@
       <div class="step-text">
         <p class="num">Step 3</p>
         <h3>Claude fills in, you press Submit</h3>
-        <p>Pick an internship and press Apply. Claude tailors your resume, writes a cover letter and fills in the form in Chrome. It never presses Submit. You check it and do that yourself.</p>
+        <p>Pick an internship and press Apply. Claude tailors your resume, writes a cover letter and fills in the form in Chrome. Claude is told never to press Submit: you check the form and do that yourself.</p>
       </div>
     </li>
   </ol>
@@ -165,9 +166,10 @@
     <div class="fold-body">
       <ol class="how-to">
         <li>Open the file you downloaded and drag Workamigo to the Applications folder.</li>
-        <li>Open Workamigo from Applications. Your Mac says it did not open it. Press <b>Done</b>.</li>
-        <li>Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>. Scroll down to the message about Workamigo and press <b>Open Anyway</b>.</li>
-        <li>Type your Mac password. Open Workamigo again if it does not open by itself.</li>
+        <li>Open Workamigo from Applications. Your Mac says it did not open it. Press <b>Done</b> (on an older Mac, <b>Cancel</b> or <b>OK</b>). Don't move it to the Trash.</li>
+        <li>Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>. Scroll down to the message about Workamigo and press <b>Open Anyway</b>. The button is there for about an hour after you tried to open the app.</li>
+        <li>Your Mac may ask once more. Press <b>Open</b> or <b>Open Anyway</b>, and type your Mac password if it asks for it.</li>
+        <li>For a new version, do this again: Workamigo tells you when there is one, and you download it here.</li>
       </ol>
       <div class="shots">
         <figure>
@@ -203,6 +205,7 @@
     <summary>On Windows</summary>
     <div class="fold-body">
       <ol class="how-to">
+        <li>Your browser may stop the download, because few people have downloaded this file yet. Press the three dots next to it, then <b>Keep</b>.</li>
         <li>Open <b>Workamigo-Setup.exe</b> from your Downloads folder.</li>
         <li>A blue window says <b>Windows protected your PC</b>. Press <b>More info</b>.</li>
         <li>Press <b>Run anyway</b>. The installer starts.</li>
@@ -244,18 +247,20 @@
 <section class="see wrap" id="privacy" aria-labelledby="see-title">
   <h2 id="see-title">What it can see, and where things are kept</h2>
   <ul class="facts">
-    <li><b>No server of ours.</b> Workamigo has no accounts and no tracking. Nothing about you is sent to us.</li>
+    <li><b>No server of ours.</b> Workamigo has no accounts and no tracking. Nothing about you is sent to us. The services below see what they need to answer.</li>
     <li><b>Your files stay yours.</b> Your CV, your answers and your results are kept in your own Google Drive and on your computer.</li>
     <li><b>Claude reads your CV and the job ads.</b> That is how it finds matches and fills in forms. It happens in your own Claude account, on your own plan.</li>
     <li><b>Your password stays with Claude.</b> You sign in on Claude's own page in your browser.</li>
-    <li><b>You press Submit.</b> Workamigo never sends an application for you.</li>
+    <li><b>You press Submit.</b> Claude is told never to send an application, make an account or type a password for you.</li>
+    <li><b>Mail and calendar only if you ask.</b> There are extra daily helpers that read your mail or calendar. They are off until you add them.</li>
+    <li><b>What gets installed.</b> The setup installs Claude Code, the program from Anthropic that does the work on your computer. To fill in forms you also add Claude's extension to Chrome.</li>
   </ul>
   <h3>Who the app talks to</h3>
   <ul class="chips">
     <li>Claude and Google, for your account and your Drive</li>
     <li>GitHub, to look for updates</li>
     <li>Job sites, to check that a job is still open</li>
-    <li>Google's icon service, for company logos</li>
+    <li>Google's icon service: it gets the names of the companies' websites, for their logos</li>
     <li>zenquotes.io, for the daily quote</li>
   </ul>
 </section>
@@ -266,15 +271,18 @@
   <ol class="rm">
     <li>
       <b>Switch the daily searches off.</b>
-      <span>In Workamigo, open Settings. Under <b>Before you remove Workamigo</b>, press <b>Stop my routines</b>. The daily searches run in the cloud, so they keep using your Claude plan until you do, even after the app is gone.</span>
+      <span>In Workamigo, open Settings. Under <b>Before you remove Workamigo</b>, press <b>Stop my routines</b>. The daily searches run in the cloud, so they keep using your Claude plan until you do, even after the app is gone. Already removed the app? Open <a href="https://claude.ai/code/routines" rel="noopener">claude.ai/code/routines</a> and switch them off there.</span>
     </li>
     <li>
       <b>Remove the app.</b>
       <span>On a Mac, move Workamigo from the Applications folder to the Trash. On Windows, open Settings, then Apps, find Workamigo and press Uninstall. Windows then reminds you once about the daily searches. Your CV and your Google Drive are not touched.</span>
     </li>
     <li>
-      <b>If you want, delete your folders.</b>
-      <span>In Google Drive it is usually called Workamigo (with an older version of the app it may have another name). It holds your CV and your results. On your computer, copies of your CV stay in the folder .worklaude in your home folder.</span>
+      <b>If you want, delete what is left.</b>
+      <span>In Google Drive it is usually called Workamigo (with an older version of the app it may have another name). It holds your answers, your CV and your results.</span>
+      <span>On your computer, the folder <b>.worklaude</b> in your home folder holds your CV, the resumes and letters made for you, and your list of applications. It is a hidden folder: on a Mac, press Command, Shift and the dot key in Finder to see it.</span>
+      <span>On a Mac, the app's own folder is <b>io.github.workamigo</b>, in Library, Application Support. It holds a copy of your last results. Windows deletes that copy when you uninstall.</span>
+      <span>Claude Code, Claude's extension in Chrome and the connection to Google Drive stay, because you may use them for other things. You can remove each one where you added it.</span>
     </li>
   </ol>
 </section>
@@ -284,8 +292,6 @@
 <footer class="foot">
   <div class="wrap">
     <p>Workamigo is an independent project. It is not made by or connected with Anthropic, Google, Apple or Microsoft.</p>
-    <!-- Placeholder: the real address of the source code goes here, and nowhere else. -->
-    <p><a data-source href="https://github.com/Workamigo/workamigo">Source code</a></p>
   </div>
 </footer>
 

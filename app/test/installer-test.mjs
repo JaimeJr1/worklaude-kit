@@ -80,5 +80,5 @@ await check("installed again over itself: still where the person was", async () 
   server.close();
 }
 if (win) await check("removing it takes the program away and leaves the person's own files", async () => {
-  const mine = path.join(home, ".worklaude"); fs.mkdirSync(mine, {recursive: true}); fs.writeFileSync(path.join(mine, "cv.pdf"), "x"); const un = fs.readdirSync(path.dirname(exe)).find(f => /^Uninstall.*\.exe$/.test(f)); must(un, "no uninstaller"); sh(path.join(path.dirname(exe), un), ["/S"]); await until("the program to go", () => !fs.existsSync(exe)); must(fs.existsSync(path.join(mine, "cv.pdf")), "the person's CV is gone"); });
+  const mine = path.join(home, ".worklaude"); fs.mkdirSync(mine, {recursive: true}); fs.writeFileSync(path.join(mine, "cv.pdf"), "x"); const kept = path.join(data, "drive-files"); fs.mkdirSync(kept, {recursive: true}); fs.writeFileSync(path.join(kept, "a.json"), "{}"); const un = fs.readdirSync(path.dirname(exe)).find(f => /^Uninstall.*\.exe$/.test(f)); must(un, "no uninstaller"); sh(path.join(path.dirname(exe), un), ["/S"]); await until("the program to go", () => !fs.existsSync(exe)); must(fs.existsSync(path.join(mine, "cv.pdf")), "the person's CV is gone"); must(!fs.existsSync(kept), "the copy of the results is still there"); });
 console.log(bad ? `\n${bad} failed` : "\ninstaller-test passed"); process.exit(bad ? 1 : 0);
