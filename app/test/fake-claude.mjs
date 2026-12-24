@@ -26,6 +26,8 @@
 //   authMethod: "api_key"  `auth status` says signed in, but not with a claude.ai login
 //   login: "never"         `auth login` never ends (it also starts a child, logged as {kind:"child",pid}); "fail": it ends with 1
 //   loginMs: n             `auth login` signs in after n ms (default 100): from then on `auth status` says signed in
+//   plan: "free"           the plan `auth status` tells; listMs, trigMs, tailorMs, fillMs: how long that takes; runFail: starting a run fails
+//   fill: {key: answer}    what reading a CV gives ("bad": it fails)
 //   connectors: {"Google Drive": "connected" | "missing" | "expired"}   what `mcp list` shows; default: all connected.
 //                          missing: no line, and the tool calls answer "not found"; expired: "Needs authentication", "not connected"
 import fs from "node:fs"; import path from "node:path"; import crypto from "node:crypto";
@@ -102,7 +104,7 @@ const holdForever = () => setInterval(() => {}, 1000);
 
 async function main(){
   if (argv[0] === "auth" && argv[1] === "status"){
-    console.log(JSON.stringify(mode.signedOut ? {loggedIn: false} : {loggedIn: true, authMethod: mode.authMethod || "claude.ai", email: "test@example.com", subscriptionType: "pro"})); return done();
+    console.log(JSON.stringify(mode.signedOut ? {loggedIn: false} : {loggedIn: true, authMethod: mode.authMethod || "claude.ai", email: mode.email || "test@example.com", subscriptionType: mode.plan || "pro"})); return done();
   }
   if (argv[0] === "auth" && argv[1] === "login"){ // prints a made-up page address and code: the app must never keep them
     console.log("Opening browser to sign in… https://claude.ai/oauth/authorize?code=SECRET-LOGIN-CODE-123");
@@ -114,7 +116,7 @@ async function main(){
     if (mode.login === "fail") return done(1);
     const m = rd("mode.json", {}); delete m.signedOut; wr("mode.json", m); return done();
   }
-  if (argv[0] === "mcp" && argv[1] === "list"){
+  if (argv[0] === "mcp" && argv[1] === "list"){ await nap(mode.listMs || 0);
     console.log("Checking MCP server health...\n");
     for (const s of SERVERS){
       const c = connector(s); if (c === "missing") continue;
@@ -126,6 +128,8 @@ async function main(){
   if (!has("-p")){ console.error("fake-claude: only -p, auth status and mcp serve"); return done(2); }
   if (mode.signedOut){ out({type: "result", subtype: "success", is_error: true, result: "Not logged in · Please run /login"}); return done(1); }
   if (mode.down){ out({type: "result", subtype: "error_during_execution", is_error: true, result: "API Error: Unable to connect to API (ENOTFOUND)"}); return done(1); }
+  { const q = argv.at(-1); if (/^Fill in a job application profile/.test(q)){ log({kind: "fill", keys: [...q.matchAll(/^(\w+): /gm)].map(m => m[1])}); await nap(mode.fillMs || 0); if (mode.fill === "bad"){ out({type:"result", result:"no"}); return done(1); } console.log(JSON.stringify({type: "result", result: JSON.stringify({answers: mode.fill || {}})})); return done(); }
+    if (/^Do a quick web search on what job/.test(q)){ await nap(mode.tailorMs || 0); console.log(JSON.stringify({type: "result", result: JSON.stringify({questions: [{q: "Nursing licence?", hint: "RN"}]})})); return done(); } }
   const settings = arg("--settings") ? (() => { try { return JSON.parse(fs.readFileSync(arg("--settings"), "utf8")); } catch { return {}; } })() : {};
   out({type: "system", subtype: "init", session_id: crypto.randomUUID(), tools: []});
   const hooks = ((settings.hooks || {}).UserPromptSubmit || []).flatMap(g => g.hooks || []);
@@ -190,7 +194,7 @@ function serve(){
     while ((i = buf.indexOf("\n")) >= 0){
       const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); let m; try { m = JSON.parse(line); } catch { continue; }
       if (m.method === "initialize") reply(m.id, {protocolVersion: "2025-06-18", capabilities: {tools: {}}, serverInfo: {name: "claude/tengu", version: "fake"}});
-      else if (m.method === "tools/call") reply(m.id, {content: [{type: "text", text: JSON.stringify(trigger(m.params && m.params.arguments || {}))}]});
+      else if (m.method === "tools/call"){ const ans = {content: [{type: "text", text: JSON.stringify(trigger(m.params && m.params.arguments || {}))}]}; setTimeout(() => reply(m.id, ans), mode.trigMs || 0); }
     }
   });
   process.stdin.on("end", () => done()); holdForever();
@@ -199,12 +203,15 @@ function trigger(a){
   const db = rd("routines.json", {triggers: []}); let t = db.triggers.find(x => x.id === a.trigger_id);
   const j = (status, v) => ({status, json: JSON.stringify(v)});
   if (mode.signedOut) return j(401, {error: {message: "not signed in"}});
-  if (a.action === "list") return j(200, {data: db.triggers});
+  if (a.action === "list") return j(200, {data: db.triggers.map(x => ({...x, derived_state: {prompt: ((((x.job_config||{}).ccr||{}).events||[])[0]||{data:{message:{}}}).data.message.content}}))});
   if (a.action === "create"){
     if (a.body && a.body.enabled) return j(400, {error: {message: "a routine must be created switched off"}}); // as the stand-in in tests/browser-check.mjs
     db.triggers.push(t = {id: "trig_" + crypto.randomBytes(5).toString("hex"), created_at: new Date().toISOString(), mcp_connections: ["Google Drive", "Gmail", "Google Calendar"].map(name => ({name})), ...a.body}); wr("routines.json", db); return j(200, {trigger: t}); }
   if (!t) return j(404, {error: {message: "not found"}});
   if (a.action === "update"){ Object.assign(t, a.body); wr("routines.json", db); }
+  if (a.action === "run" && mode.runFail) return j(500, {error: {message: "server <b>busy</b>"}});
+  if (a.action === "list_runs") return j(200, {data: (rd("runs.json", [])).filter(r => r.id === t.id)});
+  if (a.action === "run") wr("runs.json", rd("runs.json", []).concat({id: t.id, created_at: new Date().toISOString(), url: "https://claude.ai/code/session_" + "a".repeat(20)}));
   if (a.action === "run") log({kind: "run", id: t.id});
   return j(200, {trigger: t});
 }

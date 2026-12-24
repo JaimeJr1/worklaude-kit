@@ -3714,8 +3714,9 @@ async function cvUpload(title, file){ // what create_file needs for a CV
   const bytes = new Uint8Array(await file.arrayBuffer());
   const route = await mcp.listTools().catch(() => null);
   if (route && route.fileArgs) return {title, parentId:folderId, contentMimeType:type, base64Content:{$file:{data:bytes, name, type}}};
-  if (bytes.length <= 700*1024){ let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return {title, parentId:folderId, contentMimeType:type, base64Content:btoa(bin)}; }
-  throw new Error("that file is over 700 KB; save a smaller PDF, or put it in Google Drive and choose that option");
+  if (bytes.length <= (HOST ? 6*1024 : 700)*1024){ // 6 MB: tried on the real Drive through the app, 9 MB was refused
+    let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return {title, parentId:folderId, contentMimeType:type, base64Content:btoa(bin)}; }
+  throw new Error(HOST ? "that file is over 6 MB. Save a smaller PDF, then choose it" : "that file is over 700 KB; save a smaller PDF, or put it in Google Drive and choose that option");
 }
 async function saveCv(){ // a CV on this computer goes to the feed folder; Drive turns a PDF or Word file into a Google Doc the routine can read
   const title = cvTitle();
@@ -3796,9 +3797,10 @@ async function makeRoutine(bin, s){
   rowSet(s.id, "ok", "Runs " + describeSchedule(cleanConfig(configFor(s, m))));
   return true;
 }
+let wizCode = ""; // the code of what went wrong last, for the app's own screens
 async function createAll(){
   if (creating) return;
-  creating = true; wizErr = ""; renderWizard(true);
+  creating = true; wizErr = wizCode = ""; renderWizard(true);
   let all = true;
   try {
     const bin = (cc && cc.bin) || await findClaude();
@@ -3809,12 +3811,12 @@ async function createAll(){
       rowSet("cv", "busy", wiz.f.cvMode === "file" ? "Saving it to that folder…" : "Looking for it…");
       if (wiz.f.cvMode === "file" && cvFile && /\.pdf$/i.test(cvFile.name)) saveCvHere(cvFile).catch(() => {}); // Apply on this computer tailors it
       try { wiz.f.cvMode === "file" ? await saveCv() : await checkDriveCv(); rowSet("cv", "ok", wiz.f.cvMode === "file" ? `Saved as "${cvTitle()}" in that folder` : `Found "${cvTitle()}"`); }
-      catch (e){ rowSet("cv", "err", "Not saved: " + String(e && e.message || writeErrorText(e, "save it")).slice(0, 200)); all = false; }
+      catch (e){ wizCode = e && e.code || ""; rowSet("cv", "err", "Not saved: " + String(e && e.message || writeErrorText(e, "save it")).slice(0, 200)); all = false; }
     }
     if (wiz.picks.includes("job-shortlist") && appAnswerList().length){
       rowSet("app", "busy", "Saving them to that folder…");
       try { const n = await saveAppAnswers(); rowSet("app", "ok", `${n} saved in that folder. Every routine reads them before it starts.`); }
-      catch (e){ rowSet("app", "err", "Not saved: " + String(e && e.message || writeErrorText(e, "save them")).slice(0, 200)); all = false; }
+      catch (e){ wizCode = e && e.code || ""; rowSet("app", "err", "Not saved: " + String(e && e.message || writeErrorText(e, "save them")).slice(0, 200)); all = false; }
     }
     if (!all){ creating = false; renderWizard(true); return; }
     if (!wiz.env){
@@ -3825,13 +3827,13 @@ async function createAll(){
     for (const s of picked()){
       try { if (!(await makeRoutine(bin, s))) all = false; }
       catch (e){
-        all = false;
+        all = false; wizCode = e && e.code || "";
         const raw = String(e && e.message || "") || writeErrorText(e, "save it");
         rowSet(s.id, "err", noAccess(e) ? "Not created: full access is off. Turn it on from " + WHERE_PERMS() + "." : "Not created: " + raw.slice(0, 200));
       }
     }
   } catch (e){
-    all = false;
+    all = false; wizCode = e && e.code || "";
     const raw = e && e.code ? writeErrorText(e, "create the folder") : String(e && e.message || e);
     wizErr = noAccess(e) ? "Full access is off. Turn it on from " + WHERE_PERMS() + ", then try again." : raw.slice(0, 220);
     for (const [id, r] of wizRows) if (r.st === "busy") wizRows.set(id, {st:"err", text:"Stopped."});
@@ -4297,7 +4299,7 @@ const SCREENS = [
       body:`<div class="wrows">${rows}</div><p class="sm">Want to see one now? Run it now starts it right away; its result shows up here in a few minutes.</p>${unused}`, main:["Open my feed", "finish"], back:false};
   }
 ];
-const sixOn = () => !!HOST && !!wiz && !wiz.manual; // the app's own setup (22-six-flow.js); Add a routine keeps these screens
+const sixOn = () => !!HOST && !!wiz && !wiz.manual && !wiz.done; // the app's own setup (22-six-flow.js); Add a routine keeps these screens
 function renderWizard(force){
   const box = $("setup");
   if (!wiz || box.hidden) return;
@@ -4574,7 +4576,7 @@ function sixDraw(box, v){
         b.more.lastElementChild.innerHTML = more; b.more.open = was; b.more.querySelectorAll("details[data-grp]").forEach(d => d.open = grp.has(d.dataset.grp)); }
     }
     b.more.hidden = !more;
-    const err = str(v.err), ek = err; if (b.err._h !== ek){ b.err._h = ek; b.err.innerHTML = err ? `<p class="six-err" role="alert">${esc(err)}</p>` : ""; } b.err.hidden = !err;
+    const err = str(v.err), ek = err; if (b.err._h !== ek){ b.err._h = ek; b.err.innerHTML = err ? `<p class="six-err" role="alert">${esc(err)}</p>` : ""; if (err) requestAnimationFrame(() => b.err.scrollIntoView({block: "nearest"})); } b.err.hidden = !err;
     links.forEach((l, i) => { let e = b.links.children[i]; if (!e) e = b.links.appendChild(btn("six-link", "")); e.dataset.six = str(l && l.act); setText(e, str(l && l.label)); }); trim(b.links, links.length); b.links.hidden = !links.length;
     slot(s, "q", v.quiet, "six-quiet"); slot(s, "m", v.main, "six-go");
     // the picture: new when it changes; the answers one only changes its lines
@@ -4599,7 +4601,7 @@ return {sixDraw, sixEnd, sixMark: `<svg viewBox="100 100 824 824" aria-hidden="t
 // routine are made by the same code as in today's setup (createAll).
 const SIX = ["welcome", "signin", "drive", "cv", "answers", "search"];
 const SIX_LINKS = {plans: "https://claude.com/pricing", google: "https://accounts.google.com/signup"};
-const six = {run: 0, busy: "", say: "", err: "", links: [], fails: 0, email: "", signed: false, waits: 0};
+const six = {run: 0, busy: "", say: "", err: "", links: [], fails: 0, email: "", signed: false, waits: 0, at: 0};
 const sixPause = ms => new Promise(r => setTimeout(r, ms));
 const sixWord = s => clean(String(s || "")).slice(0, 200);
 
@@ -4645,7 +4647,7 @@ function sixRender(){
     if (six.busy) rows.push({st: "wait", title: six.busy, text: six.say});
     else if (s.cv){ rows.push({st: "ok", title: s.cv, text: s.cvSay || ""}); v.links.push({act: "othercv", label: "Choose another CV"}); }
     else v.drop = true;
-    if (s.cv && !six.busy) v.main = {act: "next", label: "Continue", off: false}; else if (!s.cv && !six.busy) v.quiet = {act: "skipcv", label: "Skip for now"};
+    if (s.cv && !six.busy) v.main = {act: "next", label: "Continue", off: false}; else if (!s.cv && !six.busy) v.links.push({act: "skipcv", label: "Skip for now"});
   }
   if (here === "answers"){
     const app = wiz.f.app || {}, f = (id, label, value, ph, isApp) => ({id, label, value: String(value || ""), ph, app: !!isApp});
@@ -4687,7 +4689,7 @@ function sixSearchView(v, s){
 function sixGo(n){
   if (six.busy && SIX[sixState().step] === "signin") HOST.stopSignIn().catch(() => {});
   six.run++; Object.assign(six, {busy: "", say: "", err: "", links: [], waits: 0}); wizErr = "";
-  wiz.six.step = Math.max(0, Math.min(SIX.length - 1, n)); saveWiz(); sixRender(); window.scrollTo(0, 0); sixEnter();
+  wiz.six.step = Math.max(0, Math.min(SIX.length - 1, n)); sixEntered = SIX[wiz.six.step]; six.at = Date.now(); saveWiz(); sixRender(); window.scrollTo(0, 0); sixEnter();
 }
 // Work that takes a while: gone() is true once the person has left that screen, and then its result changes nothing on screen.
 function sixWork(busy, say = ""){ const run = ++six.run; Object.assign(six, {busy, say, err: "", links: []}); sixRender(); return () => run !== six.run || !sixOn(); }
@@ -4709,6 +4711,8 @@ async function sixLook(){ // signed in already? Then there is nothing to do here
 }
 async function sixSigned(st, gone){ // signed in: can this account's Claude Code reach the routines?
   six.email = sixWord(st.email); six.signed = true;
+  if (wiz.six.who && six.email && wiz.six.who !== six.email) sixNewAccount();
+  if (six.email) wiz.six.who = six.email; saveWiz();
   if (/free/i.test(st.plan || "")){ sixRest({err: APP_NAME + " needs a paid Claude plan, and this account is on the free one.", links: [{act: "plans", label: "See the paid plans"}]}); return false; }
   Object.assign(six, {busy: "Checking your account", say: "", err: ""}); sixRender();
   await checkClaudeCode();
@@ -4716,6 +4720,18 @@ async function sixSigned(st, gone){ // signed in: can this account's Claude Code
   if (cc && cc.ok){ wiz.six.got[0] = 1; sixRest({fails: 0}); return true; }
   sixRest({signed: !(cc && cc.err === "signin"), err: cc && cc.err === "signin" ? "That sign-in didn't work. Try again." : "You're signed in, but Claude didn't answer. Check that the account has a paid plan and that you're online, then try again.", links: [{act: "plans", label: "See the paid plans"}]});
   return false;
+}
+function sixNewAccount(){ // another account: its Drive is another one, so nothing found or saved in the first one counts
+  if (unwatch) unwatch(); unwatch = null; bootRun++; folderId = null; folderState = "loading"; for (const k of ["folderId", "hadFolder", "sixFirst", "sixStart"]) lsSet(k, null);
+  files = []; replyFiles = []; configFiles = []; routines = []; entries.clear(); answerFiles = []; answersFileId = null; envGuess = null; cvFile = null;
+  Object.assign(wiz, {cv: null, env: "", made: {}, appSaved: ""}); Object.assign(wiz.f, {cvMode: "none", cvName: ""});
+  const s = wiz.six; s.cv = s.cvSay = ""; s.found = 0; s.got[1] = s.got[2] = s.got[4] = 0;
+}
+const SIX_LOST = {server_not_connected: 2, server_not_found: 2, needs_reauth: 2, signed_out: 1};
+function sixLost(code, text = ""){ // the sign-in or the Drive connection is gone: back to the screen that brings it back
+  const n = SIX_LOST[code] || (/not logged in|run \/login/i.test(text) ? 1 : 0); if (!n || !sixOn()) return false;
+  wiz.six.got[n - 1] = 0; if (n === 1) six.signed = false;
+  sixGo(n); six.err = n === 1 ? "You're signed out of Claude. Sign in again, then go on." : "Google Drive isn't connected any more. Press Connect, then go on."; sixRender(); return true;
 }
 async function sixSignIn(){
   let gone = sixWork("One moment", "");
@@ -4752,7 +4768,7 @@ async function sixDriveLook(){ // connected already? Then this step is done, and
   if (st === "expired"){ six.err = "Your Google Drive connection ran out. Press Connect, then connect it again on the page that opens."; sixRender(); }
 }
 async function sixDriveOk(gone){ // finds the Worklaude folder; when there are routines in it, setup is over (setupMode) and the list opens
-  Object.assign(six, {busy: "Opening your Google Drive", say: "", waits: 0}); sixRender();
+  Object.assign(six, {busy: "Opening your Google Drive", say: "", err: "", waits: 0}); sixRender();
   problem = null; $("notice").innerHTML = "";
   await boot2();
   if (gone()) return false;
@@ -4775,19 +4791,20 @@ async function sixConnect(){
 // ---- 4: the CV. It is saved in Drive first (the search reads it there), then read here to fill in the answers
 async function sixCv(file){
   if (!file || six.busy) return;
-  const name = sixWord(file.name).slice(-80) || "CV", s = sixState();
+  const name = clean(file.name).slice(-80) || "CV", s = sixState(), app = wiz.f.app || (wiz.f.app = {});
   if (!/\.(pdf|docx|txt|md)$/i.test(name)){ six.err = "Choose a PDF, Word (.docx) or text file."; return sixRender(); }
   const gone = sixWork("Saving " + name, "In your own Google Drive.");
   try {
     cvFile = file; wiz.f.cvMode = "file"; wiz.f.cvSet = 1; wiz.cv = null;
     if (/\.pdf$/i.test(name)) await saveCvHere(file).catch(() => {}); // Apply on this computer tailors it
     await ensureFolder();
-    const base = "CV - " + (clean(name.replace(/\.\w+$/, "")).slice(0, 60) || "me"); let title = base;
+    const base = "CV - " + (clean(name.replace(/\.\w+$/, "").replace(/['"’<>\\$`]/g, "")).slice(0, 60) || "me"); let title = base;
     for (let i = 2; await findInFolder(title); i++) title = `${base} (${i})`; // another CV with that name: this one is newer
     await mcp.callTool(DRIVE, "create_file", await cvUpload(title, file));
     wiz.f.cvMode = "drive"; wiz.f.cvName = title; wiz.cv = {title}; s.cv = name; s.cvSay = "Saved in your Google Drive."; saveWiz();
   } catch (e){
     cvFile = null; wiz.f.cvMode = "none"; s.cv = ""; if (gone()) return saveWiz();
+    if (sixLost(e && e.code)) return;
     return sixRest({err: "Not saved. " + sixWord(e && e.code ? writeErrorText(e, "save it") : (e && e.message || "Try again").replace(/, or put it in Google Drive.*$/, "")).replace(/^./, c => c.toUpperCase())});
   }
   if (!gone()){ Object.assign(six, {busy: "Reading " + name, say: "About 20 seconds."}); sixRender(); }
@@ -4795,11 +4812,14 @@ async function sixCv(file){
   try {
     const sep = (await workDir()).sep; dir = (await desk.os.tmpdir()).replace(/[\\/]+$/, "") + sep + "worklaude-fill-" + Date.now();
     await desk.fs.mkdir(dir, {recursive: true});
-    n = fromSaved();
+    for (const [o, had] of [[wiz.f, (s.from || {}).f], [app, (s.from || {}).app]]) for (const [k, x] of Object.entries(had || {})) if (o[k] === x) delete o[k]; // what another CV filled in, and nobody changed
+    s.from = null; n = fromSaved(); const f0 = {...wiz.f}, app0 = {...app};
     if (!unreadable(file)) wiz.f.cvMode = "file"; // read the file itself; a Word file is read from Drive
     let src; try { src = await fillSources(dir, sep); } finally { wiz.f.cvMode = "drive"; }
     if (!src.names.some(x => x.what === "CV")) throw new Error("not read");
     n += await fillPass((cc && cc.bin) || await findClaude(), dir, src.names);
+    const mine = (o, was) => Object.fromEntries(Object.entries(o).filter(([k, x]) => typeof x === "string" && !clean(was[k]) && clean(x) && !/^cv/.test(k)));
+    s.from = {f: mine(wiz.f, f0), app: mine(app, app0)};
   } catch { read = false; }
   if (dir) desk.fs.rm(dir, {recursive: true, force: true}).catch(() => {});
   if (!wiz) return;
@@ -4819,20 +4839,29 @@ function sixCheckAnswers(){
 async function sixMake(){
   six.err = ""; wizRows.clear(); await createAll();
   if (!sixOn()) return;
-  sixRender(); if (sixMade().cfg) sixFirst();
+  if (sixMade().cfg){ sixRender(); return sixFirst(); }
+  if (!sixLost(wizCode, wizErr + [...wizRows.values()].map(r => r.st === "err" ? r.text : "").join(" "))) sixRender();
+}
+async function sixRan(key, since){
+  try { const r = await remoteTrigger(await findClaude(), {action: "list_runs", trigger_id: trigOf(routines.find(x => x.key === key))}); return ((r && r.data) || []).some(x => Date.parse(x.created_at) > since - 6e4); } catch { return false; }
 }
 async function sixFirst(again){ // starts the first search once, by itself. A cloud run: it goes on when the app is closed
   const key = sixMade().key; if (!key || wiz.six.found) return;
   if (!again && lsGet("sixFirst") === key) return pollSoonFor(3*36e5);
   for (let i = 0; i < 60 && !routines.some(r => r.key === key); i++) await sixPause(1000); // the app was just opened: the list isn't read yet
   if (!routines.some(r => r.key === key)) return;
-  runNowState.delete(key); await runNow(key);
-  if (runNowState.get(key)) return void (sixOn() && sixRender()); // it says why
+  const before = Number(lsGet("sixStart") || 0); // it was being started when the app was closed: did it?
+  if (before && await sixRan(key, before)) lsSet("runnow:" + key, String(before));
+  else {
+    lsSet("sixStart", String(Date.now())); runNowState.delete(key); await runNow(key);
+    if (runNowState.get(key)){ lsSet("sixStart", null); return void (sixOn() && sixRender()); } // it says why
+  }
+  lsSet("sixStart", null); pollSoonFor(3*36e5);
   lsSet("sixFirst", key); if (sixOn()) sixRender();
 }
 function sixWatch(){ // with every drawing of the page: has the first list arrived? Then say so once, also after setup was closed
   const key = lsGet("sixFirst"); if (!key) return;
-  const f = latestFor(key), e = f && entries.get(f.id); if (!e || e.error) return;
+  const f = latestFor(key), e = f && entries.get(f.id); if (!e || e.error || Date.parse(f.createdTime) < Number(lsGet("runnow:" + key) || 0) - 12e4) return; // a list from before this setup is not it
   const n = jobsFor(key, f, e).length; lsSet("sixFirst", null);
   if (wiz && wiz.six && !wiz.done){ wiz.six.found = n || (e.status === "failed" ? -2 : -1); saveWiz(); }
   if (n) HOST.notify("found", Math.min(99, n)).catch(() => {});
@@ -4841,7 +4870,7 @@ function sixWatch(){ // with every drawing of the page: has the first list arriv
 // ---- presses, typing, a dropped file
 function sixAct(act, b){
   const s = sixState();
-  if (act === "next") return sixGo(s.step + 1);
+  if (act === "next"){ if (SIX[s.step] === "cv" && s.cv) s.got[2] = 1; return sixGo(s.step + 1); }
   if (act === "back") return creating ? undefined : sixGo(s.step - 1);
   if (act === "go"){ const n = Number(b.dataset.key) + 1; if (!creating && !sixMade().trig && n >= 1 && n <= 5 && (n <= s.step || s.got.slice(0, n - 1).every(g => g === 1))) sixGo(n); return; }
   if (SIX_LINKS[act]) return void HOST.openLink(SIX_LINKS[act]).catch(() => {});
@@ -4858,7 +4887,8 @@ function sixAct(act, b){
 }
 document.addEventListener("click", ev => {
   const b = ev.target.closest && ev.target.closest("[data-six]"); if (!b || b.disabled || !sixOn()) return;
-  ev.preventDefault(); sixAct(b.dataset.six, b);
+  ev.preventDefault(); if (ev.isTrusted && (ev.detail > 1 || Date.now() - six.at < 500)) return; // a double-click, or meant for the screen before
+  sixAct(b.dataset.six, b);
 });
 document.addEventListener("input", ev => {
   const t = ev.target, k = t && t.dataset && t.dataset.sixF; if (!k || !sixOn()) return;
@@ -5866,7 +5896,7 @@ function writeErrorText(e, what){
   if (code === "approval_required" || code === "not_in_manifest" || code === "consent_required") return `This page needs your OK to ${what} in Google Drive. Try again and choose Allow.`;
   if (code === "needs_reauth") return "Your Google Drive connection expired. Reconnect it in claude.ai Settings → Connectors.";
   if (code === "server_not_connected") return "Google Drive isn't connected. Add it in claude.ai Settings → Connectors.";
-  if (code === "server_unavailable" || code === "upstream_error") return `Google Drive didn't answer, so it's unclear whether it worked. Reload the page to check before trying again.`;
+  if (code === "server_unavailable" || code === "upstream_error") return `Google Drive didn't answer, so it's unclear whether it worked. ${HOST ? "Look in your Google Drive" : "Reload the page to check"} before trying again.`;
   return `Couldn't ${what} (${code || "unknown error"}). Try again in a moment.`;
 }
 

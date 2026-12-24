@@ -178,7 +178,7 @@ const SCREENS = [
       body:`<div class="wrows">${rows}</div><p class="sm">Want to see one now? Run it now starts it right away; its result shows up here in a few minutes.</p>${unused}`, main:["Open my feed", "finish"], back:false};
   }
 ];
-const sixOn = () => !!HOST && !!wiz && !wiz.manual; // the app's own setup (22-six-flow.js); Add a routine keeps these screens
+const sixOn = () => !!HOST && !!wiz && !wiz.manual && !wiz.done; // the app's own setup (22-six-flow.js); Add a routine keeps these screens
 function renderWizard(force){
   const box = $("setup");
   if (!wiz || box.hidden) return;

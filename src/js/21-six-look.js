@@ -161,7 +161,7 @@ function sixDraw(box, v){
         b.more.lastElementChild.innerHTML = more; b.more.open = was; b.more.querySelectorAll("details[data-grp]").forEach(d => d.open = grp.has(d.dataset.grp)); }
     }
     b.more.hidden = !more;
-    const err = str(v.err), ek = err; if (b.err._h !== ek){ b.err._h = ek; b.err.innerHTML = err ? `<p class="six-err" role="alert">${esc(err)}</p>` : ""; } b.err.hidden = !err;
+    const err = str(v.err), ek = err; if (b.err._h !== ek){ b.err._h = ek; b.err.innerHTML = err ? `<p class="six-err" role="alert">${esc(err)}</p>` : ""; if (err) requestAnimationFrame(() => b.err.scrollIntoView({block: "nearest"})); } b.err.hidden = !err;
     links.forEach((l, i) => { let e = b.links.children[i]; if (!e) e = b.links.appendChild(btn("six-link", "")); e.dataset.six = str(l && l.act); setText(e, str(l && l.label)); }); trim(b.links, links.length); b.links.hidden = !links.length;
     slot(s, "q", v.quiet, "six-quiet"); slot(s, "m", v.main, "six-go");
     // the picture: new when it changes; the answers one only changes its lines

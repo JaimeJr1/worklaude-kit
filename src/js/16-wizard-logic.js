@@ -168,8 +168,9 @@ async function cvUpload(title, file){ // what create_file needs for a CV
   const bytes = new Uint8Array(await file.arrayBuffer());
   const route = await mcp.listTools().catch(() => null);
   if (route && route.fileArgs) return {title, parentId:folderId, contentMimeType:type, base64Content:{$file:{data:bytes, name, type}}};
-  if (bytes.length <= 700*1024){ let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return {title, parentId:folderId, contentMimeType:type, base64Content:btoa(bin)}; }
-  throw new Error("that file is over 700 KB; save a smaller PDF, or put it in Google Drive and choose that option");
+  if (bytes.length <= (HOST ? 6*1024 : 700)*1024){ // 6 MB: tried on the real Drive through the app, 9 MB was refused
+    let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return {title, parentId:folderId, contentMimeType:type, base64Content:btoa(bin)}; }
+  throw new Error(HOST ? "that file is over 6 MB. Save a smaller PDF, then choose it" : "that file is over 700 KB; save a smaller PDF, or put it in Google Drive and choose that option");
 }
 async function saveCv(){ // a CV on this computer goes to the feed folder; Drive turns a PDF or Word file into a Google Doc the routine can read
   const title = cvTitle();
@@ -250,9 +251,10 @@ async function makeRoutine(bin, s){
   rowSet(s.id, "ok", "Runs " + describeSchedule(cleanConfig(configFor(s, m))));
   return true;
 }
+let wizCode = ""; // the code of what went wrong last, for the app's own screens
 async function createAll(){
   if (creating) return;
-  creating = true; wizErr = ""; renderWizard(true);
+  creating = true; wizErr = wizCode = ""; renderWizard(true);
   let all = true;
   try {
     const bin = (cc && cc.bin) || await findClaude();
@@ -263,12 +265,12 @@ async function createAll(){
       rowSet("cv", "busy", wiz.f.cvMode === "file" ? "Saving it to that folder…" : "Looking for it…");
       if (wiz.f.cvMode === "file" && cvFile && /\.pdf$/i.test(cvFile.name)) saveCvHere(cvFile).catch(() => {}); // Apply on this computer tailors it
       try { wiz.f.cvMode === "file" ? await saveCv() : await checkDriveCv(); rowSet("cv", "ok", wiz.f.cvMode === "file" ? `Saved as "${cvTitle()}" in that folder` : `Found "${cvTitle()}"`); }
-      catch (e){ rowSet("cv", "err", "Not saved: " + String(e && e.message || writeErrorText(e, "save it")).slice(0, 200)); all = false; }
+      catch (e){ wizCode = e && e.code || ""; rowSet("cv", "err", "Not saved: " + String(e && e.message || writeErrorText(e, "save it")).slice(0, 200)); all = false; }
     }
     if (wiz.picks.includes("job-shortlist") && appAnswerList().length){
       rowSet("app", "busy", "Saving them to that folder…");
       try { const n = await saveAppAnswers(); rowSet("app", "ok", `${n} saved in that folder. Every routine reads them before it starts.`); }
-      catch (e){ rowSet("app", "err", "Not saved: " + String(e && e.message || writeErrorText(e, "save them")).slice(0, 200)); all = false; }
+      catch (e){ wizCode = e && e.code || ""; rowSet("app", "err", "Not saved: " + String(e && e.message || writeErrorText(e, "save them")).slice(0, 200)); all = false; }
     }
     if (!all){ creating = false; renderWizard(true); return; }
     if (!wiz.env){
@@ -279,13 +281,13 @@ async function createAll(){
     for (const s of picked()){
       try { if (!(await makeRoutine(bin, s))) all = false; }
       catch (e){
-        all = false;
+        all = false; wizCode = e && e.code || "";
         const raw = String(e && e.message || "") || writeErrorText(e, "save it");
         rowSet(s.id, "err", noAccess(e) ? "Not created: full access is off. Turn it on from " + WHERE_PERMS() + "." : "Not created: " + raw.slice(0, 200));
       }
     }
   } catch (e){
-    all = false;
+    all = false; wizCode = e && e.code || "";
     const raw = e && e.code ? writeErrorText(e, "create the folder") : String(e && e.message || e);
     wizErr = noAccess(e) ? "Full access is off. Turn it on from " + WHERE_PERMS() + ", then try again." : raw.slice(0, 220);
     for (const [id, r] of wizRows) if (r.st === "busy") wizRows.set(id, {st:"err", text:"Stopped."});

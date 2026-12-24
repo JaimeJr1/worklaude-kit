@@ -495,7 +495,7 @@ function writeErrorText(e, what){
   if (code === "approval_required" || code === "not_in_manifest" || code === "consent_required") return `This page needs your OK to ${what} in Google Drive. Try again and choose Allow.`;
   if (code === "needs_reauth") return "Your Google Drive connection expired. Reconnect it in claude.ai Settings → Connectors.";
   if (code === "server_not_connected") return "Google Drive isn't connected. Add it in claude.ai Settings → Connectors.";
-  if (code === "server_unavailable" || code === "upstream_error") return `Google Drive didn't answer, so it's unclear whether it worked. Reload the page to check before trying again.`;
+  if (code === "server_unavailable" || code === "upstream_error") return `Google Drive didn't answer, so it's unclear whether it worked. ${HOST ? "Look in your Google Drive" : "Reload the page to check"} before trying again.`;
   return `Couldn't ${what} (${code || "unknown error"}). Try again in a moment.`;
 }
 

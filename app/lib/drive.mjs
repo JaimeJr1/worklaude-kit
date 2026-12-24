@@ -19,7 +19,7 @@ const NICE = {"Google Drive": "Google Drive", "Gmail": "Gmail", "Google Calendar
 export const notYet = a => a && a.ok === false && /not connected/i.test(a.text || "");
 export function classify(text){
   const t = String(text || "");
-  if (/not connected/i.test(t)) return "server_not_connected";
+  if (/not connected|MCP server .* not found/i.test(t)) return "server_not_connected";
   if (/re-?auth|authenticat|expired|unauthori[sz]ed|\b401\b|log ?in again|sign ?in again/i.test(t)) return "needs_reauth";
   if (/rate.?limit|\b429\b|quota|too many requests/i.test(t)) return "rate_limited";
   if (/blocked by|policy|administrator/i.test(t)) return "blocked_by_policy";
