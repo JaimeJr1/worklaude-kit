@@ -260,7 +260,8 @@ for (const [visitor, dark, width] of [["mac", false, 1440], ["mac", true, 1440],
   const P = await open({visitor: "linux"}); // both first-time helps are open
   const t = await P.run(`document.documentElement.innerText + "\\n" + [...document.querySelectorAll("[alt],[aria-label],title,meta[content]")].map(e => e.getAttribute("alt") || e.getAttribute("aria-label") || e.getAttribute("content") || e.textContent).join("\\n")`);
   const raw = ["index.html", "page.js", "style.css", "version.json"].filter(f => fs.existsSync(path.join(SITE, f))).map(f => fs.readFileSync(path.join(SITE, f), "utf8")).join("\n");
-  const all = t + "\n" + raw;
+  const all = (t + "\n" + raw).replace(/\.worklaude\b/g, "");
+  check("the hidden folder .worklaude is named in the removal steps", /\.worklaude/.test(t));
   check("no person's name, old name or e-mail address anywhere", !/jaimejr|worklaude|worklamigo/i.test(all) && !/[\w.+-]+@[\w-]+\.[a-z]{2,}/i.test(all), (all.match(/jaimejr|worklaude|[\w.+-]+@[\w-]+\.[a-z]{2,}/i) || [""])[0]);
   check("no dash used as punctuation, no emoji", !/[\u2012-\u2015\u2212]|\s-\s|--(?!>)/.test(t) && !/\p{Extended_Pictographic}/u.test(t), (t.match(/.{15}([\u2012-\u2015\u2212]|\s-\s).{15}/u) || [""])[0]);
   check("no tracking: no analytics words, no cookie or storage use, no forms", !/analytics|gtag|pixel|fbq|cookie|localStorage|sessionStorage|<form/i.test(raw.replace(/no tracking|no cookies|no analytics/gi, "")), "");
