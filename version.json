@@ -1,4 +1,4 @@
 {
-  "version": 22,
-  "what": "Setting up the Morning brief works again. Changing a routine's days or times now changes the routine itself too. The job search no longer drops jobs that say no clearance or citizenship is required."
+  "version": 23,
+  "what": "Safer resumes: a tailored resume or cover letter is now printed as plain paper, so nothing hidden in a job ad can run when its PDF is made. Setting up works with the newest Claude Code, and Settings fits narrow screens."
 }
