@@ -97,6 +97,19 @@ const only = (o, keys) => plain(o) && Object.keys(o).every(k => keys.includes(k)
 const ACTIONS = ["list", "get", "create", "update", "run", "list_runs"]; // list_runs: src/js/08-runs.js sends {action, trigger_id}
 const TRIG = /^trig_[A-Za-z0-9]{1,64}$/;
 const NAME = /^[A-Za-z0-9._ -]{1,64}$/;
+// What the page sends about a routine: these keys and no others, and a new one is off, in the cloud, with the tools setup gives it.
+const ROUTINE_TOOLS = new Set(["Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch"]); // src/js/16-wizard-logic.js
+function routineBody(b, act){
+  if (!only(b, ["name", "cron_expression", "enabled", "job_config"]) || !Object.keys(b).length) return false;
+  if ("name" in b && !(str(b.name) && b.name.length <= 200)) return false;
+  if ("cron_expression" in b && !(str(b.cron_expression) && b.cron_expression.length <= 200)) return false;
+  if ("enabled" in b && typeof b.enabled !== "boolean") return false;
+  if ("job_config" in b && !(only(b.job_config, ["ccr"]) && plain(b.job_config.ccr))) return false;
+  if (act === "update") return true; // an older shortlist's steps: the rest goes back as Claude gave it
+  const c = b.job_config && b.job_config.ccr, s = c && c.session_context, ev = c && c.events;
+  return b.enabled === false && !!c && only(c, ["environment_id", "session_context", "events"]) && only(s, ["model", "allowed_tools"])
+    && Array.isArray(s.allowed_tools) && s.allowed_tools.every(t => ROUTINE_TOOLS.has(t)) && Array.isArray(ev) && ev.length === 1;
+}
 export function mcpLine(line){
   if (!str(line) || line.length > 2e6 || CTRL.test(line.replace(/[\t\r\n]/g, ""))) no("That message isn't allowed.");
   let m; try { m = parseStrict(line); } catch { no("That message isn't allowed."); }
@@ -120,6 +133,7 @@ export function mcpLine(line){
     if (!ACTIONS.includes(act)) no("That message isn't allowed.");
     if (needId !== ("trigger_id" in a) || (needId && !(str(a.trigger_id) && TRIG.test(a.trigger_id)))) no("That message isn't allowed.");
     if (needBody !== ("body" in a) || (needBody && !plain(a.body))) no("That message isn't allowed.");
+    if (needBody && !routineBody(a.body, act)) no("That message isn't allowed.");
     const arguments_ = {action: act}; if (needId) arguments_.trigger_id = a.trigger_id; if (needBody) arguments_.body = a.body;
     return JSON.stringify({jsonrpc: "2.0", id: m.id, method: "tools/call", params: {name: "RemoteTrigger", arguments: arguments_}});
   }
@@ -169,7 +183,7 @@ function real(p){
     }
   }
 }
-const OPEN_EXT = new Set(["pdf", "html", "txt", "csv", "md", "json", "doc", "docx", "png", "jpg"]);
+const OPEN_EXT = new Set(["pdf", "docx", "txt", "md"]); // a CV or a letter; never html: a browser would run what is in it
 const RUNNABLE = new Set(["app", "command", "exe", "bat", "cmd", "com", "lnk", "scr", "msi", "js", "jse", "vbs", "vbe", "wsf", "ps1", "sh", "jar", "url", "pif", "reg", "dll", "py", "dmg", "pkg", "appref-ms", "scpt", "workflow", "action", "terminal"]);
 const HOWS = new Set(["read", "write", "list", "exists", "mkdir", "rm", "open", "cwd"]);
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i;
@@ -234,6 +248,11 @@ export function filePath(p, how, {home, tmp, settings} = {}){
   }
   return r;
 }
+
+// What Chrome prints, made harmless: the first lines switch off scripts, frames, pictures from elsewhere and every
+// address, whatever the rest says. Same as printSafe in src/js/06-upgrade-chrome.js; here it holds even if the page is not to be trusted.
+const PRINT_HEAD = `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">\n`;
+export const printSafe = html => PRINT_HEAD + String(html).replace(/^\uFEFF/, "").replace(/http-equiv/gi, "data-off").replace(/<link/gi, "<x-link");
 
 // ---- Chrome: only the PDF print the page runs (toPdf in src/js/06-upgrade-chrome.js) --------------------------------
 export function chromeArgs(args, home){

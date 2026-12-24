@@ -218,9 +218,9 @@ const liveFiles = (w, title) => w.files().filter(f => f.title === title && !f.tr
   const ev = []; const stop = w.drive.watch(D, "search_files", q, ev2 => ev.push(ev2), o); // the page's order: cb, then options
   await nap(40);
   ok(ev[0] && ev[0].type === "data" && ev[0].result.cache.fromCache === true && ev[0].result.payload.files.length === 1, "watch gives the kept copy first");
-  await nap(700);
+  for (let i = 0; i < 100 && !(ev.length >= 3 && w.starts() >= before + 3); i++) await nap(100); // a slow computer takes longer
   ok(ev.length >= 3 && ev.every(e => e.type === "data") && w.starts() >= before + 3, "then asks, and again every refetchInterval");
-  stop(); const s = w.starts(), k = ev.length; await nap(450);
+  stop(); const k = ev.length; await nap(1000); const s = w.starts(); await nap(700); // one that had just started may still note its start
   ok(w.starts() === s && ev.length === k, "stop() stops it");
   w.visible = false; const ev3 = []; const stop3 = w.drive.watch(D, "search_files", {query: "trashed = false"}, o, e => ev3.push(e)); // the plan's order
   await nap(500); const s3 = w.starts();

@@ -112,3 +112,14 @@ window.wlHost = {name: "Workamigo", platform, settings: {applicationsCsv, notesF
 - A save happens twice, or is reported as done when it isn't.
 - The app is opened without internet, or while signed out, and shows an empty feed as if everything were gone.
 - Something in today's Worklaude changes for people who never use the app.
+
+## Security review, 2026-12-24
+
+A separate reviewer that built none of it tried to break in. Text from strangers can't run scripts in the page, and the file and command rules held. Found, and what was done:
+
+1. Chrome printed a resume as an ordinary web page: a script in it ran and a frame could pull in a private file. Now only a harmless copy is printed (`printSafe`, in the page and again in `app/lib`), checked with the real Chrome in `tests/print-check.mjs`.
+2. `openFile` opened HTML in the browser. Only pdf, docx, txt and md now.
+3. The body of a routine was passed on unchecked. Now fixed keys, and a new one starts switched off with setup's own tools. What its instructions say can't be checked: someone may have written their own.
+4. The usual folder skipped the check for `.claude` and the like. It is checked now.
+
+Left as it is: while filling in a form, Claude reads the whole `.worklaude` folder and uses Chrome. A job ad could try to talk it into misusing that. The person's own Claude settings for sites in Chrome and the instruction never to submit are what limits it.

@@ -305,6 +305,7 @@ await check("Claude Code, Chrome and curl start by their plain names; logo, quot
   await p.until("the quote", `/Small steps count/.test(document.querySelector("#welcome").textContent)`);
   const names = await p.run(`(async () => ({claude: await findClaude(), chrome: await chromeBin(), curl: CURL(), hasChrome: await hasChrome(), ext: await hasClaudeExt()}))()`);
   must(names.claude === "claude" && names.chrome === "chrome" && names.curl === "curl" && names.hasChrome && names.ext, "names: " + JSON.stringify(names));
+  await p.run(`desk.fs.writeFile("/Users/test/.worklaude/x.html", "<p>x</p>", "utf8")`);
   await p.run(`toPdf("/Users/test/.worklaude/x.html", "/Users/test/.worklaude/x.pdf").catch(() => 0)`);
   await p.run(`curlGet("https://boards-api.greenhouse.io/v1/boards/x/jobs")`);
   await p.run(`runClaude("claude", ["auth", "status"])`);
@@ -338,7 +339,8 @@ await check("a link to claude:// and an ordinary link open through openLink, and
   must((await p.run(`__t.host.filter(h => h[0] === "openLink")[1][1]`)) === "https://example.com/x", "an ordinary link wasn't passed on");
   must((await p.run(`location.href`)) === url, "the window navigated");
   await p.run(`(() => { const a = document.createElement("a"); a.href = "claude://claude.ai/code/session_x"; a.click(); })()`);
-  await sleep(100);
+  await sleep(300);
+  p.errors.splice(0, p.errors.length, ...p.errors.filter(e => !e.includes("Failed to launch 'claude:'"))); // Chrome on a computer without the Claude app says so; in the app the window refuses it
   must((await p.run(`__t.host.filter(h => h[0] === "openLink").length`)) === 2, "a claude:// address got to openLink as it is");
 });
 

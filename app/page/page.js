@@ -717,12 +717,18 @@ async function chromeBin(){
   }
   return "google-chrome";
 }
+// What Chrome prints was written by Claude after reading a stranger's job ad, so it is printed as paper only: the first lines
+// switch off scripts, frames, pictures from elsewhere and every address, whatever the rest says. (app/lib/rules.mjs has the same.)
+const PRINT_HEAD = `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">\n`;
+const printSafe = html => PRINT_HEAD + String(html).replace(/^\uFEFF/, "").replace(/http-equiv/gi, "data-off").replace(/<link/gi, "<x-link");
 async function toPdf(html, pdf){
   const bin = await chromeBin(); if (!bin) throw new Error("Chrome isn't installed");
-  const {dir, sep} = await workDir(), path = html.replace(/\\/g, "/");
+  const {dir, sep} = await workDir(), copy = `${dir}${sep}print-${Math.random().toString(36).slice(2, 10)}.html`, path = copy.replace(/\\/g, "/");
   await desk.fs.rm(pdf, {force:true}).catch(() => {});
+  await desk.fs.writeFile(copy, printSafe(await desk.fs.readFile(html, "utf8")), "utf8");
   await runClaude(bin, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${dir}${sep}chrome-pdf`,
     "--no-pdf-header-footer", `--print-to-pdf=${pdf}`, "file://" + (path.startsWith("/") ? "" : "/") + encodeURI(path)], null, 6e4).catch(() => null);
+  await desk.fs.rm(copy, {force:true}).catch(() => {});
   if (!(await desk.fs.exists(pdf))) throw new Error("Chrome didn't make the PDF");
 }
 async function pdfPages(pdf){ // Chrome's PDFs say how many pages they have in plain text
@@ -3516,7 +3522,7 @@ async function defaultEnv(bin){ // a new account has no routine to copy it from;
   const r = await runClaude(bin, ["-p", "--model", "haiku", "--output-format", "stream-json", "--verbose", "--max-turns", "3", "--strict-mcp-config",
     "--allowedTools", "Skill", "--disallowedTools", "Bash,Read,Write,Edit,WebFetch,WebSearch,RemoteTrigger", "--",
     `Use the Skill tool once to invoke the skill named schedule with args "environments only". Do not call any other tool. Then reply with exactly one line: the id of the environment whose kind is anthropic_cloud.`]);
-  const m = /\(id: (env_[A-Za-z0-9]+), kind: anthropic_cloud\)/.exec(r.out) || /\b(env_[A-Za-z0-9]{12,})\b/.exec(r.out);
+  const m = /\bid: (env_[A-Za-z0-9]+), kind: anthropic_cloud\b/.exec(r.out) || /\b(env_[A-Za-z0-9]{12,})\b/.exec(r.out);
   if (!m) throw new Error("couldn't find your cloud environment (" + (r.err || "no answer").trim().slice(0, 100) + ")");
   return m[1];
 }

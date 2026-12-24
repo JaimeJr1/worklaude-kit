@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {fileURLToPath} from "node:url";
+import {fileURLToPath, pathToFileURL} from "node:url";
 import {WlError} from "../lib/common.mjs";
 import * as rules from "../lib/rules.mjs";
 import {createComputer} from "../lib/computer.mjs";
@@ -19,7 +19,7 @@ const refuses = (fn, m) => { try { fn(); } catch (e){ if (e instanceof WlError &
 const refusesA = async (fn, m) => { try { await fn(); } catch (e){ if (e instanceof WlError && e.code === "not_allowed") return; throw new Error((m || "") + " threw the wrong thing: " + e); } throw new Error((m || "") + " was accepted"); };
 const accepts = (fn, m) => { try { return fn(); } catch (e){ throw new Error((m || "") + " was refused: " + (e && e.message)); } };
 
-const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wl-computer-")));
+const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "wl-computer-")));
 const home = path.join(base, "home"), tmp = path.join(base, "tmp"), outside = path.join(base, "outside"), picked = path.join(base, "picked");
 for (const d of [home, tmp, outside, picked, path.join(home, ".worklaude")]) fs.mkdirSync(d, {recursive: true});
 const WL = path.join(home, ".worklaude");
@@ -129,7 +129,8 @@ const init = {jsonrpc: "2.0", id: 1, method: "initialize", params: {protocolVers
 const call = (args, id = 2) => ({jsonrpc: "2.0", id, method: "tools/call", params: {name: "RemoteTrigger", arguments: args}});
 const GOOD = [init, {jsonrpc: "2.0", method: "notifications/initialized"}, call({action: "list"}), call({action: "get", trigger_id: "trig_01AbC"}), call({action: "list_runs", trigger_id: "trig_01AbC"}), call({action: "run", trigger_id: "trig_01AbC"}),
   call({action: "update", trigger_id: "trig_01AbC", body: {enabled: true, name: "Näme 😀 \u2028", job_config: {ccr: {environment_id: "env_1", events: [{data: {message: {content: "a \"quoted\" \\ line\nbreak"}}}]}}}}),
-  call({action: "create", body: {name: "x", cron_expression: "0 9 * * 1-5"}})];
+  call({action: "create", body: {name: "x", cron_expression: "0 9 * * 1-5", enabled: false, job_config: {ccr: {environment_id: "env_1", session_context: {model: "claude-sonnet-5-5", allowed_tools: ["Bash", "Read"]}, events: [{data: {message: {role: "user", content: "x"}}}]}}}})];
+const NEW = {name: "x", cron_expression: "0 9 * * 1-5", enabled: false, job_config: {ccr: {environment_id: "env_1", session_context: {model: "claude-sonnet-5-5", allowed_tools: ["Bash", "Read"]}, events: [{data: {message: {role: "user", content: "x"}}}]}}};
 for (const m of GOOD) await t("mcpLine accepts " + (m.method === "tools/call" ? "RemoteTrigger " + m.params.arguments.action : m.method), () => eq(JSON.parse(rules.mcpLine(JSON.stringify(m))), m));
 await t("mcpLine writes again from the parsed value (spacing and escapes normalized)", () => eq(rules.mcpLine(' {"jsonrpc" : "2.0",\t"method":"notifications/initialized" } '), '{"jsonrpc":"2.0","method":"notifications/initialized"}'));
 await t("mcpLine accepts the page's real remoteTrigger lines", () => {
@@ -149,6 +150,13 @@ const BAD_LINES = {
   "get without id": call({action: "get"}),
   "get with a body": call({action: "get", trigger_id: "trig_01", body: {}}),
   "update without body": call({action: "update", trigger_id: "trig_01"}),
+  "create that is on at once": call({action: "create", body: {...NEW, enabled: true}}),
+  "create without its settings": call({action: "create", body: {name: "x", cron_expression: "0 9 * * *", enabled: false}}),
+  "create with another tool": call({action: "create", body: {...NEW, job_config: {ccr: {...NEW.job_config.ccr, session_context: {model: "m", allowed_tools: ["mcp__Gmail__send_message"]}}}}}),
+  "create with connectors": call({action: "create", body: {...NEW, mcp_connections: [{name: "x"}]}}),
+  "create with a repository": call({action: "create", body: {...NEW, job_config: {ccr: {...NEW.job_config.ccr, session_context: {model: "m", allowed_tools: [], sources: [{}]}}}}}),
+  "update with another key": call({action: "update", trigger_id: "trig_01", body: {mcp_connections: []}}),
+  "update of nothing": call({action: "update", trigger_id: "trig_01", body: {}}),
   "create with an id": call({action: "create", trigger_id: "trig_01", body: {}}),
   "body that is a list": call({action: "create", body: []}),
   "body that is text": call({action: "create", body: "x"}),
@@ -238,7 +246,7 @@ await t("filePath refuses links that lead out (file, folder, dangling), for ever
   }
 });
 await t("filePath refuses Windows-style, network and ~user paths on this computer", () => {
-  for (const p of ["C:\\Users\\x\\.worklaude\\a", "C:/Users/x/a", "\\\\server\\share\\a", "//server/share/a", "\\\\?\\C:\\a", "\\\\.\\pipe\\x", "~root/x", "~", "~x/.worklaude/a", "~\\..\\x", "/tmp/x\\y", "file:///etc/passwd", "~/.worklaude\\x"])
+  for (const p of ["C:\\Users\\x\\.worklaude\\a", "C:/Users/x/a", "\\\\server\\share\\a", "//server/share/a", "\\\\?\\C:\\a", "\\\\.\\pipe\\x", "~root/x", "~", "~x/.worklaude/a", "~\\..\\x", "/tmp/x\\y", "file:///etc/passwd", ...(process.platform === "win32" ? [] : ["~/.worklaude\\x"])]) // on Windows \ is the ordinary separator
     refuses(() => F(p), p);
 });
 await t("filePath refuses a name with NUL or other control characters, empty, huge, and non-text", () => {
@@ -315,7 +323,8 @@ for (const n of ["a.pdf", "a.html", "a.txt", "a.csv", "a.md", "a.json", "a.doc",
 for (const n of ["a.exe", "a.bat", "a.command", "a.lnk", "a.sh", "a.pdf.exe", "a.exe.pdf", "a.pdf.lnk", "a.docx.app", "a.jpeg", "a", "a.pdf.", "a.pdf ", ".pdf", "a.PDF.COMMAND", "a.zip", "a.svg"]) { try { fs.writeFileSync(path.join(WL, n), "x"); } catch {} }
 fs.mkdirSync(path.join(WL, "Thing.app")); fs.mkdirSync(path.join(WL, "folder.pdf"));
 await t("filePath open: only those ten kinds, only files", () => {
-  for (const n of ["a.pdf", "a.html", "a.txt", "a.csv", "a.md", "a.json", "a.doc", "a.docx", "a.png", "a.jpg", "Résumé v2.PDF", "my.cv.final.pdf"]) F(path.join(WL, n), "open");
+  for (const n of ["a.pdf", "a.txt", "a.md", "a.docx", "Résumé v2.PDF", "my.cv.final.pdf"]) F(path.join(WL, n), "open");
+  for (const n of ["a.html", "a.csv", "a.json", "a.doc", "a.png", "a.jpg"]) refuses(() => F(path.join(WL, n), "open"), n); // html would run in the browser
   for (const n of ["a.exe", "a.bat", "a.command", "a.lnk", "a.sh", "a.pdf.exe", "a.exe.pdf", "a.pdf.lnk", "a.docx.app", "a.jpeg", "a", "a.pdf.", "a.pdf ", ".pdf", "a.PDF.COMMAND", "a.zip", "a.svg", "Thing.app", "folder.pdf", "missing.pdf"]) refuses(() => F(path.join(WL, n), "open"), n);
   refuses(() => F(path.join(outside, "secret.txt"), "open"), "outside");
 });
@@ -414,6 +423,10 @@ await t("spawn: cwd inside an allowed folder works, outside is refused", async (
   const r2 = await run(c, "claude", ["auth", "status"], {cwd: path.join(tmp, "worklaude-fill-9")}); eq(fs.realpathSync(r2.out.split("\n")[1].slice(4)), path.join(tmp, "worklaude-fill-9"));
   for (const cwd of [outside, home, "/", tmp, path.join(WL, "link-dir"), path.join(WL, "inside.txt"), "~/Documents", "relative"]) refuses(() => c.spawn("claude", ["auth", "status"], {cwd}, {}), String(cwd));
 });
+await t("spawn: the usual folder is checked too: nothing starts beside a .claude folder", () => {
+  const h = fs.mkdtempSync(path.join(base, "h-")); fs.mkdirSync(path.join(h, ".worklaude", ".claude"), {recursive: true});
+  let e; try { createComputer({...mk("echo").o, home: h}).spawn("claude", ["auth", "status"], {}, {}); } catch (x){ e = x; } eq(e && e.code, "unsafe_folder");
+});
 await t("spawn refuses names that are not claude, chrome or curl, and paths", () => {
   const {c} = mk("echo");
   for (const n of ["bash", "sh", "node", "/bin/sh", "/opt/homebrew/bin/claude", "claude.exe", "../claude", "Claude", "cmd", "powershell", "open", "", undefined, "constructor"]) refuses(() => c.spawn(n, ["auth", "status"], {}, {}), String(n));
@@ -480,7 +493,7 @@ for (const stubborn of [false, true]) await t("kill() ends the whole process tre
 await t("stopAll() ends every run's whole tree, and busy() counts only runs with --chrome", async () => {
   const pa = path.join(work, "pa"), pb = path.join(work, "pb"); const a = mk("tree", {PIDS: pa}), b = mk("tree", {PIDS: pb});
   const comp = createComputer({...a.o, env: {...a.o.env}}); // one computer, two runs: the second one uses its own pid file through a wrapper script
-  const script2 = path.join(work, "wrap.mjs"); fs.writeFileSync(script2, `process.env.PIDS = process.env.PIDS + (process.argv.includes("--chrome") ? "-chrome" : "-plain"); await import(${JSON.stringify(script)});`);
+  const script2 = path.join(work, "wrap.mjs"); fs.writeFileSync(script2, `process.env.PIDS = process.env.PIDS + (process.argv.includes("--chrome") ? "-chrome" : "-plain"); await import(${JSON.stringify(pathToFileURL(script).href)});`);
   const c2 = createComputer({...a.o, claude: () => ({cmd: process.execPath, pre: [script2]}), env: {...a.o.env, PIDS: path.join(work, "run")}});
   eq(c2.busy(), 0);
   const h1 = c2.spawn("claude", ["-p", "--", "plain"], {}, {}), h2 = c2.spawn("claude", page.runChromeNew, {}, {}), h3 = c2.spawn("claude", page.runChrome, {}, {});

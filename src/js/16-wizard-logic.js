@@ -108,7 +108,7 @@ async function defaultEnv(bin){ // a new account has no routine to copy it from;
   const r = await runClaude(bin, ["-p", "--model", "haiku", "--output-format", "stream-json", "--verbose", "--max-turns", "3", "--strict-mcp-config",
     "--allowedTools", "Skill", "--disallowedTools", "Bash,Read,Write,Edit,WebFetch,WebSearch,RemoteTrigger", "--",
     `Use the Skill tool once to invoke the skill named schedule with args "environments only". Do not call any other tool. Then reply with exactly one line: the id of the environment whose kind is anthropic_cloud.`]);
-  const m = /\(id: (env_[A-Za-z0-9]+), kind: anthropic_cloud\)/.exec(r.out) || /\b(env_[A-Za-z0-9]{12,})\b/.exec(r.out);
+  const m = /\bid: (env_[A-Za-z0-9]+), kind: anthropic_cloud\b/.exec(r.out) || /\b(env_[A-Za-z0-9]{12,})\b/.exec(r.out);
   if (!m) throw new Error("couldn't find your cloud environment (" + (r.err || "no answer").trim().slice(0, 100) + ")");
   return m[1];
 }

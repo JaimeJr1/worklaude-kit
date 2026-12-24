@@ -438,6 +438,17 @@ await check("schedOf: other routines keep the days chosen, and an empty or bad t
   same(none.P.schedOf("morning-brief"), {days: [], times: []}, "nothing chosen");
 });
 
+// The default environment, from what the schedule skill lists. Claude Code has worded that list in two ways.
+{
+  const envOf = async out => new Function("runClaude", piece("async function defaultEnv(") + "\nreturn defaultEnv;")(async () => ({out, err: ""}))("claude").catch(e => "error");
+  const now = '{"text":"Available environments:\\n- id: env_Bridge00000000, kind: bridge, name: \\"Laptop\\"\\n- id: env_Cloud000000000, kind: anthropic_cloud, name: \\"Default\\""}';
+  const before = '{"text":"- Laptop (id: env_Bridge00000000, kind: bridge)\\n- Default (id: env_Cloud000000000, kind: anthropic_cloud)"}';
+  for (const [name, out, want] of [["today's wording", now, "env_Cloud000000000"], ["the older wording", before, "env_Cloud000000000"], ["only the reply", '{"result":"env_Cloud000000000"}', "env_Cloud000000000"], ["none", '{"result":"no environment"}', "error"]]){
+    const got = await envOf(out), st = got === want ? "ok" : "FAIL"; results.push(st);
+    console.log(`${st.padEnd(5)}the default environment: ${name}${st === "ok" ? "" : ": got " + got}`);
+  }
+}
+
 const failed = results.filter(st => st === "FAIL").length;
 console.log(failed ? `\n${failed} of ${results.length} failed` : `\nall ${results.length} passed`);
 process.exit(failed ? 1 : 0);

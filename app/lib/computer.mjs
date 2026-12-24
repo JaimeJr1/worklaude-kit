@@ -3,6 +3,7 @@
 import cp from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import {pathToFileURL} from "node:url";
 import {StringDecoder} from "node:string_decoder";
 import {WlError, win} from "./common.mjs";
 import * as rules from "./rules.mjs";
@@ -62,7 +63,7 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
   // ---- spawn ----
   function spawn(name, args, o, cb){
     o = o || {}; cb = cb || {};
-    let cmd, pre = [], argv;
+    let cmd, pre = [], argv, printDir = "";
     if (name === "claude"){
       const c = claude(); if (!c) throw new WlError("no_claude", "Claude Code isn't installed.");
       argv = rules.claudeArgs(args); cmd = c.cmd; pre = c.pre || [];
@@ -72,11 +73,17 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
     } else if (name === "curl"){ const c = curlCmd(); if (!c) throw new WlError("no_curl", "curl isn't available."); argv = rules.curlArgs(args); cmd = c.cmd; pre = c.pre || []; }
     else throw new WlError("not_allowed", "That program isn't allowed.");
     let cwd;
-    if (o.cwd === undefined || o.cwd === null || o.cwd === ""){ cwd = path.join(home, ".worklaude"); fs.mkdirSync(cwd, {recursive: true}); }
+    if (o.cwd === undefined || o.cwd === null || o.cwd === ""){ cwd = path.join(home, ".worklaude"); fs.mkdirSync(cwd, {recursive: true}); if (name === "claude") cwd = P(cwd, "cwd"); }
     else cwd = P(o.cwd, "cwd");
 
+    if (name === "chrome"){ // Chrome never sees the page's own file: it prints a harmless copy, in a folder the page can't reach
+      const src = argv.at(-1).slice("file://".length), file = decodeURI(win ? src.replace(/^\//, "") : src);
+      let html; try { if (fs.statSync(file).size > 20e6) throw 0; html = fs.readFileSync(file, "utf8"); } catch { throw new WlError("not_found", "The page to print isn't there."); }
+      printDir = fs.realpathSync.native(fs.mkdtempSync(path.join(tmp, "wl-print-"))); const f = path.join(printDir, "page.html"); fs.writeFileSync(f, rules.printSafe(html), {mode: 0o600});
+      argv = [...argv.slice(0, -1), pathToFileURL(f).href];
+    }
     const e = {chrome: name === "claude" && argv.includes("--chrome"), exited: false, failed: false, done: null};
-    e.done = new Promise(res => { e.finish = res; });
+    e.done = new Promise(res => { e.finish = () => { if (printDir) try { fs.rmSync(printDir, {recursive: true, force: true}); } catch {} res(); }; });
     const child = cp.spawn(cmd, [...pre, ...argv], {cwd, env: E, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, shell: false, detached: !win});
     e.child = child; running.add(e);
     const safe = (fn, ...a) => { try { if (fn) fn(...a); } catch (err){ log("callback failed: " + (err && err.code || "error")); } };
