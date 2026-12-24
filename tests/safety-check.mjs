@@ -191,7 +191,9 @@ function linkCodeOk(u){ return linkCode(() => null).linkOk(u); }
 // F3: the resume sheet, in a real Chrome. Nothing in a resume file may run or load anything.
 {
   const fs = await import("node:fs"), http = await import("node:http"), os = await import("node:os"), path = await import("node:path"), cp = await import("node:child_process");
-  const CHROME = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium"].find(p => p && fs.existsSync(p));
+  const CHROME = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  ...["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"].map(k => process.env[k] && path.join(process.env[k], "Google/Chrome/Application/chrome.exe")),
+  "/usr/bin/google-chrome"].find(p => p && fs.existsSync(p));
   if (!CHROME) ok("Google Chrome is there for the resume check", false, "set CHROME");
   else {
     const hits = []; let port = 0;
