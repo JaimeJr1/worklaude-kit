@@ -43,3 +43,22 @@ jobs:
         if: always() && matrix.part == 'pieces' && matrix.os == 'windows-latest'
       - run: node app/test/page-test.mjs
         if: always() && matrix.part == 'pieces' && matrix.os == 'windows-latest'
+  installers: # the real files, installed and used on empty computers. They are thrown away with the computer: nothing is published here
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix app --no-audit --no-fund
+      - run: npm run dist --prefix app
+      - run: ls -l app/dist
+      - run: node app/test/installer-test.mjs
