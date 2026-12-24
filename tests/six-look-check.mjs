@@ -163,7 +163,9 @@ for (const [w, h] of [[1180, 880], [380, 700]]) for (const dark of [false, true]
   check("  ... without script errors", !P.errors.length, P.errors.join(" | "));
   // an equal v: every node the same
   for (const k of NAMES){
-    await draw(P, V[k]); await sleep(60);
+    await draw(P, V[k]); // until the % has stopped counting and its +% is gone
+    for (let i = 0; i < 100 && !(await P.run(`(p => !p || !p.querySelector(".six-plus") && p.querySelector("b").textContent === p.getAttribute("aria-valuenow") + "%")(${box}.querySelector("[aria-valuenow]"))`)); i++) await sleep(50);
+    await sleep(60);
     await P.run(`window.__a = [...${box}.querySelectorAll("*")]; window.__h = ${box}.innerHTML`);
     await draw(P, JSON.parse(JSON.stringify(V[k])));
     const same = await P.run(`(() => { const n = [...${box}.querySelectorAll("*")]; return n.length === __a.length && n.every((e, i) => e === __a[i]) && ${box}.innerHTML === __h; })()`);

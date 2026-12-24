@@ -14,8 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, windows-11-arm]
+        part: [pieces, window, apply] # side by side: opening the app is slow on the arm computers
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash # with pipefail: a failing test behind grep still fails the step
@@ -27,16 +28,18 @@ jobs:
       - run: npm ci --prefix app --no-audit --no-fund
       - run: node build.mjs --check
       - run: node app/test/computer-test.mjs | grep -v '^ok'
+        if: matrix.part == 'pieces'
       - run: node app/test/drive-test.mjs | grep -v '^ok'
-        if: always()
+        if: always() && matrix.part == 'pieces'
       - run: node app/test/setup-test.mjs | grep -v '^ok'
-        if: always()
+        if: always() && matrix.part == 'pieces'
       - run: node app/test/app-test.mjs
+        if: matrix.part == 'window'
       - run: node app/test/apply-test.mjs
-        if: always()
+        if: matrix.part == 'apply'
       - run: node tests/print-check.mjs
-        if: always() && matrix.os == 'windows-latest'
+        if: always() && matrix.part == 'pieces' && matrix.os == 'windows-latest'
       - run: node tests/six-look-check.mjs
-        if: always() && matrix.os == 'windows-latest'
+        if: always() && matrix.part == 'pieces' && matrix.os == 'windows-latest'
       - run: node app/test/page-test.mjs
-        if: always() && matrix.os == 'windows-latest'
+        if: always() && matrix.part == 'pieces' && matrix.os == 'windows-latest'
