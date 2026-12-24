@@ -7,6 +7,14 @@
   "description": "Your daily job list, found by your own Claude",
   "author": "Workamigo",
   "license": "MIT",
-  "scripts": {"start": "electron ."},
-  "devDependencies": {"electron": "45.8.2"}
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  }
 }
