@@ -199,7 +199,7 @@ async function sixCv(file){
   const gone = sixWork("Saving " + name, "In your own Google Drive.");
   try {
     cvFile = file; wiz.f.cvMode = "file"; wiz.f.cvSet = 1; wiz.cv = null;
-    if (/\.pdf$/i.test(name)) await saveCvHere(file).catch(() => {}); // Apply on this computer tailors it
+    if (/\.pdf$/i.test(name)) await saveCvHere(file).then(() => lsSet("resumeStamp", new Date().toISOString())).catch(() => {}); // Apply on this computer tailors it; newer than any copy in Drive
     await ensureFolder();
     const base = "CV - " + (clean(name.replace(/\.\w+$/, "").replace(/['"’<>\\$`]/g, "")).slice(0, 60) || "me"); let title = base;
     for (let i = 2; await findInFolder(title); i++) title = `${base} (${i})`; // another CV with that name: this one is newer

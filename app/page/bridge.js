@@ -2,7 +2,7 @@
 // things on: every check is in the main process.
 (() => {
   const door = window.wlDoor, {name, platform, home, tmp, settings} = door.start, heard = new Map();
-  let n = 0;
+  let n = Date.now(); // a page loaded again never uses a number of the page before
   const ask = async (what, ...args) => { const r = await door.ask(what, args); if (r.ok) return r.value; throw Object.assign(new Error(r.message), {code: r.code}); };
   const all = (area, names) => Object.fromEntries(names.map(k => [k, (...a) => ask(area + "." + k, ...a)]));
   door.listen(ev => { const f = heard.get(ev.id); if (f) f(ev); });

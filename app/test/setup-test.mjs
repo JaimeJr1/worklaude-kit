@@ -14,12 +14,14 @@ const roots = [], logs = [], strays = new Set();
 
 const INSTALLER = `import fs from "node:fs"; import path from "node:path"; import cp from "node:child_process";
 const [mode, dir] = process.argv.slice(2), add = (f, t) => fs.appendFileSync(path.join(dir, f), t + "\\n");
-add("runs.log", process.pid); add("env.log", JSON.stringify(Object.keys(process.env).filter(k => /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|CLAUDE_CODE_OAUTH_TOKEN)$/i.test(k))));
+add("runs.log", process.pid); add("env.log", JSON.stringify(Object.keys(process.env).filter(k => /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|CLAUDE_CODE_OAUTH_TOKEN|BASH_ENV|ENV)$/i.test(k))));
 if (mode === "ok"){ fs.writeFileSync(path.join(dir, "claude-here"), "1"); process.exit(0); }
 if (mode === "fail"){ console.error("boom"); process.exit(1); }
 if (mode === "offline"){ process.stderr.write("x".repeat(2000) + "curl: (6) Could not resolve host: claude.ai\\n"); process.exit(6); }
 if (mode === "early"){ process.stderr.write("curl: (6) Could not resolve host" + "y".repeat(2000) + "\\n"); process.exit(1); }
 if (mode === "nomark") process.exit(0);
+if (mode === "grumble"){ fs.writeFileSync(path.join(dir, "claude-here"), "1"); process.exit(1); }
+if (mode === "helper"){ fs.writeFileSync(path.join(dir, "claude-here"), "1"); const c = cp.spawn(process.execPath, ["-e", "setTimeout(() => {}, 15000)"], {stdio: ["ignore", "inherit", "inherit"]}); add("children.log", c.pid); c.unref(); process.exit(0); }
 if (mode === "hang"){ add("children.log", cp.spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {stdio: "ignore"}).pid); setInterval(() => {}, 1000); }
 `;
 const LISTER = `import fs from "node:fs"; const [f] = process.argv.slice(2); const j = JSON.parse(fs.readFileSync(f, "utf8")); process.stdout.write(j.out); process.exit(j.code || 0);`;
@@ -37,14 +39,14 @@ function world(extra = {}){
   w.log = () => read(path.join(w.fake, "calls.log")).map(l => JSON.parse(l));
   w.starts = (a, b) => w.log().filter(l => l.kind === "start" && l.args[0] === a && l.args[1] === b);
   w.pids = () => [...w.log().filter(l => l.kind === "start" || l.kind === "child").map(l => l.pid), ...w.lines("children.log").map(Number)];
-  w.env = {...process.env, WL_FAKE_DIR: w.fake, WL_PIDS: path.join(root, "pids.log"), ANTHROPIC_API_KEY: "k", ANTHROPIC_AUTH_TOKEN: "t", CLAUDE_CODE_OAUTH_TOKEN: "o"};
+  w.env = {...process.env, WL_FAKE_DIR: w.fake, WL_PIDS: path.join(root, "pids.log"), BASH_ENV: "/x", ENV: "/x", ANTHROPIC_API_KEY: "k", ANTHROPIC_AUTH_TOKEN: "t", CLAUDE_CODE_OAUTH_TOKEN: "o"};
   w.has = path.join(root, "claude-here"); // the installer makes this: that is when Claude Code "is there"
   w.opened = []; w.notes = []; w.links = [];
   w.use = (more = {}) => {
     w.setup = createSetup({claude: () => fs.existsSync(w.has) || extra.there !== false && !extra.absent ? {cmd: process.execPath, pre: [FAKE]} : null, env: w.env, home: w.home, tmp: w.tmp,
       openLink: async u => { w.links.push(u); }, openTerminal: async s => { w.opened.push(s); }, notify: async m => { w.notes.push(m); },
       install: () => ({cmd: process.execPath, args: [path.join(root, "install.mjs"), w.imode || "ok", root]}), log: o => logs.push(JSON.stringify(o)),
-      signInMs: 3000, installMs: 3000, driveMs: 3000, statusMs: 3000, cleanupMs: 400, ...more});
+      signInMs: 3000, installMs: 3000, driveMs: 3000, statusMs: 3000, cleanupMs: 400, gapMs: 0, noteMs: 0, ...more});
     return w.setup;
   };
   if (extra.absent) fs.rmSync(w.has, {force: true});
@@ -178,7 +180,7 @@ const cmdOf = (w, mode) => { w.imode = mode; return w.setup.installClaude(); };
 }
 {
   const mac = installCommand("darwin", {}), w = installCommand("win32", {SystemRoot: "C:\\Windows"});
-  ok(mac.cmd === "/bin/bash" && JSON.stringify(mac.args) === JSON.stringify(["-c", "set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash"]), "Mac installer: /bin/bash -c with the fixed pipeline and pipefail");
+  ok(mac.cmd === "/bin/bash" && JSON.stringify(mac.args) === JSON.stringify(["-c", "set -o pipefail; /usr/bin/curl -fsSL https://claude.ai/install.sh | bash"]), "Mac installer: /bin/bash -c with the fixed pipeline and pipefail");
   ok(w.cmd === "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" && JSON.stringify(w.args) === JSON.stringify(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "irm https://claude.ai/install.ps1 | iex"]), "Windows installer: the system's powershell.exe by full path, fixed arguments");
   ok(installCommand("win32", {PATH: "C:\\evil"}).cmd.startsWith("C:\\Windows\\System32\\"), "Windows folder falls back to C:\\Windows, never from PATH");
 }
@@ -266,6 +268,28 @@ if (!win){
   const errs = []; for (const a of bad) errs.push(await caught(s.notify(...a)));
   ok(errs.every(e => e && e.code === "not_allowed") && w.notes.length === 3, "anything else is refused, and nothing is shown (" + bad.length + " tries)");
   const f = w.use({notify: async () => { throw new Error("no"); }}); ok((await f.notify("found", 2)) === false, "a notification that can't be shown: false, no error");
+}
+
+{
+  const w = world({absent: true}); w.use({installMs: 12000}); const t = Date.now();
+  ok((await cmdOf(w, "helper")) === true && Date.now() - t < 9000, "an installer that leaves a helper holding its output open doesn't hold us (" + (Date.now() - t) + " ms)");
+  if (process.platform !== "win32") ok(await dead(w.lines("children.log").map(Number)), "and the helper is gone"); else for (const p of w.lines("children.log")) strays.add(Number(p));
+}
+{
+  const w = world({absent: true}); w.use(); ok((await cmdOf(w, "grumble")) === true, "the installer complains, but Claude Code is there and starts: installed");
+  const b = world({absent: true}); b.use(); b.mode({broken: true}); const e = await caught(cmdOf(b, "grumble")); ok(e && e.code === "install_failed", "it is there but doesn't start: install_failed");
+}
+
+// ---- limits
+{
+  const w = world(); const s = w.use({gapMs: 400, noteMs: 400});
+  await Promise.all(Array.from({length: 40}, () => s.signInOther())); for (let i = 0; i < 40; i++){ await s.openConnectors(); await s.notify("found", 3); }
+  ok(w.opened.length === 1 && w.links.length === 1 && w.notes.length === 1, "40 calls: one window, one page, one notification");
+  await nap(450); await s.openConnectors(); ok(w.links.length === 2, "a little later it opens again");
+  const all = await Promise.all(Array.from({length: 40}, () => s.driveState())), st = await Promise.all(Array.from({length: 40}, () => s.claudeState()));
+  ok(w.starts("mcp", "list").length === 2 && w.starts("auth", "status").length === 2 && new Set(all).size === 1 && st.every(x => x.signedIn), "40 looks at Drive and 40 at the sign-in: two programs each");
+  const first = s.claudeState(); await nap(30); w.mode({signedOut: true}); const second = await s.claudeState(); await first; ok(second.signedIn === false, "a look asked for after a change sees the change");
+  await done(w);
 }
 
 // ---- the page tries things

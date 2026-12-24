@@ -187,6 +187,15 @@ await check("closed while the first search starts: one run; an old list isn't an
   const b = await start(pc); await b.until("the search", `lsGet("sixFirst") && !lsGet("sixStart")`, 60000); await sleep(1500); must(runs(pc) === 1, "runs: " + runs(pc)); must(!pc.log().some(l => l.notify) && !(await b.run("wiz.six.found")), "the old list counts as the first");
   await b.press('[data-six="finish"]'); await b.run("renderWizard(true); render(); 1"); must(!(await b.run(`!!document.querySelector(".six, [inert]")`)), "the setup came back"); must(!b.errors.length, b.errors.join(" | ")); await b.end();
 });
+await check("loaded again three times: the feed still comes in, and a sign-in that ran is ended", used(), async (a, pc) => {
+  await loaded(a);
+  for (let i = 0; i < 3; i++){
+    if (i === 2){ pc.put("fake/mode.json", {signedOut: true, login: "never"}); a.run("HOST.signIn(); 1"); await a.until("the sign-in runs", async () => pc.calls().some(c => c.kind === "start" && c.args[1] === "login")); pc.put("fake/mode.json", {}); }
+    await a.run("window.old = 1"); a.child.send("reload"); await a.until("the page is loaded again", `!window.old && document.readyState === "complete" && typeof files !== "undefined" && files.length > 0`, 30000); }
+  await sleep(1500); const said = await a.run(`document.querySelector("#notice").innerText`); must(!/Couldn't read/.test(said), said); must(await a.run("!!unwatch"), "it doesn't watch");
+  must(pc.log().some(l => l.signIn === "stopped"), "the sign-in goes on");
+});
+await check("a CV given in the setup counts as newer than any copy in Drive", {triggers: OTHER}, async (a, pc) => { await toCv(a); await chooseCv(a, pc, "Sam.pdf"); await a.until("the end", `!six.busy && wiz.six.cv`, 40000); must(Date.now() - Date.parse(await a.run(`lsGet("resumeStamp")`)) < 60000, "no date for it"); });
 await check("Add a routine in Settings keeps its own screens, also when the page draws itself again", used(), async (a, pc) => {
   await loaded(a); await go(a, "manage"); await a.press('[data-act="add"]'); await a.until("its first screen", `document.querySelector("#setup").innerText.length > 80`);
   const t = await a.run(`document.querySelector("#setup").innerText`); await a.run("render(); render()"); must(await a.run(`document.querySelector("#setup").innerText`) === t, "the screen is wiped"); must(!(await a.run(`!!document.querySelector("[inert], .six")`)), "it is the wrong setup");

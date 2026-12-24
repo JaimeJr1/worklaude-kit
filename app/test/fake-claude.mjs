@@ -116,6 +116,7 @@ async function main(){
     if (mode.login === "fail") return done(1);
     const m = rd("mode.json", {}); delete m.signedOut; wr("mode.json", m); return done();
   }
+  if (argv[0] === "--version"){ console.log(mode.broken ? "" : "2.1.0 (Claude Code)"); return done(mode.broken ? 1 : 0); }
   if (argv[0] === "mcp" && argv[1] === "list"){ await nap(mode.listMs || 0);
     console.log("Checking MCP server health...\n");
     for (const s of SERVERS){

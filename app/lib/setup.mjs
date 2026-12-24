@@ -6,7 +6,7 @@ import {cleanEnv, endTree, win, WlError} from "./common.mjs";
 import * as rules from "./rules.mjs";
 
 export const CONNECTORS = "https://claude.ai/settings/connectors";
-const MAC_INSTALL = "set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash", WIN_INSTALL = "irm https://claude.ai/install.ps1 | iex";
+const MAC_INSTALL = "set -o pipefail; /usr/bin/curl -fsSL https://claude.ai/install.sh | bash", WIN_INSTALL = "irm https://claude.ai/install.ps1 | iex";
 const OFFLINE = /could not resolve|couldn't resolve|could not connect|couldn't connect|failed to connect|unable to connect|network is unreachable|name or service not known|no such host|remote name could not be resolved|curl: \((6|7|28|35|56)\)|timed out|offline/i;
 const SECRETS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"];
 
@@ -36,9 +36,16 @@ function openHere(spec){
 }
 
 export function createSetup({claude, env, home, tmp, openLink, openTerminal = openHere, notify, install, platform = process.platform, log = () => {},
-  installMs = 5 * 6e4, signInMs = 5 * 6e4, driveMs = 2e4, statusMs = 15e3, cleanupMs = 10 * 6e4}){
+  installMs = 5 * 6e4, signInMs = 5 * 6e4, driveMs = 2e4, statusMs = 15e3, cleanupMs = 10 * 6e4, gapMs = 3000, noteMs = 60000}){
   const E = cleanEnv(env, home), procs = new Set(), folders = new Map();
+  for (const k of ["BASH_ENV", "ENV"]) delete E[k]; // bash would run what they name before Anthropic's installer
   let sign = null, installing = null;
+  // The page shows text from strangers. If it were ever taken over, it still can't cover the screen with windows or start a program a hundred times.
+  const opened = {}, soon = (what, ms) => { const t = Date.now(); if (t - (opened[what] || 0) < ms) return true; opened[what] = t; return false; };
+  const oneAtATime = f => { let now = null, next = null; return () => { // a call while one runs shares the next one: the one running may have begun before what the caller did
+    if (!now){ const p = now = f().finally(() => { if (now === p) now = null; }); return p; }
+    return next ||= now.catch(() => {}).then(() => { next = null; return now = f().finally(() => { now = null; }); });
+  }; };
   install = install || (() => installCommand(platform, E));
 
   // One short program, with its output (all of it up to `cap`, or the last `cap` characters) and an end time.
@@ -53,12 +60,13 @@ export function createSetup({claude, env, home, tmp, openLink, openTerminal = op
       child.stdout.setEncoding("utf8"); child.stderr.setEncoding("utf8"); child.stdout.on("data", add); child.stderr.on("data", add);
       child.on("error", () => fin(null));
       child.on("close", code => { endTree(child).then(() => fin(code)); }); // whatever it left behind goes too
+      child.on("exit", code => { setTimeout(() => { endTree(child).then(() => setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); fin(code); }, 200)); }, 300); }); // a helper that holds the output open doesn't hold us
       const timer = setTimeout(() => { timedOut = true; p.stop().then(() => fin(null)); }, ms);
     });
   }
   const say = o => { try { log(o); } catch {} };
 
-  async function claudeState(){
+  const claudeState = oneAtATime(async () => {
     const none = {installed: false, signedIn: false, email: "", plan: "", other: false};
     try {
       const c = claude(); if (!c) return none;
@@ -68,8 +76,9 @@ export function createSetup({claude, env, home, tmp, openLink, openTerminal = op
       const mine = s.authMethod === "claude.ai", text = (v, n) => typeof v === "string" ? v.slice(0, n) : "";
       return {installed: true, signedIn: mine, email: mine ? text(s.email, 254) : "", plan: mine ? text(s.subscriptionType, 40) : "", other: !mine};
     } catch { return {...none, installed: true}; }
-  }
+  });
 
+  const works = async () => { const c = claude(); if (!c) return false; const r = await run({cmd: c.cmd, pre: c.pre, args: ["--version"]}, {ms: statusMs}); return r.code === 0 && /\d+\.\d+/.test(r.out); };
   function installClaude(){
     if (installing) return installing;
     return installing = (async () => {
@@ -78,6 +87,7 @@ export function createSetup({claude, env, home, tmp, openLink, openTerminal = op
         const spec = install(); if (!spec) throw new WlError("install_failed", "Claude Code didn't install.");
         const r = await run(spec, {ms: installMs, cap: 300, tail: true});
         say({install: r.timedOut ? "timeout" : r.code});
+        if ((r.timedOut || r.code !== 0) && await works()) return true; // it complained, but Claude Code is there and starts
         if (r.timedOut) throw new WlError("install_failed", "Claude Code didn't install.");
         if (r.code !== 0) throw new WlError(OFFLINE.test(r.out) ? "offline" : "install_failed", OFFLINE.test(r.out) ? "No internet." : "Claude Code didn't install.");
         if (!claude()) throw new WlError("install_failed", "Claude Code didn't install.");
@@ -115,6 +125,7 @@ export function createSetup({claude, env, home, tmp, openLink, openTerminal = op
   const drop = dir => { const t = folders.get(dir); clearTimeout(t); folders.delete(dir); try { fs.rmSync(dir, {recursive: true, force: true}); } catch {} };
   async function signInOther(){
     const c = claude(); if (!c) throw new WlError("no_claude", "Claude Code isn't installed.");
+    if (soon("window", gapMs)) return true;
     await stopSignIn(); // two ways of signing in at the same time would only confuse
     const parts = [c.cmd, ...(c.pre || [])];
     if (platform === "win32"){
@@ -130,7 +141,7 @@ export function createSetup({claude, env, home, tmp, openLink, openTerminal = op
     return true;
   }
 
-  async function driveState(){
+  const driveState = oneAtATime(async () => {
     try {
       const c = claude(); if (!c) return "unknown";
       const r = await run({cmd: c.cmd, pre: c.pre, args: ["mcp", "list"]}, {ms: driveMs});
@@ -141,11 +152,12 @@ export function createSetup({claude, env, home, tmp, openLink, openTerminal = op
       if (/needs authentication/i.test(status)) return "expired";
       return /^\s*(?:✔|✓)?\s*Connected\s*$/.test(status) ? "connected" : "unknown";
     } catch { return "unknown"; }
-  }
+  });
 
-  const openConnectors = async () => { await openLink(CONNECTORS); return true; };
+  const openConnectors = async () => { if (!soon("page", gapMs)) await openLink(CONNECTORS); return true; };
   async function notifyFound(kind, n){
     const m = rules.notifyArgs(kind, n);
+    if (soon("note", noteMs)) return false;
     try { await notify(m); return true; } catch { return false; }
   }
 

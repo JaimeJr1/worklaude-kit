@@ -13,8 +13,8 @@ const CLAUDE_EXT = "fcoeoabgfenejglbffodgkkbkcdhcgfn"; // "Claude" in the Chrome
 const MAX_FILE = 64 * 1024 * 1024, MAX_LINE = 4 * 1024 * 1024;
 const GOOGLE_HOST = /^(?:[a-z0-9-]+\.)*(?:google\.com|gstatic\.com|googleusercontent\.com)$/;
 
-// extra (not in the plan's signature, for tests): launch(cmd, args) starts Chrome to show a page, chromePath names a stand-in program, curl is () => {cmd, pre} like claude.
-export function createComputer({home, tmp, claude, env, settings, openExternal, openPath, fetch: doFetch, log = () => {}, launch, chromePath, curl, lookup}){
+// extra (not in the plan's signature, for tests): launch(cmd, args) starts Chrome to show a page, chromePath names a stand-in program, curl and chrome are () => {cmd, pre} like claude, ext is () => is the extension there.
+export function createComputer({home, tmp, claude, env, settings, openExternal, openPath, fetch: doFetch, log = () => {}, launch, chromePath, chrome, ext, curl, lookup}){
   const ctx = {home, tmp, settings};
   const P = (p, how) => rules.filePath(p, how, ctx);
   const running = new Set();
@@ -47,6 +47,7 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
   const E = env || process.env;
   const exists = p => { try { return fs.statSync(p).isFile(); } catch { return false; } };
   function findChrome(){
+    if (chrome){ const c = chrome(); return c && {app: c.cmd, bin: c.cmd, pre: c.pre || []}; }
     if (chromePath) return exists(chromePath) ? {app: chromePath, bin: chromePath} : null;
     if (process.platform === "darwin"){
       for (const base of ["/Applications", path.join(home, "Applications")]){
@@ -111,7 +112,7 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
       argv = rules.claudeArgs(args); cmd = c.cmd; pre = c.pre || [];
     } else if (name === "chrome"){
       const c = findChrome(); if (!c) throw new WlError("no_chrome", "Chrome isn't installed.");
-      argv = rules.chromeArgs(args, home); cmd = c.bin;
+      argv = rules.chromeArgs(args, home); cmd = c.bin; pre = c.pre || [];
     } else throw new WlError("not_allowed", "That program isn't allowed.");
     let cwd;
     if (o.cwd === undefined || o.cwd === null || o.cwd === ""){ cwd = path.join(home, ".worklaude"); fs.mkdirSync(cwd, {recursive: true}); if (name === "claude") cwd = P(cwd, "cwd"); }
@@ -181,6 +182,7 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
 
   // ---- host ----
   function hasClaudeExt(){
+    if (ext) return !!ext();
     const data = win ? path.join(home, "AppData", "Local", "Google", "Chrome", "User Data") : process.platform === "darwin" ? path.join(home, "Library", "Application Support", "Google", "Chrome") : path.join(home, ".config", "google-chrome");
     let ents = []; try { ents = fs.readdirSync(data, {withFileTypes: true}); } catch { return false; }
     return ents.some(d => d.isDirectory() && /^(Default|Profile \d+)$/.test(d.name) && fs.existsSync(path.join(data, d.name, "Extensions", CLAUDE_EXT)));

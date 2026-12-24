@@ -1,13 +1,13 @@
 // Workamigo: one window with the page, and the few things the page may ask for. The page shows text from strangers (job
 // ads, e-mails), so it runs shut off from the computer, and every request is checked here or in lib/, never only there.
-import {app, BrowserWindow, dialog, ipcMain, net, Notification, protocol, session, shell} from "electron";
+import {app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, protocol, session, shell} from "electron";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import {fileURLToPath} from "node:url";
 import {cleanEnv, findClaude, WlError} from "./lib/common.mjs";
 import {createComputer} from "./lib/computer.mjs"; import {createDrive} from "./lib/drive.mjs"; import {createSettings} from "./lib/settings.mjs"; import {createSetup} from "./lib/setup.mjs";
 
 const NAME = "Workamigo", here = path.dirname(fileURLToPath(import.meta.url)), PAGE = "wl-app://page/", ICON = path.join(here, "icon", process.platform === "win32" ? "icon.ico" : "icon.png");
 // Tests use another home folder, a stand-in for Claude Code and ready answers to questions. Never in the app people get.
-const T = app.isPackaged ? {} : {home: process.env.WL_HOME, tmp: process.env.WL_TMP, data: process.env.WL_DATA, claude: process.env.WL_CLAUDE, log: process.env.WL_LOG, answers: process.env.WL_ANSWERS, curl: process.env.WL_CURL, install: process.env.WL_INSTALL};
+const T = app.isPackaged ? {} : {home: process.env.WL_HOME, tmp: process.env.WL_TMP, data: process.env.WL_DATA, claude: process.env.WL_CLAUDE, log: process.env.WL_LOG, answers: process.env.WL_ANSWERS, curl: process.env.WL_CURL, install: process.env.WL_INSTALL, chrome: process.env.WL_CHROME};
 const note = o => { if (T.log) fs.appendFileSync(T.log, JSON.stringify(o) + "\n"); };
 const answer = kind => { try { return JSON.parse(fs.readFileSync(T.answers, "utf8"))[kind]; } catch { return undefined; } };
 app.setName(NAME);
@@ -76,6 +76,7 @@ function openWindow(){
   const out = url => { Promise.resolve().then(() => computer.host.openLink(url)).catch(() => {}); };
   win.webContents.setWindowOpenHandler(({url}) => { out(url); return {action: "deny"}; });
   win.webContents.on("will-navigate", (e, url) => { if (url !== PAGE + "index.html"){ e.preventDefault(); out(url); } });
+  win.webContents.on("did-start-navigation", e => { if (e.isMainFrame && !e.isSameDocument) stopPage(); }); // whoever asked for the reload: what the old page watched ends with it
   win.webContents.on("will-attach-webview", e => e.preventDefault());
   win.webContents.on("render-process-gone", () => { stopPage(); if (!leaving) win.reload(); });
   win.on("page-title-updated", e => e.preventDefault());
@@ -113,12 +114,16 @@ else {
     Promise.race([Promise.all([computer.stopAll(), drive.close(), setup.stopAll()]), new Promise(ok => setTimeout(ok, 5000))]).catch(() => {}).then(() => { tidy(t => t < began); note({quit: true}); app.exit(0); }); // not quit(): asked for while it is quitting already, that did nothing
   });
   const began = Date.now(), tidy = keep => { try { for (const f of fs.readdirSync(tmp)){ const t = Number((/^worklaude-fill-(\d{13})$/.exec(f) || [])[1]); if (t && !keep(t)) fs.rmSync(path.join(tmp, f), {recursive: true, force: true}); } } catch {} }; // copies of a CV that a closed app left while Claude was reading them
+  // The menu has no Reload: people don't need it, and Ctrl+R by accident would end what is on screen.
+  Menu.setApplicationMenu(Menu.buildFromTemplate([...(process.platform === "darwin" ? [{role: "appMenu"}] : []), {role: "editMenu"}, {label: "View", submenu: [{role: "resetZoom"}, {role: "zoomIn"}, {role: "zoomOut"}, {type: "separator"}, {role: "togglefullscreen"}, ...(app.isPackaged ? [] : [{role: "toggleDevTools"}])]}, {role: "windowMenu"}]));
   app.whenReady().then(() => {
     tidy(t => t > began - 12e4); // a newer one may be today's Worklaude at work
     if (app.dock && !app.isPackaged) app.dock.setIcon(ICON); // started from the code, a Mac would show Electron's
     const data = app.getPath("userData"), env = cleanEnv(process.env, home);
     settings = createSettings({file: path.join(data, "settings.json"), pick});
-    computer = createComputer({home, tmp, claude, env, settings, log: note, ...(T.curl ? {curl: () => ({cmd: process.env.WL_NODE, pre: [T.curl]}), lookup: async () => []} : {}),
+    const chrome = () => { try { return JSON.parse(fs.readFileSync(T.chrome, "utf8")); } catch { return {}; } }; // {"chrome": true, "ext": false}: is Chrome there, and Claude's extension
+    computer = createComputer({home, tmp, claude, env, settings, log: note, ...(T.chrome ? {chrome: () => chrome().chrome ? {cmd: process.env.WL_NODE, pre: [path.join(here, "test", "fake-chrome.mjs")]} : null, ext: () => !!chrome().ext, launch: async (_c, a) => note({openChrome: a})} : {}),
+      ...(T.curl ? {curl: () => ({cmd: process.env.WL_NODE, pre: [T.curl]}), lookup: async () => []} : {}),
       fetch: T.data ? async () => new Response("", {status: 404}) : (url, o) => net.fetch(url, {...o, credentials: "omit"}),
       openExternal: T.data ? async url => note({openExternal: url}) : url => shell.openExternal(url),
       openPath: T.data ? async p => { note({openPath: p}); return ""; } : p => shell.openPath(p)});
@@ -136,6 +141,6 @@ else {
     s.setPermissionRequestHandler((_w, p, cb) => cb(ok(p))); s.setPermissionCheckHandler((_w, p) => ok(p));
     s.on("will-download", e => e.preventDefault());
     openWindow();
-    if (T.data) process.on("message", m => { if (m === "close" && win) win.close(); }); // the test presses the window's own button
+    if (T.data) process.on("message", m => { if (m === "close" && win) win.close(); if (m === "reload" && win) win.webContents.reload(); }); // the test presses the window's own button
   });
 }
