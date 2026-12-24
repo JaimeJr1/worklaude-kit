@@ -1,3 +1,13 @@
+; Is the app still open? The builder's own check starts PowerShell again and again: on some ARM computers that took over four
+; minutes. This is its other way, for computers without PowerShell: it asks tasklist, by the program's name and this person's.
+!include "getProcessInfo.nsh"
+Var pid
+Var IsPowerShellAvailable
+!macro customCheckAppRunning
+  StrCpy $IsPowerShellAvailable 1
+  !insertmacro _CHECK_APP_RUNNING
+!macroend
+
 ; Said once when somebody removes the app (not when an update replaces it).
 !macro customUnInstall
   ${ifNot} ${isUpdated}

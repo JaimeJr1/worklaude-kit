@@ -56,6 +56,7 @@ await check("the program can't be used to run something else", () => { const mar
 await check("a changed app file is refused", async () => {
   const asar = win ? path.join(path.dirname(exe), "resources", "app.asar") : path.join(path.dirname(exe), "..", "Resources", "app.asar"), was = fs.readFileSync(asar), now = Buffer.from(was), i = now.indexOf("Workamigo: one window"); must(i > 0, "the text to change isn't there"); now.write("X", i);
   fs.writeFileSync(asar, now); try { fs.rmSync(path.join(data, "DevToolsActivePort"), {force: true}); const c = cp.spawn(exe, ["--remote-debugging-port=0"], {stdio: "ignore"}); const code = await Promise.race([new Promise(r => c.once("exit", (n, s) => r(n ?? s))), sleep(12000).then(() => "open")]); if (code === "open") c.kill("SIGKILL"); must(code !== "open" && code !== 0, "it opened: " + code); return "ended with " + code; } finally { fs.writeFileSync(asar, was); if (win) sh("taskkill", ["/IM", "Workamigo.exe", "/T", "/F"]); } });
+if (win) await check("installed while the app is open: the setup program closes it first", async () => { a = await open(); await install(); must(await Promise.race([a.ended.then(() => 1), sleep(5000)]) === 1, "the old one is still open"); });
 await check("installed again over itself: still where the person was", async () => { await install(); a = await open(); await until("the sign-in screen", async () => /Sign in to Claude/.test(await a.text())); await a.close(); });
 // Updates, for real: a local server stands in for GitHub, and the installed app is pointed at it.
 {
