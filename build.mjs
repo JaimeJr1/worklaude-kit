@@ -1,5 +1,5 @@
 // Builds worklaude.html from src/index.html: each line "<!-- include css/x.css -->" is replaced by that file
-// from src/. It also writes the desktop app's copy of the page in app/page/ from the same pieces: the script in its
+// from src/ ("<!-- include js/x.js app -->": only in the app's copy). It also writes the desktop app's copy of the page in app/page/ from the same pieces: the script in its
 // own file (page.js), the font packaged (font/) and no inline script, so the app's content policy can hold. Only Node built-ins.
 //   node build.mjs           writes worklaude.html and app/page/
 //   node build.mjs --check   exits 1 if worklaude.html or app/page/ and src/ differ (writes nothing)
@@ -27,11 +27,11 @@ export function build(forApp = false) {
       if (inScript && line === "</script>"){ inScript = false; return null; }
     }
     if (!line.includes("<!-- include")) return line;
-    const m = /^<!-- include (\S+) -->$/.exec(line);
+    const m = /^<!-- include (\S+?)( app)? -->$/.exec(line); // "app": only in the app's copy
     if (!m) throw new Error(`src/index.html line ${i + 1}: unknown marker: ${line}`);
     const file = path.join(src, m[1]);
     if (!fs.existsSync(file)) throw new Error(`src/index.html line ${i + 1}: missing file src/${m[1]}`);
-    used.add(m[1]);
+    used.add(m[1]); if (m[2] && !forApp) return null;
     const text = read(file).replace(/\n$/, ""); // the marker's own line break replaces the file's last one
     if (forApp && inScript){ js.push(text); return null; }
     return text;
@@ -39,7 +39,7 @@ export function build(forApp = false) {
   for (const f of fs.readdirSync(path.join(src, "js")))
     if (!used.has("js/" + f)) throw new Error(`src/js/${f} is not included in src/index.html`);
   if (forApp) return {html: lines.filter(l => l !== null).join("\n"), js: js.join("\n") + "\n", theme};
-  return lines.join("\n");
+  return lines.filter(l => l !== null).join("\n");
 }
 
 // What app/page/ holds: file name -> text or bytes. The font and its licence are copied as they are.

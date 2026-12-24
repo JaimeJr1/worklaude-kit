@@ -4275,6 +4275,9 @@ document.addEventListener("change", ev => {
   wizErr = ""; saveWiz(); document.querySelectorAll("#setup .werr").forEach(e => e.remove()); renderWizard(true);
 });
 
+// --- the six setup screens: how they look (the app only) ---------------------------------------------------------------
+function sixDraw(box, v){} function sixEnd(box){}
+// --- the six setup screens: what they do (the app only) ----------------------------------------------------------------
 function appLinkOf(web){
   if (typeof web !== "string" || !web.startsWith("https://claude.ai/")) return "";
   const u = "claude://claude.ai/" + web.slice("https://claude.ai/".length);
