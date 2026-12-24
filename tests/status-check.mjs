@@ -29,7 +29,7 @@ const PIECES = ["const DONE_STATUS = ", "function numsIn(kind, id){", "const sav
   "const skipWait = ", "function busyOn(id){", "function skipOpen(key){", "function skipDue(){", "function openNoteHtml(x){",
   "let lastStatus = ", "const plural = ", "const listed = ", "function waitingOn(today){", "function statusOf(today, coming, mine = 0){", "function statusHtml(st, here){",
   "function runLock(r, now = Date.now()){", "const lockNote = "];
-const LOGIC = ["let fillPhase = '', access = 'granted', ccHere = 'ok', lastView = null; const APP_NAME = 'Worklaude';", ...PIECES.map(piece),
+const LOGIC = ["const HOST = null; let fillPhase = '', access = 'granted', ccHere = 'ok', lastView = null; const APP_NAME = 'Worklaude';", ...PIECES.map(piece),
   "return {openJobs, openList, syncPause, skipOpen, skipDue, openNoteHtml, statusOf, statusHtml, runLock, lockNote, skipWait, set: o => { if ('fillPhase' in o) fillPhase = o.fillPhase; if ('access' in o) access = o.access; if ('ccHere' in o) ccHere = o.ccHere; if ('lastView' in o) lastView = o.lastView; }};"].join("\n");
 
 const R = {key: "job-shortlist", name: "Daily job shortlist", action: "fill"}, NEWS = {key: "news", name: "Morning news"};
