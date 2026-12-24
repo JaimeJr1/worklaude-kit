@@ -182,7 +182,8 @@ async function saveCv(){ // a CV on this computer goes to the feed folder; Drive
   wiz.cv = {title}; saveWiz();
 }
 async function checkDriveCv(){
-  const name = cvTitle(), q = `title = '${name.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}' and trashed = false`;
+  if (wiz.six && wiz.cv && wiz.cv.title === cvTitle()) return; // saved from here a moment ago: a search can miss it still
+  const name = cvTitle(), q = `title = '${name.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}' and trashed = false and owner = 'me'`;
   const res = await mcp.callTool(DRIVE, "search_files", {query:q, excludeContentSnippets:true, pageSize:5}, {cache:false});
   if (!((res.payload && res.payload.files) || []).length) throw new Error(`there's no file named "${name}" in your Google Drive. Go back to About you and check the name`);
 }
@@ -403,7 +404,7 @@ async function fillSources(dir, sep){ // copies of what there is to read, in a f
       const n = "cv." + ext(cvFile.name, "pdf"); await desk.fs.writeFile(dir + sep + n, new Uint8Array(await cvFile.arrayBuffer())); names.push({what:"CV", file:n});
     } else if (f.cvMode === "file" && cvFile) warn = "Your CV is a Word file, which can't be read here. Choose it as a PDF.";
     else if (f.cvMode === "drive" && clean(f.cvName)){
-      const t = clean(f.cvName), r = await mcp.callTool(DRIVE, "search_files", {query:`title = '${t.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}' and trashed = false`, excludeContentSnippets:true, pageSize:1}, {cache:false});
+      const t = clean(f.cvName), r = await mcp.callTool(DRIVE, "search_files", {query:`title = '${t.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}' and trashed = false and owner = 'me'`, excludeContentSnippets:true, pageSize:1}, {cache:false});
       const hit = ((r.payload && r.payload.files) || [])[0];
       if (!hit) warn = `There's no file named "${t}" in your Google Drive. Check the CV name below.`;
       else {
@@ -415,9 +416,10 @@ async function fillSources(dir, sep){ // copies of what there is to read, in a f
   } catch { warn = "Your CV couldn't be read just now."; }
   return {names, warn, nocv: !names.some(n => n.what === "CV") && !warn};
 }
+const ASK_THEM = ["authc", "spons", "status", "citz"]; // the search drops jobs because of these: the six screens leave them to the person
 async function fillPass(bin, dir, names){ // one read of the files for everything still empty; gives back how many answers it filled
   const f = wiz.f, app = f.app || (f.app = {});
-  const qs = TOP_QS.filter(([k]) => !clean(f[k])).concat(allAppQs().filter(([k]) => !clean(app[k])));
+  const qs = TOP_QS.filter(([k]) => !clean(f[k])).concat(allAppQs().filter(([k]) => !clean(app[k]) && !(wiz.six && ASK_THEM.includes(k))));
   if (!qs.length || !names.length) return 0;
   const r = await runClaude(bin, ["-p", "--model", "sonnet", "--output-format", "json", "--max-turns", "8", "--strict-mcp-config", "--allowedTools", "Read(./**)",
     "--disallowedTools", "Bash,Write,Edit,WebFetch,WebSearch,RemoteTrigger,Skill,Glob,Grep", "--", fillPrompt2(names, qs)], {cwd:dir}, 3*6e4);
@@ -504,10 +506,10 @@ function autofillHtml(){
     <p class="hint">From the answers you saved before, your CV and your LinkedIn page. You only change what you don't like.</p>${st}
     ${can && !(a && a.busy) ? `<div class="links"><button type="button" class="textbtn" data-wiz="autofill">Read them again</button></div>` : ""}</div>`;
 }
-function appFieldset(){
+function appFieldset(skip = []){ // skip: questions asked elsewhere on the same screen
   const roles = clean(wiz.f.roles), app = wiz.f.app || {};
-  const grp = (id, name, qs, extra) => `<details class="grp" data-grp="${id}" ${openGrp.has(id) ? "open" : ""}><summary><b>${esc(name)}</b><span class="cnt">${qs.filter(([k]) => clean(app[k])).length} of ${qs.length}</span></summary>
-    <div class="grpbody">${extra || ""}${qs.map(([k, q, ph]) => `<label class="field">${esc(q)}<input type="text" id="w-a-${k}" data-app="${k}" value="${esc(app[k] || "")}" placeholder="${esc(ph || "")}" autocomplete="off"></label>`).join("")}</div></details>`;
+  const grp = (id, name, all, extra) => { const qs = all.filter(([k]) => !skip.includes(k)); return `<details class="grp" data-grp="${id}" ${openGrp.has(id) ? "open" : ""}><summary><b>${esc(name)}</b><span class="cnt">${qs.filter(([k]) => clean(app[k])).length} of ${qs.length}</span></summary>
+    <div class="grpbody">${extra || ""}${qs.map(([k, q, ph]) => `<label class="field">${esc(q)}<input type="text" id="w-a-${k}" data-app="${k}" value="${esc(app[k] || "")}" placeholder="${esc(ph || "")}" autocomplete="off"></label>`).join("")}</div></details>`; };
   let special;
   if (!roles || isSwe(roles)) special = grp("field", "Software and CS", SWE_QS);
   else if (tailoring === "busy") special = wrow("busy", `Looking up what ${esc(roles)} applications ask…`, "About 20 seconds. Keep filling in the rest.");

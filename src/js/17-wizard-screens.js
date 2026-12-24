@@ -178,9 +178,11 @@ const SCREENS = [
       body:`<div class="wrows">${rows}</div><p class="sm">Want to see one now? Run it now starts it right away; its result shows up here in a few minutes.</p>${unused}`, main:["Open my feed", "finish"], back:false};
   }
 ];
+const sixOn = () => !!HOST && !!wiz && !wiz.manual; // the app's own setup (22-six-flow.js); Add a routine keeps these screens
 function renderWizard(force){
   const box = $("setup");
   if (!wiz || box.hidden) return;
+  if (sixOn()) return sixRender();
   const a = document.activeElement;
   if (!force && a && box.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; // don't redraw under someone's typing
   const i = wiz.step, scr = SCREENS[i]();

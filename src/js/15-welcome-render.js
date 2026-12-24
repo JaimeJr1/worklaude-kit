@@ -228,6 +228,7 @@ const firstTime = r => Math.min(...r.times.map(([h, m]) => h*60 + m), 1440);
 function render(){
   const now = Date.now();
   $("dateline").textContent = new Date().toLocaleDateString([], {weekday:"long", day:"numeric", month:"long"});
+  if (HOST) sixWatch();
   renderAccess();
   renderUpdate();
   applyFolds();
@@ -398,6 +399,7 @@ function renderSetup(mode){
   const box = $("setup");
   $("notice").hidden = mode === "wizard"; // the Connect step shows any Drive message instead
   box.hidden = !mode;
+  if (HOST && !(mode === "wizard" && (!wiz || sixOn()))) sixEnd(box);
   box.classList.toggle("wiz", mode === "wizard"); if (mode !== "wizard") box.classList.remove("first");
   if (!mode){ box.innerHTML = ""; drawn.delete(box); return; }
   if (mode === "wizard"){
