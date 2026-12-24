@@ -118,7 +118,7 @@ await check("a change in Settings reaches the routine and Drive", used(), async 
 const OTHER = [{id: "trig_Other", name: "Another routine", enabled: true, cron_expression: "0 1 * * *", created_at: at(500), mcp_connections: [], job_config: {ccr: {environment_id: "env_test"}}}];
 const screen = (a, name, ms) => a.until("the screen " + name, `wiz && SIX[wiz.six.step] === "${name}"`, ms);
 await check("a new person goes through the six screens to a running search and the first list", {triggers: OTHER, mode: {signedOut: true, loginMs: 300, connectors: {"Google Drive": "missing"}}}, async (a, pc) => {
-  await a.press('[data-six="next"]'); await screen(a, "signin"); must(await a.run(`(r => r.width === innerWidth && r.height === innerHeight)(document.querySelector("#setup").getBoundingClientRect())`), "it doesn't fill the window");
+  await a.press('[data-six="next"]'); await screen(a, "signin"); must(await a.run(`(r => r.width === innerWidth && r.height === innerHeight)(document.querySelector("#setup").getBoundingClientRect())`), "it doesn't fill the window"); must(await a.run(`[...document.querySelectorAll("button, a[href], input, summary")].filter(e => e.getClientRects().length && !e.closest("#setup") && !e.closest("[inert]")).length === 0`), "the page behind can be reached");
   await a.press('[data-six="signin"]'); await screen(a, "drive", 40000);
   await a.press('[data-six="connect"]'); await a.until("the page for the connection", async () => pc.log().some(l => l.openExternal === "https://claude.ai/settings/connectors"));
   must(pc.log().filter(l => l.openExternal).length === 1, "more pages opened"); pc.put("fake/mode.json", {connectors: {"Google Drive": "connected"}}); await screen(a, "cv", 60000);
@@ -133,7 +133,7 @@ await check("a new person goes through the six screens to a running search and t
   const folder = pc.drive().find(f => f.title === "Worklaude").id; await sleep(500);
   pc.put("fake/drive.json", pc.drive().concat({...result("job-shortlist", 0, {headline: "3 new jobs", chips: ["3 jobs"], details: "Found 3.", items: JOBS}), parentId: folder})); await a.run("refresh()");
   await a.until("the first list", `/first internships are here/.test(document.querySelector("#setup").innerText)`); must(pc.log().filter(l => l.notify).length === 1, "notifications: " + pc.log().filter(l => l.notify).length);
-  must(!(await a.run("window.__hacked")), "text from a result ran as code"); await a.press('[data-six="finish"]'); await loaded(a); must(!(await a.run(`document.querySelector("#setup").classList.contains("six")`)), "the setup is still there");
+  must(!(await a.run("window.__hacked")), "text from a result ran as code"); await a.press('[data-six="finish"]'); await loaded(a); must(!(await a.run(`document.querySelector("#setup").classList.contains("six")`)), "the setup is still there"); must(await a.run(`!document.querySelector("[inert]")`), "the page can't be used after setup");
 });
 await check("a computer without Claude Code: it is installed first, and a failed try can be repeated", {triggers: OTHER, mode: {signedOut: true, loginMs: 100}}, async (a, pc) => {
   await a.end(); const claude = pc.p("bin/claude.mjs"), extra = {WL_CLAUDE: claude, WL_INSTALL: pc.p("install.mjs")}; pc.put("install.mjs", `console.log("curl: (6) Could not resolve host"); process.exit(1);`);
@@ -151,6 +151,10 @@ await check("the setup goes on where it was closed, and makes nothing twice", {t
 });
 await check("somebody who used it before signs in and gets their own list, without the other screens", {...used(), mode: {signedOut: true, loginMs: 100}}, async (a, pc) => {
   await a.press('[data-six="next"]'); await a.press('[data-six="signin"]'); await loaded(a); must(pc.triggers().length === 2, "it made something");
+});
+await check("Add a routine in Settings keeps its own screens, also when the page draws itself again", used(), async (a, pc) => {
+  await loaded(a); await go(a, "manage"); await a.press('[data-act="add"]'); await a.until("its first screen", `document.querySelector("#setup").innerText.length > 80`);
+  const t = await a.run(`document.querySelector("#setup").innerText`); await a.run("render(); render()"); must(await a.run(`document.querySelector("#setup").innerText`) === t, "the screen is wiped"); must(!(await a.run(`!!document.querySelector("[inert], .six")`)), "it is the wrong setup");
 });
 await check("refuses what the page never needs", used(), async (a, pc) => {
   await loaded(a); fs.writeFileSync(pc.p("home/secret.txt"), "x"); const H = JSON.stringify(pc.p("home")), sep = win ? "\\\\" : "/";

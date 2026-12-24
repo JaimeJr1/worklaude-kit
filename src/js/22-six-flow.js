@@ -25,6 +25,12 @@ function sixGot(){ // how much of each step is done. It never goes down, except 
 }
 
 // ---- drawing
+let sixAside = []; // what lies behind the screens can't be reached with the keyboard or a screen reader meanwhile
+function sixAlone(box, on){
+  if (!on){ for (const el of sixAside) el.inert = false; sixAside = []; return; }
+  for (let el = box; el.parentElement && el !== document.body; el = el.parentElement)
+    for (const x of el.parentElement.children) if (x !== el && !x.inert && !/^(SCRIPT|STYLE)$/.test(x.tagName)){ x.inert = true; sixAside.push(x); }
+}
 function sixRender(){
   const box = $("setup"), s = sixState(), here = SIX[s.step], back = {act: "back", label: "Back"}, rows = [];
   const v = {screen: here, got: sixGot(), title: "", sub: "", rows, drop: false, fields: [], more: "", moreTitle: "", err: six.err, links: six.links.slice(), quiet: s.step ? back : null, main: null,
