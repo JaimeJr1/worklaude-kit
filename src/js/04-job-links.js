@@ -181,12 +181,15 @@ function sitesNoWait(r){ // the last search was blocked and that is settled sinc
   return !!x && x.at > 0 && (x.none || sitesOkAt(r) > x.at);
 }
 const blockedShortlist = () => routines.find(r => sitesAsk(r) || (isShortlist(r) && sitesWithout() && (sitesResult(r) || {}).at)) || null; // the one the note on top of the page is about
-const SITES_MSG = `Please let my Workamigo job search open job sites from this cloud environment. Change this environment, not a new one, and show me the change so I can accept it:
-- Network access: Limited, with these added to its Allowed domains: ${JOB_SITES.join(", ")}
+// What Claude is asked to add. Its card takes exact addresses only, no "*." (seen on a real account), so these are the ones the
+// scanner and the routine read. Every Workday employer has an address of its own: those need JOB_SITES, by hand.
+const SITES_ASK = ["boards-api.greenhouse.io", "job-boards.greenhouse.io", "boards.greenhouse.io", "job-boards.eu.greenhouse.io", "api.lever.co", "api.eu.lever.co", "jobs.lever.co", "jobs.eu.lever.co", "api.ashbyhq.com", "jobs.ashbyhq.com", "api.smartrecruiters.com", "jobs.smartrecruiters.com", "apply.workable.com", "ats.rippling.com"];
+const SITES_MSG = `Please let my Workamigo job search open job sites from this cloud environment. Change this environment, not a new one, and show me one change with all of these so I can accept it:
+- Network access: Limited, with these ${SITES_ASK.length} exact addresses added to its Allowed domains: ${SITES_ASK.join(", ")}
 - Keep everything it already has: its other domains, package managers, variables, secrets and setup script.
-Never choose Full. If it already has Full access or already allows all of these, change nothing and tell me so.
-Then always test it, also when nothing had to change (if I accepted a change, wait a minute first). Run: curl -s -o /dev/null -w "%{http_code}" https://boards-api.greenhouse.io/v1/boards/stripe
-If it prints 200, end with: Job sites are open. Go back to Workamigo and press Done. If not, tell me that job sites don't open yet. Do nothing else.`;
+Never choose Full. If it already has Full access or already allows all of these (a wildcard such as *.lever.co counts), change nothing and tell me so.
+Then always test it, also when nothing had to change (if I accepted a change, wait a minute first). Run: for u in https://boards-api.greenhouse.io/v1/boards/stripe "https://api.lever.co/v0/postings/palantir?mode=json&limit=1" https://api.ashbyhq.com/posting-api/job-board/ashby; do curl -s -o /dev/null -w "%{http_code} " "$u"; done
+If it prints 200 three times, end with: Job sites are open. Go back to Workamigo and press Done. If not, tell me which address doesn't open yet. Do nothing else.`;
 function sitesUrl(r){ // claude.ai with that message written, in the environment this routine runs in; "" while that isn't known
   const env = sitesEnv.get(r.key);
   return ENV_ID.test(env || "") ? `https://claude.ai/code?environment=${env}&prompt=${encodeURIComponent(SITES_MSG).replace(/'/g, "%27")}` : "";
@@ -199,18 +202,18 @@ async function findSitesEnv(r){ // asked in Claude each time: the person may hav
   sitesEnv.set(r.key, ENV_ID.test(env) ? env : "none"); render();
 }
 const sitesWait = r => sitesEnv.get(r.key) === "busy" || (!sitesEnv.has(r.key) && canChat() && (access === null || access === "granted")); // its environment is being looked up, or will be in a moment
-const sitesList = () => `<p class="said">${JOB_SITES.join("<br>")}</p>`;
+const sitesList = (l = SITES_ASK) => `<p class="said">${l.join("<br>")}</p>`;
 function sitesByHand(r){
   return `<ol class="steps"><li>Press <b>Open the routine</b>. On its page, open the menu next to its name and choose <b>Edit</b>.</li>
       <li>Under Trigger, click the cloud icon with your environment's name (for example Default). Not there? Look under Advanced settings, then General.</li>
       <li>Hover over that environment in the list and click the settings icon on its right.</li>
       <li>Under Network access, choose <b>Limited</b> and keep <b>Allow package managers</b> ticked. Press <b>Copy the job sites</b> here and add them to <b>Allowed domains</b>.</li>
       <li>Press <b>Save changes</b>, then close the Edit box and come back here.</li></ol>
-    ${sitesCopied === "failed" ? sitesList() : ""}
+    ${sitesCopied === "failed" ? sitesList(JOB_SITES) : ""}
     <div class="links">${r.url ? claudeLink(r.url, "Open the routine", "btn") : ""}<button type="button" class="btn" data-act="copysites">${sitesCopied === "ok" ? "Copied" : "Copy the job sites"}</button></div>`;
 }
 function sitesNoteHtml(r, brief){ // brief: there are jobs to pick under it, so it is one line and its buttons, and the rest opens on a press
-  const ask = sitesAsk(r), n = JOB_SITES.length, key = esc(r.key), said = sitesErr ? `<p class="err-msg">${esc(sitesErr)}</p>` : "", off = sitesBusy ? " disabled" : "";
+  const ask = sitesAsk(r), n = SITES_ASK.length, key = esc(r.key), said = sitesErr ? `<p class="err-msg">${esc(sitesErr)}</p>` : "", off = sitesBusy ? " disabled" : "";
   if (!ask) return `<div class="note"><p><b>Your searches can't open job sites.</b> You chose to search without them, so they find fewer jobs and more of those are closed.</p>${said}
     <div class="links"><button type="button" class="btn" data-act="sitesask" data-key="${key}"${off}>Allow job sites</button></div></div>`;
   if (ask && !sitesEnv.has(r.key)) setTimeout(() => findSitesEnv(r), 0);
@@ -219,16 +222,16 @@ function sitesNoteHtml(r, brief){ // brief: there are jobs to pick under it, so 
     : sitesOkAt(r) ? `<b>Job sites are still blocked.</b> The search looked first and stopped, so it used very little. Allow them, then search again:`
     : `<b>Let your job shortlist open job sites.</b> Claude's cloud blocks them until you allow them, so the last search ${(sitesResult(r) || {}).none ? "brought no new jobs" : "couldn't check its jobs"}. The next one waits until you do. It takes about a minute, once:`;
   const steps = !url && !wait ? sitesByHand(r) : `<ol class="steps"><li>Press <b>Allow job sites</b>. Claude opens in your browser with the message already written. Send it. If it asks for a repository, choose none.</li>
-      <li>Claude shows a card with the change. Check that it only adds the ${n} job sites below, and accept it.</li>
+      <li>Claude shows a card with the change. Check that it only adds the ${n} addresses below, and accept it.</li>
       <li>Come back here and press <b>${go}</b>.</li></ol>`;
   const buttons = `<div class="links">${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">Allow job sites</a>` : wait ? `<button type="button" class="btn primary" disabled>Allow job sites</button>` : brief && r.url ? claudeLink(r.url, "Open the routine", "btn primary") : ""}<button type="button" class="btn" data-act="sitesdone" data-key="${key}"${off}>${go}</button><button type="button" class="textbtn" data-act="siteswithout" data-key="${key}"${off}>Search without them</button></div>`;
   if (brief) return `<div class="note sites"><p><b>${sitesOkAt(r) ? "Job sites are still blocked." : "The last search couldn't open job sites."}</b> Allow them for the next one.</p>${said}
     ${buttons}
-    ${grp("sites-how", "How to allow them", `${steps}<p><b>The ${n} job sites</b></p>${sitesList()}${url || wait ? `<p><b>Do it by hand instead</b></p>${sitesByHand(r)}` : ""}`)}</div>`;
+    ${grp("sites-how", "How to allow them", `${steps}${url || wait ? `<p><b>The ${n} addresses</b></p>${sitesList()}<p><b>Do it by hand instead</b> (this also allows Workday and more)</p>${sitesByHand(r)}` : `<p><b>The ${JOB_SITES.length} job sites</b></p>${sitesList(JOB_SITES)}`}`)}</div>`;
   return `<div class="note sites"><p>${top}</p>
     ${steps}${said}
     ${buttons}
-    ${grp("sites-list", `The ${n} job sites`, sitesList())}${url || wait ? grp("sites-hand", "Do it by hand instead", sitesByHand(r)) : ""}</div>`;
+    ${url || wait ? grp("sites-list", `The ${n} addresses`, sitesList()) + grp("sites-hand", "Do it by hand instead (this also allows Workday and more)", sitesByHand(r)) : grp("sites-list", `The ${JOB_SITES.length} job sites`, sitesList(JOB_SITES))}</div>`;
 }
 // What the person said about job sites. "allowed": they accepted the change. "without": search anyway; kept as a saved answer,
 // because the routine has to know it too. "ask": back to the question. true: it is kept.

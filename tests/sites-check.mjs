@@ -12,7 +12,7 @@ const must = (ok, msg) => { if (!ok) throw new Error(msg); };
 const same = (a, b, msg) => must(JSON.stringify(a) === JSON.stringify(b), `${msg}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`);
 const sites = page.slice(page.indexOf("\nconst JOB_SITES = ["), page.indexOf("\n}\n", page.indexOf("\nasync function sitesGo(")) + 3);
 const CODE = ["let access = 'granted';", piece("const normQ = "), sites, piece("const RUN_GAP = "), piece("function runLock(r, now = Date.now()){"), piece("const lockNote = "), piece("async function runNow(key){"),
-  "return {JOB_SITES, SITES_Q, SITES_MSG, sitesAsk, sitesUrl, findSitesEnv, sitesNoteHtml, sitesSay, sitesGo, blockedShortlist, runLock, lockNote, runNow, answers: () => answers, off: () => { access = 'denied'; }};"].join("\n");
+  "return {JOB_SITES, SITES_ASK, SITES_Q, SITES_MSG, sitesAsk, sitesUrl, findSitesEnv, sitesNoteHtml, sitesSay, sitesGo, blockedShortlist, runLock, lockNote, runNow, answers: () => answers, off: () => { access = 'denied'; }};"].join("\n");
 const R = {key: "job-shortlist", name: "Daily job shortlist", action: "fill", url: "https://claude.ai/code/routines/trig_7"}, NEWS = {key: "news", name: "News", url: "https://claude.ai/code/routines/trig_8"};
 const MIN = 6e4;
 // results: newest first, {ago: minutes, blocked, items}. made: set up on this computer and not searched yet. ran: minutes since a run was started here.
@@ -83,21 +83,21 @@ await check("The jobs still open come first, as before", async () => { same(worl
 await check("The page that opens: this routine's environment, the listed job sites, never full access, everything else kept", async () => {
   const w = world({made: true}); await w.P.findSitesEnv(R); await new Promise(r => setTimeout(r, 5)); const u = new URL(w.P.sitesUrl(R)), msg = u.searchParams.get("prompt");
   same([u.origin + u.pathname, u.searchParams.get("environment"), [...u.searchParams.keys()]], ["https://claude.ai/code", "env_Test123456", ["environment", "prompt"]], "address"); same(msg, w.P.SITES_MSG, "the message");
-  const named = msg.match(/\*\.[a-z.-]+[a-z]/g); same(named, w.P.JOB_SITES, "job sites asked for"); must(w.P.JOB_SITES.every(d => /^\*\.[a-z]+\.[a-z]{2,3}$/.test(d)), "a wider pattern than one site");
+  const named = msg.match(/added to its Allowed domains: (.*)/)[1].split(", "); same(named, w.P.SITES_ASK, "job sites asked for"); must(named.length > 9 && named.every(h => /^[a-z][a-z.-]+\.[a-z]{2,3}$/.test(h) && w.P.JOB_SITES.some(d => h.endsWith(d.slice(1)))), "Claude can only add exact addresses, and only of the listed job sites"); must(w.P.JOB_SITES.every(d => /^\*\.[a-z]+\.[a-z]{2,3}$/.test(d)), "a wider pattern than one site");
   must(/Never choose Full/.test(msg) && /Keep everything it already has/.test(msg) && /not a new one/.test(msg) && /so I can accept it/.test(msg), "a limit is missing");
   same(link(u.href), u.href, "the app opens it as it is"); let no = 0; try { link(u.href.replace("https:", "claude:")); } catch { no = 1; } must(no, "another kind of address is let through");
-  const html = w.P.sitesNoteHtml(R); for (const d of w.P.JOB_SITES) must(html.includes(d), "not shown before the press: " + d); must(/Do it by hand/.test(html) && /data-act="siteswithout"/.test(html), "a way out is missing");
+  const html = w.P.sitesNoteHtml(R); for (const d of w.P.SITES_ASK) must(html.includes(d), "not shown before the press: " + d); must(/Do it by hand/.test(html) && /data-act="siteswithout"/.test(html), "a way out is missing");
 });
 await check("Claude tests the connection every time, also when nothing had to change, and says to go back", async () => {
-  const m = world().P.SITES_MSG, at = s => { const i = m.indexOf(s); must(i > 0, "missing: " + s); return i; };
+  const m = world().P.SITES_MSG, w_ask = world().P.SITES_ASK, at = s => { const i = m.indexOf(s); must(i > 0, "missing: " + s); return i; };
   must(at("change nothing and tell me so") < at("also when nothing had to change") && at("also when nothing had to change") < at("curl -s"), "the test only follows a change"); must(!/Do nothing else/.test(m.slice(0, at("curl -s"))), "it is told to stop before the test");
-  must(at("Job sites are open. Go back to Workamigo and press Done.") > at("curl -s"), "it doesn't say what comes next");
+  for (const h of ["boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com"]) must(w_ask.includes(h) && m.indexOf(h, at("Run: ")) > 0, "not tested: " + h); must(at("Job sites are open. Go back to Workamigo and press Done.") > at("curl -s"), "it doesn't say what comes next");
 });
 await check("With jobs on screen the card is one line and its buttons; everything else opens on a press", async () => {
   const w = world({results: [{ago: 5, blocked: true, items: JOB}]}); await w.P.findSitesEnv(R); await new Promise(r => setTimeout(r, 5)); const h = w.P.sitesNoteHtml(R, true), out = h.replace(/<details[\s\S]*<\/details>/, "");
   must(!/<li>|<ol/.test(out) && out.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").length < 140, "still long: " + out.replace(/<[^>]*>/g, "")); same((h.match(/<details/g) || []).length, 1, "folds");
   for (const s of ["Allow job sites</a>", 'data-act="sitesdone"', 'data-act="siteswithout"']) must(out.includes(s), "not in reach: " + s); must(!/<details[^>]* open/.test(h), "it is open by itself");
-  must(/accept it/.test(h) && /Open the routine/.test(h) && w.P.JOB_SITES.every(d => h.includes(d)), "the steps, the sites or the way by hand are gone");
+  must(/accept it/.test(h) && /Open the routine/.test(h) && w.P.SITES_ASK.every(d => h.includes(d)), "the steps, the sites or the way by hand are gone");
   const no = world({results: [{ago: 5, blocked: true, items: JOB}], env: ""}); await no.P.findSitesEnv(R); await new Promise(r => setTimeout(r, 5)); const b = no.P.sitesNoteHtml(R, true); must(/Open the routine/.test(b.replace(/<details[\s\S]*<\/details>/, "")) && /How to allow them/.test(b) && !/Allow job sites<\/a>/.test(b) && (b.match(/<details/g) || []).length === 1, "without a known environment");
 });
 await check("Without a known environment there is no link to a wrong one: the steps by hand are open", async () => {

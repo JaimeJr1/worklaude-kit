@@ -91,15 +91,15 @@ function sixSearchView(v, s){
   else v.main = {act: "finish", label: "Open " + APP_NAME, off: !set};
 }
 function sixSitesView(v){ // the last thing before the first search: nothing is started before this is done, or the person goes on without it
-  const r = sixShortlist(), n = JOB_SITES.length, again = sixAsk() === "again";
+  const r = sixShortlist(), n = SITES_ASK.length, again = sixAsk() === "again";
   if (!sitesEnv.has(r.key)) setTimeout(() => findSitesEnv(r), 0);
   const wait = sitesWait(r), url = sitesUrl(r);
   v.title = again ? "Job sites are still blocked" : "Last step: let Claude open job sites";
   v.sub = again ? "The search looked first and stopped, so it used very little. Allow them, then start it again." : "Claude's cloud blocks job sites until you allow them. A search without them finds mostly closed jobs.";
   if (url || wait) v.rows.push({st: six.sites ? "ok" : "idle", title: "1. Press Allow job sites", text: "Claude opens in your browser with the message already written. Send it. If it asks for a repository, choose none."},
-    {st: "idle", title: "2. Accept the change Claude shows", text: `Check that it only adds the ${n} job sites listed below.`}, {st: "idle", title: "3. Come back here and press Done", text: "Then your first search starts."});
+    {st: "idle", title: "2. Accept the change Claude shows", text: `Check that it only adds the ${n} addresses listed below.`}, {st: "idle", title: "3. Come back here and press Done", text: "Then your first search starts."});
   else v.rows.push({st: "idle", title: "Follow the steps below, then press Done", text: "Then your first search starts."});
-  v.moreTitle = url || wait ? `The ${n} job sites, and how to do it by hand` : "The steps"; v.more = `${sitesList()}${sitesByHand(r)}`;
+  v.moreTitle = url || wait ? `The ${n} addresses, and how to do it by hand` : "The steps"; v.more = url || wait ? `${sitesList()}<p>By hand also allows Workday and more:</p>${sitesByHand(r)}` : `${sitesList(JOB_SITES)}${sitesByHand(r)}`;
   if (sitesErr) v.err = sitesErr;
   const done = {act: "sitesdone", label: "Done, start the search", off: sitesBusy};
   v.main = six.sites || !(url || wait) ? done : {act: "sites", label: "Allow job sites", off: !url || sitesBusy};
