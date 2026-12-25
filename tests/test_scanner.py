@@ -43,6 +43,12 @@ NO_SPONSORSHIP = [
     "Sponsorship is not available for this role.",
     "This is not a position for which sponsorship will be provided.",
     "Individuals with temporary visas such as F-1 or H-1, or who need sponsorship now or in the future, are not eligible for hire.",
+    "Individuals needing sponsorship will not be eligible for this position.",
+    "Applicants on a visa are not eligible to apply.",
+]
+NOT_ABOUT_SPONSORSHIP = [
+    "We gladly offer visa sponsorship to interns, but people who interviewed in the last six months are not eligible to apply.",
+    "Visa is a world leader in payments and current employees are not eligible to apply for this role.",
 ]
 CITIZENS_ONLY = [
     "US citizenship is required for this position.",
@@ -92,6 +98,10 @@ def judge(person, sentence, regs=("us",), fast=False):
 
 
 class Wording(unittest.TestCase):
+    def test_not_eligible_for_another_reason_is_no_word_on_sponsorship(self):
+        for s in NOT_ABOUT_SPONSORSHIP:
+            self.assertNotEqual(judge(STUDENT_VISA, s)["verdict"], "drop", s)
+
     def test_no_sponsorship_drops_someone_who_needs_it(self):
         for s in NO_SPONSORSHIP:
             got = judge(STUDENT_VISA, s)
@@ -1631,6 +1641,82 @@ class MoreLists(unittest.TestCase):
         self.assertEqual(rows("United States, Austin", "United States, Dallas"), 2)
         self.assertEqual(rows("Texas, Austin", "Texas, Dallas"), 2)
 
+    def queue(self, rows, state=None, **person):
+        F.configure(dict({"roles": "software engineering internship", "locations": "anywhere in the US", "terms": ["Summer 2027"]}, **person))
+        recs = [F.rec(co, title, [place], url, F.NOW, src) for co, title, place, url, src in rows]
+        return F.build_queue(recs, [], {"keys": set(), "rows": 0, "fast": set(), "dislikes": [], "kinds": {}, "by_co": {}}, state or {"shown": {}})[0]
+
+    def test_openings_that_one_list_gives_the_same_name_are_not_lost(self):
+        link = "https://job-boards.greenhouse.io/orbit/jobs/%d"
+        rows = [("Orbit", "Software Engineer Intern", "Austin, TX", link % n, "simplify") for n in (1, 2, 3)]                       # three openings under one general name
+        rows += [("Orbit", "Software Engineer Intern - " + team, "Austin, TX", link % n, "coawp") for n, team in ((1, "Voice"), (2, "Trust"), (3, "Billing"))]
+        self.assertEqual(sorted(r["key"] for r in self.queue(rows)), ["gh:1", "gh:2", "gh:3"])
+
+    def test_two_cities_of_one_name_are_two_places(self):
+        def places(want, *where):
+            return [r["locs"][0] for r in self.queue([("Orbit", "Software Engineer Intern", p, "https://job-boards.greenhouse.io/orbit/jobs/%d" % i, "coawp") for i, p in enumerate(where, 1)], locations=want)]
+        self.assertEqual(places("the UK", "Cambridge, MA", "Cambridge, UK"), ["Cambridge, UK"])
+        self.assertIn("Dublin, Ireland", places("Ireland", "Dublin, CA", "Dublin, Ireland"))
+        self.assertEqual(len(places("Germany", "Berlin, DE", "Berlin, Germany")), 1)
+        self.assertEqual(len(places("Canada", "Toronto, CA", "Toronto, ON", "Toronto, Canada")), 1)
+        self.assertEqual(places("Canada", "London, UK", "London, ON"), ["London, ON"])
+        self.assertEqual(places("Oregon", "Portland, ME", "Portland, Oregon, United States"), ["Portland, Oregon, United States"])
+        self.assertEqual(len(places("the US", "Portland, OR", "Portland, Oregon, United States", "Portland")), 1)
+
+    def test_a_job_for_phd_students_does_not_hide_the_one_for_others(self):
+        link = "https://job-boards.greenhouse.io/orbit/jobs/%d"
+        got = self.queue([("Orbit", "Software Engineer Intern - PhD", "San Jose, CA", link % 1, "simplify"), ("Orbit", "Software Engineer Intern", "San Jose", link % 2, "coawp")], degree="Bachelor's")
+        self.assertEqual([r["key"] for r in got], ["gh:2"])
+
+    def test_an_old_opening_does_not_hide_the_new_one_of_the_same_name(self):
+        F.configure({"roles": "software engineering internship", "locations": "anywhere in the US", "terms": ["Summer 2027"]})
+        link, log = "https://job-boards.greenhouse.io/orbit/jobs/%d", {"keys": set(), "rows": 0, "fast": set(), "dislikes": [], "kinds": {}, "by_co": {}}
+        old = F.rec("Orbit", "Software Engineer Intern", ["Austin, TX"], link % 1, F.NOW, "simplify", terms=["Winter 2026"])
+        new = [F.rec("Orbit", "Software Engineer Intern", ["Austin, TX"], link % n, F.NOW, "coawp") for n in (2, 3)]
+        queue, funnel, total = F.build_queue([old] + new, [], log, {"shown": {}})
+        self.assertEqual(([r["key"] for r in queue], total, sum(funnel.values())), (["gh:2"], 1, 0))
+        queue, funnel, _t = F.build_queue([old] + new, [], log, {"shown": {"gh:2": {"t": F.NOW - 86400, "b": "x"}}})        # shown before: neither it nor its twin again
+        self.assertEqual((queue, sum(funnel.values())), ([], 1))
+        self.assertEqual(F.build_queue([old, dict(old, src=["speedy"], terms=[])], [], log, {"shown": {}})[0], [])            # the same link: the first list's word counts
+
+    def test_a_merged_opening_brings_nothing_back_and_nothing_twice(self):
+        F.configure({"roles": "software engineering internship", "locations": "anywhere in the US", "terms": ["Summer 2027"]})
+        link, log = "https://job-boards.greenhouse.io/orbit/jobs/%d", {"keys": set(), "rows": 0, "fast": set(), "dislikes": [], "kinds": {}, "by_co": {}}
+        row = lambda n, src, title="Software Engineer Intern", **kw: F.rec("Orbit", title, ["Austin, TX"], link % n, F.NOW, src, **kw)
+        rows = [row(1, "simplify", terms=["Winter 2026"]), row(2, "coawp")]
+        self.assertEqual(F.build_queue(rows, [], log, {"shown": {"gh:1": {"t": F.NOW - 86400, "b": "x"}}})[0], [])      # the first one was shown before its list called it old
+        self.assertEqual(F.build_queue(rows, [], log, {"shown": {}, "done": [F.short_hash("gh:1")]})[0], [])
+        voice = "Software Engineer Intern - Voice"
+        rows = [row(1, "simplify", terms=["Winter 2026"]), row(2, "simplify", voice, terms=["Winter 2026"]), row(3, "coawp"), row(3, "speedy", voice)]
+        self.assertEqual([r["key"] for r in F.build_queue(rows, [], log, {"shown": {}})[0]], ["gh:3"])
+
+    def test_a_flood_of_rows_for_one_job_is_quick(self):
+        F.configure({"roles": "software engineering internship", "locations": "anywhere in the US", "terms": ["Summer 2027"]})
+        rows = [F.rec("Orbit", "Software Engineer Intern - PhD", ["Austin, TX"], "https://job-boards.greenhouse.io/orbit/jobs/%d" % n, F.NOW, "coawp") for n in range(1, 20001)]
+        started = time.time()
+        F.build_queue(rows, [], {"keys": set(), "rows": 0, "fast": set(), "dislikes": [], "kinds": {}, "by_co": {}}, {"shown": {}})
+        self.assertLess(time.time() - started, 6.0)                                    # under 1 s on an ordinary computer
+
+    def test_a_foreign_province_is_no_us_state(self):
+        for a, b in (("Milan, MI, Italy", "Milan, Italy"), ("Barcelona, CT, Spain", "Barcelona, Spain"), ("Chennai, TN, India", "Chennai, India"), ("Tel Aviv, IL", "Tel Aviv, Israel")):
+            self.assertEqual(F.place_key(a), F.place_key(b), a)
+        self.assertEqual(F.place_key("Dublin, CA, USA")[1:], F.place_key("Dublin, California")[1:])
+
+    def test_a_job_shown_under_its_other_link_is_not_shown_again(self):
+        rows = [("Orbit", "Software Engineer Intern", "Austin, TX", "https://job-boards.greenhouse.io/orbit/jobs/1", "simplify"),
+                ("Orbit", "Software Engineer Intern", "Austin, TX", "https://jobs.lever.co/orbit/0f0f0f0f-0000-4000-8000-000000000001", "coawp")]
+        self.assertEqual(len(self.queue(rows)), 1)
+        other = F.jobkey(rows[1][3])
+        self.assertEqual(self.queue(rows, {"shown": {other: {"t": F.NOW - 86400, "b": "x"}}}), [])
+        self.assertEqual(self.queue(rows, {"shown": {}, "mem": {F.short_hash(other): F.NOW - 86400}}), [])
+        self.assertEqual(self.queue(rows, {"shown": {}, "done": [F.short_hash(other)]}), [])
+
+    def test_a_search_gets_places_never_a_persons_sentence(self):
+        F.configure({"roles": "software", "locations": "near my parents in Mumbai because my mother is ill"})
+        self.assertEqual(F.search_places(), ["Mumbai"])
+        F.configure({"roles": "software", "locations": "Singapore, Bangalore or Tokyo"})
+        self.assertEqual(F.search_places(), ["Singapore", "Bangalore", "Tokyo"])
+
     def test_the_page_and_the_scanner_hold_the_same_allowable_sites(self):
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "js", "04-job-links.js"), encoding="utf-8") as f:
             page = f.read()
@@ -1830,6 +1916,44 @@ class Robots(unittest.TestCase):
                 F.ROBOTS.clear()
                 F.load_robots(data)
                 self.assertEqual(F.ROBOTS, {}, bad)
+
+    def test_a_robots_file_that_moved_does_not_wait_for_itself(self):
+        class Site(BaseHTTPRequestHandler):
+            def do_GET(self):
+                to = {"/robots.txt": "/rules.txt"}.get(self.path)
+                self.send_response(302 if to else 200)
+                if to:
+                    self.send_header("Location", to)
+                body = b"User-agent: *\nDisallow: /closed\n" if self.path == "/rules.txt" else b"text " * 200
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            def log_message(self, *a):
+                pass
+        class Door(Site):
+            def do_GET(self):
+                if self.path != "/robots.txt":
+                    self.send_response(302)
+                    self.send_header("Location", "http://127.0.0.1:%d%s" % (there.server_port, self.path))
+                    self.send_header("Content-Length", "0")
+                    return self.end_headers()
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+        there, door = HTTPServer(("127.0.0.1", 0), Site), HTTPServer(("127.0.0.1", 0), Door)
+        for s in (there, door):
+            threading.Thread(target=s.serve_forever, daemon=True).start()
+        try:
+            F.ROBOTS.clear()
+            with mock.patch.object(F, "refuse_reason", lambda url: ""), mock.patch.object(F, "ALLOW_TEST_HOST", "127.0.0.1", create=True):
+                started = time.time()
+                self.assertEqual(F.visit("http://127.0.0.1:%d/job" % door.server_port)[0], 200)
+                self.assertNotEqual(F.visit("http://127.0.0.1:%d/closed" % door.server_port)[0], 200)
+                self.assertLess(time.time() - started, 5.0)
+        finally:
+            for s in (there, door):
+                s.shutdown()
+                s.server_close()
 
     def test_a_redirect_into_a_closed_part_is_not_followed(self):
         class Site(BaseHTTPRequestHandler):
@@ -2140,7 +2264,7 @@ class Searches(unittest.TestCase):
                                               workable_job(4, locations=["Berlin, Berlin, Germany"]), workable_job(5, state="archived"), workable_job(6, url="https://evil.example/view/x"),
                                               workable_job(7, created="2024-09-01T10:00:00.000Z"), workable_job(8, title="Marketing Internship 2026"), "x", {}], "")
         self.amazon = lambda url: [amazon_job(10000001, title="Senior Marketing Manager"), amazon_job(10000002, job_path="//evil.example/x"), amazon_job(10000003, company_name="Twitch Interactive, Inc.")]
-        self.tiktok = lambda body: [tiktok_job(1, title="Key Account Management - 2027 Start"), tiktok_job(2, country="Singapore"), tiktok_job("../x"), tiktok_job(3)]
+        self.tiktok = lambda body: [tiktok_job(1, title="Key Account Management - 2027 Start"), tiktok_job(2, city_info={"en_name": "Singapore", "parent": None}), tiktok_job("../x"), tiktok_job(3)]
         _text, items = self.scan()
         self.assertEqual(sorted(x["company"] for x in items), ["Shop 3", "TikTok", "Twitch Interactive, Inc."])
 

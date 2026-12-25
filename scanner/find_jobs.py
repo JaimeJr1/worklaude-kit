@@ -376,9 +376,10 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         why = refuse_reason(urllib.parse.urljoin(req.full_url, newurl))
         if why:
             raise urllib.error.URLError("a redirect was not followed: " + why)
-        if getattr(_LOCAL, "robots", False) and not robots_ok(urllib.parse.urljoin(req.full_url, newurl)):
-            _LOCAL.shut = True
-            raise urllib.error.URLError(SHUT_TEXT)
+        ok = robots_ok(urllib.parse.urljoin(req.full_url, newurl)) if getattr(_LOCAL, "robots", False) else True
+        if not ok:
+            _LOCAL.shut = getattr(_LOCAL, "shut", False) or ok is False
+            raise urllib.error.URLError(SHUT_TEXT if ok is False else "a redirect was not followed: that site's robots.txt could not be read")
         return urllib.request.HTTPRedirectHandler.redirect_request(self, req, fp, code, msg, headers, newurl)
 
 
@@ -611,7 +612,8 @@ def site_rules(site):
         if owner:
             ready = _robots_wait[site] = threading.Event()
     if owner:
-        rules = None
+        rules, held = None, getattr(_LOCAL, "robots", False)
+        _LOCAL.robots = False                 # the file itself may be moved: asking for its own rules on the way would wait for this very read
         try:
             status, body = fetch(site + "/robots.txt", accept="text/plain,*/*;q=0.1", timeout=ROBOTS_WAIT, tries=1, limit=ROBOTS_CAP)
             if status == 200:
@@ -621,6 +623,7 @@ def site_rules(site):
         except Exception:
             pass                              # a file that cannot be read is no permission
         finally:
+            _LOCAL.robots = held
             with _robots_lock:
                 ROBOTS[site] = {"at": NOW, "rules": rules}
                 _robots_wait.pop(site, None)
@@ -2121,8 +2124,8 @@ def search_places():
         if "eu" in regs:
             out += [name.title() for name, (names, cities) in EU_COUNTRIES.items()
                     if name.title() not in out and re.search(r"\b(%s)\b" % (names + ("|" + cities if cities else "")), label, re.I)]
-        elif "other" in regs and label not in out:
-            out.append(label)
+        elif "other" in regs:                 # only the names of places known here, never the rest of what the person wrote
+            out += [name for name in dict.fromkeys(m.group().title() for m in OTHER.finditer(label)) if name not in out]
     return out
 
 
@@ -2366,7 +2369,7 @@ NO_SPONSOR = [re.compile(p) for p in (
     r"sponsorship[^.;]{0,60}?\b(unavailable|not\s+(be\s+)?(available|offered|provided|supported|possible))",
     r"\bno (visa |immigration |employment |work )?sponsorship",
     r"\bnot a (position|role|job|posting)\b[^.;]{0,40}?sponsorship",
-    r"\b(visas?|sponsorship)\b[^.;]{0,160}?\bnot (be )?eligible (for hire|to apply|for (this|the) (role|position|internship|job))",
+    r"\b(requir\w*|need\w*|seek\w*|with|on|hold\w*)\b[^.;]{0,50}?\b(visas?|sponsorship)\b(?:(?!\bbut\b)[^.;]){0,160}?\bnot (be )?eligible (for hire|to apply|for (this|the) (role|position|internship|job))",
     r"\bno\s+(cpt|opt|f-?1|h-?1b)\b",
     r"\b(cpt|opt|f-?1)\b[^.;]{0,60}?(not (be )?(accepted|eligible|supported|considered)|ineligible)",
     r"(permanent(ly)?|unrestricted)\s+(work\s+)?(authori[sz]ation|authori[sz]ed|right to work)",
@@ -3163,13 +3166,30 @@ def write_memory(state):
 
 # ----------------------------------------------------------------------------- queue
 def place_key(loc):
-    """The city of a place, so that "New York, NY" and "New York, New York, United States" are one. A place that starts with
-    a country or a state ("US, CA, San Diego") is kept whole."""
+    """(city, the regions it lies in, US state or ""), so that "New York, NY" and "New York, New York, United States" are one and
+    Cambridge in Massachusetts and Cambridge in England are not. A place that starts with a country or a state ("US, CA, San
+    Diego") is kept whole."""
     s = loc.lower().strip()
-    head = s.split(",")[0].strip()
-    if head in ("new york", "washington") or (len(head) >= 4 and head not in US_STATE_NAMES and not _COUNTRY_FIRST.fullmatch(head)):
-        return head
-    return s
+    head, _comma, rest = s.partition(",")
+    head, regs = head.strip(), frozenset("us" if x == "unknown" else x for x in regions([loc]))
+    if head in ("new york", "washington"):
+        return head, regs, ""
+    if len(head) >= 4 and head not in US_STATE_NAMES and not _COUNTRY_FIRST.fullmatch(head):
+        parts = [re.sub(r"[^a-z ]", "", p).strip() for p in rest.split(",")]
+        parts = [p for p in parts if p not in ("us", "usa", "united states", "united states of america")]
+        state = next((US_STATE_NAMES.get(p, p.upper()) for p in parts[-1:] if p in US_STATE_NAMES or p.upper() in US_STATES), "")      # last: "Milan, MI, Italy" is not in Michigan
+        if state and "us" not in regs:        # "Dublin, CA" is in the US; "Toronto, CA", "Berlin, DE", "Pune, IN" and "Haifa, IL" name a country
+            if (state == "CA" and "ca" in regs) or state in ("DE", "IN") or (state == "IL" and "other" in regs):
+                state = ""
+            else:
+                regs = frozenset(["us"])
+        return head, regs, state
+    return s, regs, ""
+
+
+# reasons that hold for one opening only, not for another one of the same name (see the end of build_queue)
+ITS_OWN = ("another term or year", "MS/PhD only", "PhD only", "another graduating class", "not a role you asked for", "place out of scope", "not an internship",
+           "list says no sponsorship", "list says citizenship required")
 
 
 def fix_rec(r):
@@ -3196,9 +3216,10 @@ def build_queue(recs, flags, log, state):
     fl = defaultdict(list)
     for nc, toks, flag in flags:
         fl[nc].append((frozenset(toks), flag))
-    merged, by_role, at_place, same = {}, {}, defaultdict(list), {}      # same: a posting that went into another one -> that one
+    merged, at_place, same = {}, defaultdict(list), {}      # same: (a posting that went into another one, its title) -> that one
     order = {"simplify": 0, "tracker05": 1, "sifter": 1, "thebargon": 1, "boards": 2, "amazon": 2, "tiktok": 2, "workable": 9, "cooper": 3, "zshah": 4, "speedy": 5, "speedy_intl": 5,
              "speedy_ai": 5, "speedy_ai_intl": 5, "coawp": 5, "coawp_ca": 5, "wiks": 5, "applyguy": 6}
+    at_role = defaultdict(list)
     COVER["fits"] = COVER["open"] = 0
 
     def rank(x):
@@ -3216,16 +3237,25 @@ def build_queue(recs, flags, log, state):
             key = jobkey(r["url"])
             nc = norm_company(r["company"])
             toks = title_tokens(r["title"])
-            spot = (nc.replace(" ", ""), place_key(r["locs"][0]) if r["locs"] else "")
-            role_key = (spot[0], toks, spot[1])
+            city, regs, in_state = place_key(r["locs"][0]) if r["locs"] else ("", frozenset(), "")
+            spot = (nc.replace(" ", ""), city, regs)
+            grad = bool(GRAD_T.search(r["title"]) and not UG_T.search(r["title"]))      # the PhD opening and the one for everybody are two
         except Exception:
             funnel["a row that could not be read"] += 1
             continue
-        hit = merged.get(key) or same.get(key) or by_role.get(role_key)
+        hit = merged.get(key) or same.get((key, toks))      # under another title it is an opening of its own: a list may give several one general name
+        if not hit:
+            near = [x for x in at_role[spot + (toks, grad)] if not (in_state and x["in_state"]) or in_state == x["in_state"]]
+            hit = near[0] if near else None
         if not hit and r["src"] == ["workable"]:      # its links share no id with an employer's own Workable page: a title that differs by one word is the same job
-            hit = next((x for x in at_place[spot] if len(toks & x["toks"]) >= 2 and len(toks ^ x["toks"]) <= 1 and x["src"] != ["workable"]), None)
+            hit = next((x for x in at_place[spot] if len(toks & x["toks"]) >= 2 and len(toks ^ x["toks"]) <= 1 and x["src"] != ["workable"] and
+                        x["grad"] == grad and (not (in_state and x["in_state"]) or in_state == x["in_state"])), None)
         if hit:
-            same[key] = hit
+            same[(key, toks)] = hit
+            if key != hit["key"]:
+                if key not in hit["also"] and len(hit["twins"]) < 50:
+                    hit["twins"].append(dict(r, key=key, nc=nc, toks=toks, also={}, twins=[]))
+                hit["also"][key] = hit["also"][jobkey(r["url"], plain_too=True)] = True
             hit["src"] = sorted(set(hit["src"]) | set(r["src"]))
             for field in ("posted", "classes"):
                 if not hit.get(field) and r.get(field):
@@ -3233,9 +3263,9 @@ def build_queue(recs, flags, log, state):
             if hit["key"] == key and r.get("text") and not hit.get("text"):       # the very same posting: its text is known
                 hit.update((k, r[k]) for k in ("text", "text_at", "text_via"))
             continue
-        r = dict(r, key=key, nc=nc, toks=toks)
+        r = dict(r, key=key, nc=nc, toks=toks, in_state=in_state, grad=grad, also={}, twins=[])
         merged[key] = r
-        by_role[role_key] = r
+        at_role[spot + (toks, grad)].append(r)
         at_place[spot].append(r)
     queue = []
     shown = state.get("shown", {})
@@ -3243,7 +3273,7 @@ def build_queue(recs, flags, log, state):
     done = set(state.get("done") or [])
     us_need = c.needs.get("us")
 
-    def consider(r):
+    def consider(r, first=None):      # first: the key of the posting this one stands in for
         low_co = r["company"].lower()
         title = r["title"]
         if any(n in low_co for n in c.never) or any(rx.search(low_co) or rx.search(title) for _t, rx in c.avoid):
@@ -3292,7 +3322,8 @@ def build_queue(recs, flags, log, state):
         label, login = form_type(r["url"])
         COVER["fits"] += 1
         COVER["open"] += login is False
-        if r["key"] in log["keys"]:
+        others = [k for k in r["also"] if k not in merged or k == first]      # the same job's other links: it may be known by one of them
+        if r["key"] in log["keys"] or any(k in log["keys"] for k in others):
             funnel["already in your log"] += 1; return
         co_rows = log_company_rows(log, r["nc"])
         if any(same_role(toks, r["toks"]) for toks, _s, _d in co_rows):
@@ -3300,6 +3331,7 @@ def build_queue(recs, flags, log, state):
         if any(co_match(dc, r["nc"]) and same_role(dt, r["toks"]) for dc, dt, _l in log["dislikes"]):
             funnel["you turned it down"] += 1; return
         names = [r["key"]] + ([jobkey(r["url"], plain_too=True)] if r["key"].startswith(("amzn:", "tt:", "wkv:")) else [])
+        names += others
         hashes = [short_hash(k) for k in names]
         if any(h in done for h in hashes):
             funnel["applied to or turned down before"] += 1; return
@@ -3336,12 +3368,26 @@ def build_queue(recs, flags, log, state):
                  in_log=", ".join("%d %s" % (n, s) for s, n in statuses.most_common(3)) if co_rows else "",
                  list_flags=[f for f in myflags if f.startswith("list:")] if us_need is not False else [],
                  list_spons=sp, seen_before=bool(sh))
-        r.pop("toks", None)
+        for field in ("toks", "in_state", "grad", "also", "twins"):
+            r.pop(field, None)
         queue.append(r)
 
+    stood_in = set()
     for r in merged.values():
         try:
+            before, listed = Counter(funnel), len(queue)
             consider(r)
+            why = next((k for k in funnel if funnel[k] != before[k]), "")
+            for twin in r["twins"] if why in ITS_OWN else ():      # an old or a PhD opening must not take the one that fits down with it
+                if twin["key"] in merged or twin["key"] in stood_in:
+                    continue
+                funnel.clear(); funnel.update(before)
+                twin["also"] = [k for k in [r["key"]] + list(r["also"]) if k != twin["key"]]
+                consider(twin, r["key"])
+                if len(queue) > listed:
+                    stood_in.add(twin["key"])
+                if len(queue) > listed or next((k for k in funnel if funnel[k] != before[k]), "") not in ITS_OWN:
+                    break
         except Exception:
             funnel["a row that could not be read"] += 1
     queue.sort(key=lambda x: -x["score"])
