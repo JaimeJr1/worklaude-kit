@@ -2,7 +2,7 @@ const jobKey = it => it.url ? String(it.url).toLowerCase().replace(/[?#].*$/, ""
 const DONE_STATUS = ["applied", "submitted", "filled"];
 function jobsFor(key, f, e, sid){
   const out = new Map();
-  const mine = files.filter(g => keyOf(g.title) === key), top = f ? Date.parse(f.createdTime) : 0;
+  const mine = resultsOf(key), top = f ? Date.parse(f.createdTime) : 0;
   const list = sid ? mine.filter(g => top - Date.parse(g.createdTime) < 4*864e5).slice(0, 7).reverse() : [f];
   for (const g of list){
     const ge = g === f ? e : entries.get(g.id);

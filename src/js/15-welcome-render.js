@@ -265,7 +265,11 @@ function render(){
   }
   for (const x of today){ // a job shortlist with jobs still open stays on screen; a newer result waits behind it
     const o = isShortlist(x.r) ? openList(x.r.key) : null;
-    if (!o) continue;
+    if (!o){ // the newest result is a stopped run: the list from before stays
+      const f = x.f && isShortlist(x.r) ? shownFor(x.r.key) : x.f, e = f && entries.get(f.id);
+      if (f !== x.f) Object.assign(x, {f, e, idle: false, older: !sameLocalDay(fileTime(f, e), now), status: x.status === "running" ? "running" : "worked"});
+      continue;
+    }
     const ne = o.newer ? entries.get(o.newer.id) : null, at = fileTime(o.f, o.e);
     x.open = {id: o.id, n: o.n, waits: skipWait.has(o.id) ? busyOn(o.id) : 0, newer: o.newer ? {at: fileTime(o.newer, ne && !ne.error ? ne : null), jobs: ne && !ne.error && Array.isArray(ne.items) ? ne.items.length : 0} : null};
     if (x.f !== o.f || ["missed", "failed", "idle"].includes(x.status)) Object.assign(x, {f: o.f, e: o.e, idle: false, older: !sameLocalDay(at, now), status: x.status === "running" ? "running" : "worked"});

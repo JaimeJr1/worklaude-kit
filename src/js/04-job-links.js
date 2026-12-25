@@ -217,7 +217,7 @@ function sitesNoteHtml(r){
   const url = sitesUrl(r), wait = sitesWait(r), go = canChat() ? "Done, find jobs" : "Done", grp = (id, name, html) => `<details class="grp" data-grp="${id}"${openGrp.has(id) ? " open" : ""}><summary><b>${name}</b></summary><div class="grpbody">${html}</div></details>`;
   const top = ask === "first" ? `<b>One thing before the first search: let Claude open job sites.</b> Claude's cloud blocks them until you allow them, and a search without them finds mostly closed jobs.`
     : sitesOkAt(r) ? `<b>Job sites are still blocked.</b> The search looked first and stopped, so it used very little. Allow them, then search again:`
-    : `<b>Let your job shortlist open job sites.</b> Claude's cloud blocks them until you allow them, so the last search couldn't check its jobs. The next one waits until you do. It takes about a minute, once:`;
+    : `<b>Let your job shortlist open job sites.</b> Claude's cloud blocks them until you allow them, so the last search ${(sitesResult(r) || {}).none ? "brought no new jobs" : "couldn't check its jobs"}. The next one waits until you do. It takes about a minute, once:`;
   return `<div class="note sites"><p>${top}</p>
     ${!url && !wait ? sitesByHand(r) : `<ol class="steps"><li>Press <b>Allow job sites</b>. Claude opens in your browser with the message already written. Send it. If it asks for a repository, choose none.</li>
       <li>Claude shows a card with the change. Check that it only adds the ${n} job sites below, and accept it.</li>

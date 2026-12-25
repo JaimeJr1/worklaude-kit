@@ -286,6 +286,34 @@ await check("the heading's line under Settings never makes the narrow window wid
   }
 }, {width: 420, height: 800});
 
+// A run that found job sites blocked stops and saves a result without jobs. It never hides the jobs from before.
+const stopped = (h, n = 0) => ({...result("job-shortlist", h, {status: "nothing_new", blocked: true, headline: "Job sites are blocked", details: "Nothing was searched, so this run used very little.", items: []}), id: "r-stopped" + n});
+const behind = (h, more = [], keep = f => f) => { const u = used(); return {...u, drive: u.drive.filter(f => f.id !== "r-job-shortlist1").concat(more, keep(result("job-shortlist", h, {headline: "7 new jobs to look at", chips: ["7 jobs"], details: "Found 7.", items: JOBS})))}; };
+const seeJobs = async p => { await p.until("the jobs from before", `document.querySelector("#detail").innerText.includes("Company 1")`); await p.run(`refresh()`); await sleep(400); return p.run(`document.querySelector("main").innerText`); };
+await check("a blocked run that stopped leaves the list from before on screen, and it can be used", behind(26, [stopped(1)]), async p => {
+  const t = await seeJobs(p); must(/7 jobs for you/.test(t) && !/No new jobs|Job sites are blocked|newer list is waiting/.test(t), "the page says: " + t.slice(0, 500));
+  must(/Let your job shortlist open job sites/.test(t) && /so the last search brought no new jobs/.test(t), "it doesn't say that the last search was blocked");
+  must(await p.run(`document.querySelectorAll("#detail .joblist .job").length`) === 7 && await p.run(`!!document.querySelector('#detail .applybar button:not([disabled])')`), "the list can't be used");
+  must(await p.run(`!!document.querySelector('[data-act="sitesdone"]') && document.querySelector('[data-act="runnow"][data-key="job-shortlist"]').disabled && runLock(routines.find(r => r.key === "job-shortlist")).why === "sites"`), "the next search isn't held back");
+  must(await p.run(`lastStatus && lastStatus.ready === true`), "the line on top says: " + await p.run(`lastStatus && lastStatus.text`)); must(await p.run(`[...document.querySelectorAll("#nav [data-act=page]")].some(b => /^Jobs/.test(b.innerText) && /7/.test(b.innerText))`), "the menu doesn't count them");
+});
+await check("the same after nine stopped runs in a row, and with its jobs held open here", behind(160, Array.from({length: 9}, (_, i) => stopped(1 + i * 16, i))), async p => {
+  must(/7 jobs for you/.test(await seeJobs(p)), "the list is gone");
+  await p.run(`(id => lsSet("fill:" + id, JSON.stringify({2: {status: "signin", at: Date.now()}})))(latestFor("job-shortlist") && files.find(f => f.id === "r-job-shortlist160").id); render()`);
+  const o = await p.run(`(o => o && {id: o.id, newer: !!o.newer})(openList("job-shortlist"))`); must(o && o.id === "r-job-shortlist160" && !o.newer, "held: " + JSON.stringify(o)); must(!/newer list is waiting/.test(await p.run(`document.querySelector("main").innerText`)), "a stopped run counts as a new list");
+});
+await check("a run that brought jobs in several files keeps them all behind stopped runs", behind(26, [...Array.from({length: 8}, (_, i) => stopped(1 + i, i)), result("job-shortlist", 25, {links: [{label: "Run", url: "https://claude.ai/code/session_Abc"}], items: [{n: 8, company: "Company 8", role: "Extra", url: "https://job-boards.greenhouse.io/company8/jobs/8"}]})],
+  f => ({...f, text: JSON.stringify({...JSON.parse(f.text), links: [{label: "Run", url: "https://claude.ai/code/session_Abc"}]})})), async p => { must(/8 jobs for you/.test(await seeJobs(p)), "jobs are missing: " + (await p.run(`document.querySelector("#detail").innerText`)).slice(0, 200)); });
+await check("the list from before is finished: the page says so and points at job sites", behind(26, [stopped(1)]), async p => {
+  await seeJobs(p); await p.run(`saveNums("applied", "r-job-shortlist26", new Set([1, 2, 3, 4, 5, 6, 7])); render()`); let t = await p.run(`document.querySelector("main").innerText`);
+  must(/No new jobs right now/.test(t) && /Applied \(7\)|All 7 marked applied/.test(t) && !/Press Find more jobs/.test(t), "all applied: " + t.slice(0, 900));
+  await p.run(`saveNums("applied", "r-job-shortlist26", new Set([1])); for (const it of entries.get("r-job-shortlist26").items) linksMap()[it.url] = {s: "dead", t: Date.now()}; render()`); t = await p.run(`document.querySelector("main").innerText`);
+  must(/No new jobs right now/.test(t) && /The rest have closed\. Let Claude open job sites first/.test(t) && !/Press Find more jobs/.test(t), "all closed: " + t.slice(0, 900));
+});
+await check("blocked and nothing from before: it says that job sites are blocked", behind(26, [stopped(1)], f => ({...f, trashed: true})), async p => {
+  await p.until("the reason", `/Job sites are blocked/.test(document.querySelector("#detail").innerText)`); must(await p.run(`!!document.querySelector('[data-act="sitesdone"]')`), "no steps");
+});
+
 const openEdit = async (p, key) => { // Settings, then Edit next to the routine
   await loaded(p);
   await p.run(`[...document.querySelectorAll('#nav [data-act="page"]')].find(b => b.dataset.key === "manage").click()`);

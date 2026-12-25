@@ -124,4 +124,14 @@ function lsSet(k, v){ try { v === null ? localStorage.removeItem(k) : localStora
 // When a result really arrived: the run's own finished_at, but never later than the file's Drive time (runs sometimes guess the clock wrong)
 function fileTime(f, e){ const made = Date.parse(f.createdTime) || 0, said = e && !e.error ? Date.parse(e.finished_at) : NaN; return said && said < made ? said : made; }
 function latestFor(key){ return files.find(f => keyOf(f.title) === key) || null; }
+// A job search that found job sites blocked stops before it searches, and saves a result without jobs (step 3 of its
+// instructions). That says something about job sites (sitesResult in 04-job-links.js) and that the routine ran, and nothing
+// about jobs: it never hides the list from before, waits behind it as a new one, or counts among a run's files.
+const stoppedRun = e => !!e && !e.error && e.blocked === true && !(Array.isArray(e.items) && e.items.length);
+const resultsOf = key => files.filter(f => keyOf(f.title) === key && !stoppedRun(entries.get(f.id))); // newest first
+function shownFor(key){ // the result to show: the newest, or when that one was stopped, the newest list with jobs (while it is being read, the file itself)
+  const newest = latestFor(key);
+  if (!newest || !stoppedRun(entries.get(newest.id))) return newest;
+  return resultsOf(key).slice(0, 7).find(f => { const e = entries.get(f.id); return e === null || (e && !e.error && jobsFor(key, f, e, runSidOf(e)).length); }) || newest;
+}
 

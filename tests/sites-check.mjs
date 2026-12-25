@@ -47,6 +47,11 @@ await check("Search without them: kept as a saved answer the routine reads, befo
   const steps = page.slice(page.indexOf('"job-shortlist": `'), page.indexOf('"inbox-watch": `')); must(steps.includes(`"${w.P.SITES_Q}" with the answer yes`), "the routine looks for another answer");
   must(steps.indexOf("job sites are blocked here") < steps.indexOf("mkdir -p scan") && steps.indexOf("Read my saved answers now") < steps.indexOf("job sites are blocked here"), "it looks too late");
 });
+await check("A stopped run hands on what later runs read in the newest results, so no job is listed twice", async () => {
+  const steps = page.slice(page.indexOf('"job-shortlist": `'), page.indexOf('"inbox-watch": `')), stop = steps.split("\n").find(l => l.includes("job sites are blocked here"));
+  must(/Copy the newest "scan" and the newest "careers" in the result files you read in step 2 into it unchanged, each only if there is one/.test(stop), stop);
+  must(steps.includes('the newest "scan" value in the result files you read in step 2') && steps.includes('not in "careers" in the result files you read in step 2'), "the steps read them somewhere else");
+});
 await check("An answer that can't be saved starts nothing, and says so", async () => {
   const w = world({made: true, saveFails: true}); await w.P.sitesGo(R.key, "without"); same([w.runs(), w.P.sitesAsk(R), w.P.answers().length], [0, "first", 0], "after the failure"); must(/couldn't be saved/.test(w.P.sitesNoteHtml(R)), "no reason");
 });
@@ -69,6 +74,9 @@ await check("The 30 minutes stay after an ordinary search, and after one without
 await check("Routines from before, and searches that opened job sites, are never held back", async () => {
   same([world().why(), world().P.blockedShortlist()], ["", null], "no result yet, set up before this version"); same(world({made: true, results: [{ago: 600, items: JOB}]}).why(), "", "it worked before");
   same(world({made: true, results: [{ago: 600, items: JOB}, {ago: 900, blocked: true}]}).why(), "", "it was blocked once");
+});
+await check("After a run that stopped, the note says it brought no jobs, not that it couldn't check them", async () => {
+  must(/last search brought no new jobs/.test(world({results: [{ago: 5, blocked: true}]}).P.sitesNoteHtml(R)), "stopped"); must(/couldn't check its jobs/.test(world({results: [{ago: 5, blocked: true, items: JOB}]}).P.sitesNoteHtml(R)), "with jobs");
 });
 await check("The jobs still open come first, as before", async () => { same(world({results: [{ago: 5, blocked: true}], open: {id: "f0", n: 2}}).why(), "open", "reason"); });
 

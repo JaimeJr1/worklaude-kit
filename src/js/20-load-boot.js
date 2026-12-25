@@ -105,7 +105,8 @@ async function readEntry(f){
     entries.set(f.id, got);
     const k = keyOf(f.title);
     if (k && latestFor(k) === f && Array.isArray(got.items) && runSidOf(got)) loadHistory(k);
-    if (k && latestFor(k) === f) findRun(f);
+    if (k && stoppedRun(got)) loadHistory(k); // the list from before is what is shown
+    if (k && shownFor(k) === f) findRun(f);
     if (chromeHere === null) checkChromeHere();
   } catch (err){
     entries.delete(f.id);
@@ -113,7 +114,7 @@ async function readEntry(f){
   }
   render();
 }
-function loadHistory(key){ files.filter(g => keyOf(g.title) === key).slice(0,7).forEach(readEntry); }
+function loadHistory(key){ resultsOf(key).slice(0,7).forEach(readEntry); } // stopped runs come on top of the 7
 
 let unwatch = null;
 function startWatch(){

@@ -200,12 +200,12 @@ function openJobs(id, items){ // job numbers of a list that are still open here.
   return out;
 }
 function openList(key){ // the list to keep on screen: the routine's oldest result (of its last 7) with open jobs. null: show the newest
-  const mine = files.filter(f => keyOf(f.title) === key).slice(0, 7).map(f => { const e = entries.get(f.id); return e && !e.error ? {f, e, id: runSidOf(e) || f.id} : null; }).filter(Boolean);
+  const mine = resultsOf(key).slice(0, 7).map(f => { const e = entries.get(f.id); return e && !e.error ? {f, e, id: runSidOf(e) || f.id} : null; }).filter(Boolean);
   const count = new Map(); // list -> how many of its jobs are open. A run's later files (swapped jobs) belong to the same list
   for (const x of mine) if (!count.has(x.id)) count.set(x.id, openJobs(x.id, jobsFor(key, x.f, x.e, runSidOf(x.e))).size);
   const old = [...mine].reverse().find(x => count.get(x.id));
   if (!old) return null;
-  const top = mine.find(x => x.id === old.id), newest = latestFor(key);
+  const top = mine.find(x => x.id === old.id), newest = resultsOf(key)[0]; // a stopped run is no newer list
   return {f: top.f, e: top.e, id: old.id, n: count.get(old.id), newer: newest && newest.id !== top.f.id ? newest : null};
 }
 // Versions 15 to 17 switched the routine off in Claude while a list was open, and only the open app switched it back on.

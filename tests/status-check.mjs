@@ -25,7 +25,7 @@ const must = (ok, msg) => { if (!ok) throw new Error(msg); };
 const same = (a, b, msg) => must(JSON.stringify(a) === JSON.stringify(b), `${msg}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`);
 
 const PIECES = ["const DONE_STATUS = ", "function numsIn(kind, id){", "const saveNums = ", "function fillState(id){", "const doneFor = ",
-  "const HOLD_FOR = ", "function openJobs(id, items){", "function openList(key){", "const pausedHere = ", "let pauseBusy = ", "async function syncPause(){",
+  "const stoppedRun = ", "const resultsOf = ", "const HOLD_FOR = ", "function openJobs(id, items){", "function openList(key){", "const pausedHere = ", "let pauseBusy = ", "async function syncPause(){",
   "const skipWait = ", "function busyOn(id){", "function skipOpen(key){", "function skipDue(){", "function openNoteHtml(x){",
   "let lastStatus = ", "const plural = ", "const listed = ", "function waitingOn(today){", "function statusOf(today, coming, mine = 0){", "function statusHtml(st, here){",
   "function runLock(r, now = Date.now()){", "const lockNote = "];
@@ -45,7 +45,7 @@ function world({lists = [{id: "f1", items: jobs(6)}], fill = {}, applied = {}, r
   for (const [id, a] of Object.entries(applied)) store.set("applied:" + id, JSON.stringify(a));
   for (const [id, a] of Object.entries(removed)) store.set("removed:" + id, JSON.stringify(a));
   for (const [k, v] of Object.entries(marks)) store.set("paused:" + k, v);
-  const files = lists.map((l, i) => file(l.id, i * DAY)), entries = new Map(lists.map(l => [l.id, {status: "worked", items: l.items, sid: l.sid || ""}]));
+  const files = lists.map((l, i) => file(l.id, i * DAY)), entries = new Map(lists.map(l => [l.id, {status: "worked", items: l.items, sid: l.sid || "", ...(l.blocked ? {status: "nothing_new", blocked: true} : {})}]));
   const runSidOf = e => e.sid || "";
   const stand = {
     lsGet, lsSet, filling, upNext, applying, prechecking, files, entries, keyOf: t => t, runSidOf, latestFor: key => files.find(f => f.title === key) || null,
@@ -92,6 +92,13 @@ await check("The older list with open jobs stays; the newer one waits behind it"
   const w = world({lists: [{id: "f2", items: jobs(3)}, {id: "f1", items: jobs(6)}], fill: {f1: {1: review(), 4: {status: "signin", at: t0}}}});
   const o = w.P.openList(R.key);
   must(o && o.id === "f1" && o.n === 2 && o.newer && o.newer.id === "f2", "got " + JSON.stringify(o && {id: o.id, n: o.n, newer: o.newer && o.newer.id}));
+});
+
+await check("A run that stopped because job sites are blocked is not a newer list, however many there are", () => {
+  const stop = Array.from({length: 8}, (_, i) => ({id: "s" + i, items: [], blocked: true})), fill = {f1: {1: {status: "signin", at: t0}}};
+  let o = world({lists: [...stop, {id: "f1", items: jobs(6)}], fill}).P.openList(R.key); same(o && [o.id, o.newer], ["f1", null], "only stopped runs came after it");
+  o = world({lists: [stop[0], {id: "f2", items: jobs(3)}, {id: "f1", items: jobs(6)}], fill}).P.openList(R.key); same(o && [o.id, o.newer && o.newer.id], ["f1", "f2"], "a list and then a stopped run");
+  o = world({lists: [{id: "f2", items: jobs(3), blocked: true}, {id: "f1", items: jobs(6)}], fill}).P.openList(R.key); same(o && o.newer && o.newer.id, "f2", "a blocked run that did bring jobs");
 });
 
 // --- the routine in Claude -------------------------------------------------------------------------------------------
