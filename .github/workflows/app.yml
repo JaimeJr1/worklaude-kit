@@ -62,6 +62,6 @@ jobs:
           node-version: 24
       - run: npm ci --prefix app --no-audit --no-fund
       - run: npm run dist --prefix app
-      - run: WL_NEXT_VERSION=0.9.1 npm run dist --prefix app # a newer one, to update to
+      - run: WL_NEXT_VERSION=99.0.0 npm run dist --prefix app # a newer one, to update to
       - run: ls -l app/dist
       - run: node app/test/installer-test.mjs

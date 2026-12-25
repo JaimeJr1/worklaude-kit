@@ -1,6 +1,6 @@
 // Installs the app from the real installer in app/dist and uses it like somebody who has never had it. Only on GitHub's empty
 // computers: the installed app takes no test settings, so anywhere else it would open the person's own account.
-//   npm run dist --prefix app && WL_NEXT_VERSION=0.9.1 npm run dist --prefix app && node app/test/installer-test.mjs
+//   npm run dist --prefix app && WL_NEXT_VERSION=99.0.0 npm run dist --prefix app && node app/test/installer-test.mjs
 import cp from "node:child_process"; import http from "node:http"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import {fileURLToPath} from "node:url";
 if (process.env.GITHUB_ACTIONS !== "true" || process.env.RUNNER_ENVIRONMENT !== "github-hosted"){ console.log("SKIP installer-test: it only runs on GitHub's own computers"); process.exit(0); }
 const win = process.platform === "win32", dist = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist"), home = os.homedir(), sleep = ms => new Promise(r => setTimeout(r, ms));
