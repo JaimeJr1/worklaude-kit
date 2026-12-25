@@ -1859,6 +1859,7 @@ class CloudProxy(BaseHTTPRequestHandler):
             return
         self.send_response(200)
         self.end_headers()
+        self.close_connection = False                             # older Pythons ask for the tunnel with HTTP/1.0
         self.host = host
 
     def do_GET(self):
@@ -1989,6 +1990,16 @@ class SitesToAllow(unittest.TestCase):
         for host in ("api.smartrecruiters.com", "www.metacareers.com", "bmo.wd3.myworkdayjobs.com", "careers.formlabs.com", "greenhouse.io", "evilgreenhouse.io",
                      "greenhouse.io.evil.example", "*.greenhouse.io", "a b.lever.co", "x.lever.co:8443", ".lever.co", "x" * 100 + ".lever.co", "", None, "NVIDIA.wd5.myworkdayjobs.com"):
             self.assertFalse(F.allowable(host), host)
+
+    def test_amazon_is_named_by_the_address_that_helps(self):              # every amazon.jobs job page leads to another site: only the search on www. is of use
+        F.configure({"roles": "software internship"})
+        queue = [{"key": "amzn:%d" % i, "url": "https://amazon.jobs/en/jobs/%d" % i} for i in range(4)]
+        F.BLOCKED.update(("amazon.jobs", "www.amazon.jobs"))
+        F.OPENED.add("boards-api.greenhouse.io")
+        said = lambda r: {"open": None, "blocked": "amazon.jobs"}
+        self.assertEqual(F.sites_to_allow(queue, said), {"www.amazon.jobs": 4})
+        F.OPENED.add("www.amazon.jobs")
+        self.assertEqual(F.sites_to_allow(queue, said), {})
 
     def test_never_more_than_twelve(self):
         F.configure({"roles": "software internship"})
@@ -2128,6 +2139,14 @@ class Searches(unittest.TestCase):
         F.write_text(memory, F.write_memory({"done": [F.short_hash("url:lifeattiktok.com/search/7710030288166422789")]}))
         text, _items = self.scan(None, "--redo", "--memory", memory)
         self.assertIn("applied to or turned down before 1", text)
+
+    def test_a_posting_known_by_a_twins_name_is_not_listed_twice(self):
+        F.configure({"roles": "marketing internship", "locations": "anywhere in the US"})
+        url = "https://www.amazon.jobs/en/jobs/%d/x"
+        rows = [F.rec("Twitch", "Marketing Intern", ["Austin, TX"], url % n, F.NOW, "amazon") for n in (10000001, 10000002)]      # one job, opened twice
+        rows.append(F.rec("Amazon", "Marketing Intern", ["Austin, TX"], url % 10000002, F.NOW, "speedy"))                          # a list calls the second one by another name
+        queue, _funnel, unique = F.build_queue(rows, [], F.load_log(os.path.join(self.tmp.name, "none")), {})
+        self.assertEqual((unique, [r["key"] for r in queue]), (1, ["amzn:10000001"]))
 
     def test_one_word_more_in_a_title_is_the_same_workable_job(self):
         self.lists = [("Shop 1", "Quantum Software Intern", "Austin, TX", "https://apply.workable.com/shop1/j/ABCDEF/")]

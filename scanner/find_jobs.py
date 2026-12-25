@@ -2854,7 +2854,8 @@ def sites_to_allow(queue, fresh, ask=0):
             continue
         if s and s.get("blocked"):
             shut.add(s["blocked"])                # said by a run some minutes ago
-        waiting.append((s or {}).get("blocked") or read_host(r))
+        host = (s or {}).get("blocked") or read_host(r)
+        waiting.append("www.amazon.jobs" if host == "amazon.jobs" else host)      # its job pages lead to another site: only the search on www. helps
     if not opened or not (shut - OPENED):
         return {}
     count = Counter(h for h in waiting if allowable(h))
@@ -3186,7 +3187,7 @@ def build_queue(recs, flags, log, state):
     fl = defaultdict(list)
     for nc, toks, flag in flags:
         fl[nc].append((frozenset(toks), flag))
-    merged, by_role, at_place = {}, {}, defaultdict(list)
+    merged, by_role, at_place, same = {}, {}, defaultdict(list), {}      # same: a posting that went into another one -> that one
     order = {"simplify": 0, "tracker05": 1, "sifter": 1, "thebargon": 1, "boards": 2, "amazon": 2, "tiktok": 2, "workable": 9, "cooper": 3, "zshah": 4, "speedy": 5, "speedy_intl": 5,
              "speedy_ai": 5, "speedy_ai_intl": 5, "coawp": 5, "coawp_ca": 5, "wiks": 5, "applyguy": 6}
     COVER["fits"] = COVER["open"] = 0
@@ -3211,10 +3212,11 @@ def build_queue(recs, flags, log, state):
         except Exception:
             funnel["a row that could not be read"] += 1
             continue
-        hit = merged.get(key) or by_role.get(role_key)
+        hit = merged.get(key) or same.get(key) or by_role.get(role_key)
         if not hit and r["src"] == ["workable"]:      # its links share no id with an employer's own Workable page: a title that differs by one word is the same job
             hit = next((x for x in at_place[spot] if len(toks & x["toks"]) >= 2 and len(toks ^ x["toks"]) <= 1 and x["src"] != ["workable"]), None)
         if hit:
+            same[key] = hit
             hit["src"] = sorted(set(hit["src"]) | set(r["src"]))
             for field in ("posted", "classes"):
                 if not hit.get(field) and r.get(field):
