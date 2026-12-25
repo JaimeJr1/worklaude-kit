@@ -204,9 +204,14 @@ async function setup(p, picks){ // the setup screens, from the first to the last
   await p.press('[data-wiz="create"]');
   await p.until("the routines to be ready", `/Your routines are ready/.test(document.querySelector("#setup").innerText)`);
   await p.press('[data-wiz="next"]');
+  if (picks.includes("job-shortlist")){ // its first search waits until job sites are allowed
+    await p.until("the steps for job sites", `document.querySelector("#setup .sites a.btn.primary")`);
+    const h = await p.run(`({link: document.querySelector("#setup .sites a.btn.primary").href, run: !!document.querySelector('#setup [data-act="runnow"][data-key="job-shortlist"]')})`);
+    must(h.link.startsWith("https://claude.ai/code?environment=env_test01&prompt=") && !h.run, "the first search can start before job sites are allowed: " + JSON.stringify(h).slice(0, 200));
+  }
   await p.press('[data-wiz="finish"]');
 }
-const ENV = [{id: "trig_Other", name: "Another routine", enabled: true, cron_expression: "0 1 * * *", created_at: "2026-01-01T00:00:00Z", mcp_connections: [], job_config: {ccr: {environment_id: "env_test"}}}];
+const ENV = [{id: "trig_Other", name: "Another routine", enabled: true, cron_expression: "0 1 * * *", created_at: "2026-01-01T00:00:00Z", mcp_connections: [], job_config: {ccr: {environment_id: "env_test01"}}}];
 const CRONS = {"job-shortlist": "0 12 * * *", "inbox-watch": "0 9,18 * * *", "morning-brief": "0 8 * * *", "weekly-review": "0 19 * * 0"};
 
 for (const picks of [ALL, ...ALL.map(id => [id])]){
@@ -220,7 +225,7 @@ for (const picks of [ALL, ...ALL.map(id => [id])]){
       must(made[i].cron === "CRON_TZ=Europe/Berlin " + CRONS[id], id + " runs at " + made[i].cron);
       const want = {"job-shortlist": ["Google_Drive"], "inbox-watch": ["Gmail", "Google_Drive"], "morning-brief": ["Google_Drive"], "weekly-review": ["Google_Drive"]}[id], cal = made[i].conns.filter(c => c !== "Google_Calendar"); must(JSON.stringify(cal.filter(c => want.includes(c))) === JSON.stringify(want) && !made[i].conns.includes("Slack"), id + " has the connectors " + made[i].conns);
       must(made[i].no.includes("mcp__Google_Drive__share_file") && made[i].no.includes("Bash") === (id !== "job-shortlist"), id + " isn't limited: " + made[i].no);
-      must(made[i].env === "env_test", id + " runs in " + made[i].env);
+      must(made[i].env === "env_test01", id + " runs in " + made[i].env);
       must(made[i].prompt.includes(`"routine":"${id}"`) && !/\{\{|\}\}/.test(made[i].prompt), id + ": the feed step isn't filled in");
       const left = made[i].prompt.match(/<<[^>]*>>/); must(!left, id + ": not filled in: " + left);
       const c = configs.find(x => x.key === id); must(c && c.feed_block === true, id + ": no config, or without the feed block");
@@ -246,7 +251,7 @@ const used = () => ({
     result("morning-brief", 27, {headline: "Yesterday", details: "Calendar: busy."}),
     result("weekly-review", 40, {status: "failed", headline: "Could not finish", details: "Failed: calendar was not connected."}),
     {id: "ans", parentId: "folder", title: "answers__1.json", createdTime: at(100), text: JSON.stringify({answers: [{q: "Phone", a: "+1 555 0100"}]})}],
-  triggers: ["job-shortlist", "inbox-watch", "morning-brief", "weekly-review"].map(k => ({id: "trig_" + k.replace(/-/g, ""), name: k, enabled: true, cron_expression: "old", created_at: at(500), mcp_connections: [], job_config: {ccr: {environment_id: "env_test", events: [{data: {message: {content: "my own prompt"}}}]}}})),
+  triggers: ["job-shortlist", "inbox-watch", "morning-brief", "weekly-review"].map(k => ({id: "trig_" + k.replace(/-/g, ""), name: k, enabled: true, cron_expression: "old", created_at: at(500), mcp_connections: [], job_config: {ccr: {environment_id: "env_test01", events: [{data: {message: {content: "my own prompt"}}}]}}})),
 });
 const TABS = `[...new Set([...document.querySelectorAll("#nav [data-act=page]")].map(b => b.dataset.key))]`;
 const loaded = p => p.until("the menu with the results", `${TABS}.length >= 4 && !/Loading/.test(document.querySelector("#summary").textContent)`);

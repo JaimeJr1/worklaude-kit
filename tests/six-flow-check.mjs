@@ -6,8 +6,8 @@ let bad = 0; const check = async (name, fn) => { try { await fn(); console.log("
 const must = (ok, msg) => { if (!ok) throw new Error(msg); }, same = (a, b, msg) => must(JSON.stringify(a) === JSON.stringify(b), `${msg}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`);
 const nap = ms => new Promise(r => setTimeout(r, ms));
 
-function world({host = {}, wiz = {}, drive = true, made = true, read = 3, readFails = false, saveFails = false, routines = [], feed = false} = {}){
-  const w = {calls: [], store: new Map(), v: null, on: {}, files: [], entries: new Map(), runs: 0};
+function world({host = {}, wiz = {}, drive = true, made = true, read = 3, readFails = false, saveFails = false, routines = [], feed = false, sites = "", sitesFail = false} = {}){
+  const w = {sites, calls: [], store: new Map(), v: null, on: {}, files: [], entries: new Map(), runs: 0};
   const say = (n, r) => async (...a) => { w.calls.push(n); const x = n in host ? host[n] : r; if (x instanceof Error) throw x; return typeof x === "function" ? x(...a) : x; };
   const W = {step: 0, picks: [], f: {app: {}}, made: {}, done: false, ...wiz};
   const env = {
@@ -15,7 +15,8 @@ function world({host = {}, wiz = {}, drive = true, made = true, read = 3, readFa
     APP_NAME: "Workamigo", clean: v => String(v ?? "").trim(), saveWiz: () => {}, runNowState: new Map(), wizRows: new Map(), plural: (n, s) => `${n} ${s}${n === 1 ? "" : "s"}`,
     $: () => ({innerHTML: ""}), window: {scrollTo(){}}, document: {addEventListener: (k, f) => (w.on[k] ||= []).push(f), getElementById: () => null}, setTimeout: (f, ms) => setTimeout(f, ms / 100), DRIVE: "D", mcp: {callTool: async (_s, t) => { w.calls.push(t); if (saveFails) throw Object.assign(new Error("x"), {code: "tool_error"}); return {payload: {id: "new"}}; }},
     lsGet: k => w.store.get(k) ?? null, lsSet: (k, v) => v === null ? w.store.delete(k) : w.store.set(k, v), sixDraw: (_b, v) => { w.v = v; w.seen = (w.seen || []).concat(JSON.stringify(v)); }, field: () => "", appFieldset: () => "", allAppQs: () => [["authc", "?"], ["email", "?"]],
-    fmtWhen: () => "tomorrow, 12:00 PM", slots: () => [Date.now() + 1e6], noAccess: () => false, writeErrorText: () => "Google Drive didn't take it", unreadable: f => /\.docx$/i.test(f.name), findInFolder: async () => null, cvUpload: async t => ({title: t}), saveCvHere: async () => { w.calls.push("saveCvHere"); },
+    fmtWhen: () => "tomorrow, 12:00 PM", slots: () => [Date.now() + 1e6], sitesAsk: () => w.sites, sitesEnv: new Map([["job-shortlist", "env_1"]]), sitesWait: () => false, sitesUrl: () => "https://claude.ai/code?environment=env_1&prompt=x", JOB_SITES: ["*.a.com", "*.b.com"], sitesList: () => "LIST", sitesByHand: () => "HAND", findSitesEnv: () => {}, sitesErr: "", sitesBusy: false,
+    sitesSay: async (_r, how) => { w.calls.push("say:" + how); if (sitesFail) return false; w.sites = ""; return true; }, noAccess: () => false, writeErrorText: () => "Google Drive didn't take it", unreadable: f => /\.docx$/i.test(f.name), findInFolder: async () => null, cvUpload: async t => ({title: t}), saveCvHere: async () => { w.calls.push("saveCvHere"); },
     workDir: async () => ({dir: "d", sep: "/"}), desk: {os: {tmpdir: async () => "/tmp"}, fs: {mkdir: async () => {}, rm: async () => {}}}, fromSaved: () => 0, findClaude: async () => "claude", tailorQuestions: () => w.calls.push("tailor"), pollSoonFor: () => w.calls.push("poll"), refresh: () => {}, render: () => {},
     fillSources: async () => ({names: readFails ? [] : [{what: "CV", file: "cv.pdf"}]}), fillPass: async () => read, formProblem: () => !W.f.roles ? ["roles", "Which roles?"] : null, latestFor: () => w.files[0] || null, entries: w.entries, jobsFor: (_k, _f, e) => e.items || [],
   };
@@ -84,6 +85,22 @@ await check("A CV that can't be saved, can't be read, is of another kind, or is 
 });
 await check("A search that couldn't be made says why, and Try again makes it once", async () => {
   const w = world({made: false, wiz: {six: {step: 5, got: [1, 1, 1, 1, 0], cv: "", found: 0}, picks: ["job-shortlist"], f: {roles: "x", app: {}}}}); await w.until("the error", () => /no answer/.test(w.v.err)); same(w.v.main.act, "make", "button"); same(w.runs, 0, "searches started"); must(w.v.got[4] < 1, "100% without a search");
+});
+const lastAt = () => ({wiz: {six: {step: 5, got: [1, 1, 1, 1, 0], cv: "", found: 0}, picks: ["job-shortlist"], f: {roles: "x", app: {}}}});
+await check("Job sites come before the first search: nothing starts by itself, the page opens on the press, and Done starts one search", async () => {
+  const w = world({...lastAt(), sites: "first"}); await w.until("the step", () => /let Claude open job sites/.test(w.v.title)); await nap(60);
+  same([w.runs, w.v.main.act, w.v.main.label, w.v.quiet.act], [0, "sites", "Allow job sites", "finish"], "before"); must(w.v.got[4] < 1, "100% with a step left"); must(/LIST/.test(w.v.more) && /HAND/.test(w.v.more), "what is allowed isn't shown");
+  w.act("sites"); same([w.calls.filter(c => c === "openLink").length, w.runs, w.v.main.act], [1, 0, "sitesdone"], "after the press"); w.act("sitesdone"); await w.until("the search", () => w.runs === 1 && has(w, "wait", /Searching/)); await nap(60);
+  same([w.calls.filter(c => /^say/.test(c)), w.runs, w.v.got[4]], [["say:allowed"], 1, 1], "after Done");
+});
+await check("Going on without job sites is the person's own press, and a failed save starts nothing", async () => {
+  const w = world({...lastAt(), sites: "first"}); await w.until("the step", () => w.v.links.some(l => l.act === "siteswithout")); w.act("siteswithout"); await w.until("the search", () => w.runs === 1); must(w.calls.includes("say:without"), "it isn't kept");
+  const f = world({...lastAt(), sites: "first", sitesFail: true}); await f.until("the step", () => f.v.main.act === "sites"); f.act("siteswithout"); await nap(60); same([f.runs, f.v.main.act], [0, "sites"], "after the failure");
+});
+await check("The first search was blocked after all: the screen asks again and isn't called finished", async () => {
+  const w = world({...lastAt(), sites: "first"}); await w.until("the step", () => w.v.main.act === "sites"); w.act("sites"); w.act("sitesdone"); await w.until("the search", () => w.runs === 1 && w.store.get("sixFirst"));
+  w.files.push({id: "r1"}); w.entries.set("r1", {status: "nothing_new", blocked: true, items: []}); w.sites = "again"; w.P.sixWatch(); w.P.sixRender(); same([w.v.title, w.v.main.act, w.P.wiz.six.found, w.calls.includes("notify")], ["Job sites are still blocked", "sites", 0, false], "the screen");
+  w.act("sites"); w.act("sitesdone"); await w.until("the second search", () => w.runs === 2);
 });
 await check("Closed and opened again after everything was made: the first search isn't started twice", async () => {
   const w = world({wiz: {six: {step: 5, got: [1, 1, 1, 1, 1], cv: "", found: 0}, picks: ["job-shortlist"], made: {"job-shortlist": {key: "job-shortlist", trig: "trig_1", cfg: true}}}}); w.store.set("sixFirst", "job-shortlist"); await nap(60); same(w.runs, 0, "searches started"); must(w.calls.includes("poll") && !w.calls.includes("createAll"), "it doesn't watch for the list");

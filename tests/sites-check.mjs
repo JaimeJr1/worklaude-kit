@@ -1,0 +1,86 @@
+// Checks that no search is spent while Claude's cloud blocks job sites: the first one waits until the person allowed them
+// or chose to search without them, a blocked one can be followed by another right away, and the page that allows them asks for the
+// listed job sites and nothing else. The code is cut out of the built page; Drive and Claude are stand-ins in memory.
+//   node tests/sites-check.mjs     (exit code 1 if one fails)
+import { readPage, piece as pieceOf } from "./piece.mjs";
+import { link } from "../app/lib/rules.mjs";
+
+const page = readPage(), piece = s => pieceOf(page, s);
+let bad = 0;
+const check = async (name, fn) => { try { await fn(); console.log("PASS " + name); } catch (e){ bad++; console.log("FAIL " + name + ": " + String(e && e.message || e).slice(0, 400)); } };
+const must = (ok, msg) => { if (!ok) throw new Error(msg); };
+const same = (a, b, msg) => must(JSON.stringify(a) === JSON.stringify(b), `${msg}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`);
+const sites = page.slice(page.indexOf("\nconst JOB_SITES = ["), page.indexOf("\n}\n", page.indexOf("\nasync function sitesGo(")) + 3);
+const CODE = ["let access = 'granted';", piece("const normQ = "), sites, piece("const RUN_GAP = "), piece("function runLock(r, now = Date.now()){"), piece("const lockNote = "), piece("async function runNow(key){"),
+  "return {JOB_SITES, SITES_Q, SITES_MSG, sitesAsk, sitesUrl, findSitesEnv, sitesNoteHtml, sitesSay, sitesGo, blockedShortlist, runLock, lockNote, runNow, answers: () => answers, off: () => { access = 'denied'; }};"].join("\n");
+const R = {key: "job-shortlist", name: "Daily job shortlist", action: "fill", url: "https://claude.ai/code/routines/trig_7"}, NEWS = {key: "news", name: "News", url: "https://claude.ai/code/routines/trig_8"};
+const MIN = 6e4;
+// results: newest first, {ago: minutes, blocked, items}. made: set up on this computer and not searched yet. ran: minutes since a run was started here.
+function world({results = [], made = false, ran = null, open = null, saveFails = false, env = "env_Test123456", chat = true, saved = []} = {}){
+  const store = new Map(), calls = [], entries = new Map(), w = {store, calls, drive: []};
+  const lsGet = k => store.has(k) ? store.get(k) : null, lsSet = (k, v) => { v === null ? store.delete(k) : store.set(k, String(v)); };
+  let files = []; w.put = x => { const id = "f" + entries.size, at = new Date(Date.now() - x.ago * MIN).toISOString(); entries.set(id, {status: "worked", finished_at: at, ...(x.blocked ? {blocked: true} : {}), items: x.items || []}); files.unshift({id, title: R.key, createdTime: at}); };
+  for (const x of results.slice().reverse()) w.put(x);
+  if (made) store.set("sitesask:" + R.key, "1");
+  if (ran !== null) store.set("runnow:" + R.key, String(Date.now() - ran * MIN));
+  const stand = {lsGet, lsSet, entries, routines: [R, NEWS], isShortlist: r => r === R, latestFor: key => files.find(f => f.title === key) || null, fileTime: f => Date.parse(f.createdTime), openList: () => open, skipWait: new Set(), busyOn: () => 0,
+    canChat: () => chat, findClaude: async () => "claude", trigOf: r => r.url.split("/").pop(), render: () => {}, checkAccess: () => {}, pollSoonFor: () => calls.push("poll"), alsoKeep: async () => {}, runNowState: new Map(), noAccess: () => false, NO_ACCESS: "", WINDOW_HIDDEN: "",
+    remoteTrigger: async (_b, a) => { calls.push(a.action); return a.action === "get" ? {trigger: {job_config: {ccr: {environment_id: env}}}} : {}; }, HOST: null, APP_NAME: "Workamigo", plural: (n, s) => `${n} ${s}s`, fmtTime: t => "at " + t, esc: s => String(s).replace(/[&<>"]/g, c => "&#" + c.charCodeAt(0) + ";"),
+    claudeLink: (u, l) => `<a href="${u}">${l}</a>`, openGrp: new Set(), setTimeout: f => { f(); }, loadAnswersNow: async () => {}, saveAnswers: async () => { if (saveFails) throw new Error("no"); calls.push("save"); }};
+  w.P = new Function(...Object.keys(stand), "let menuOpen = false, answers = " + JSON.stringify(saved) + ";\n" + CODE)(...Object.values(stand));
+  w.runs = () => calls.filter(c => c === "run").length; w.why = () => (w.P.runLock(R) || {}).why || "";
+  return w;
+}
+const JOB = [{n: 1, url: "https://jobs.lever.co/x/1"}];
+
+await check("The first search isn't started before the person says so, however it is asked for", async () => {
+  const w = world({made: true}); same([w.P.sitesAsk(R), w.why()], ["first", "sites"], "asked"); await w.P.runNow(R.key); await w.P.runNow(R.key); same(w.runs(), 0, "searches started");
+  must(/Let Claude open job sites first/.test(w.P.lockNote(w.P.runLock(R))), "it doesn't say why"); same(w.P.blockedShortlist(), R, "no steps on the page");
+  same([w.P.sitesAsk(NEWS), w.P.runLock(NEWS)], ["", null], "another routine is held back too");
+});
+await check("Allowed: the first search starts at once, and one time", async () => {
+  const w = world({made: true}); await w.P.sitesGo(R.key, "allowed"); same([w.runs(), w.P.sitesAsk(R), w.why()], [1, "", "running"], "after Done"); same(w.P.blockedShortlist(), null, "the note is still there");
+  await w.P.sitesGo(R.key, "allowed"); same(w.runs(), 1, "searches started"); must(!w.calls.includes("save"), "an answer was saved for nothing");
+});
+await check("Search without them: kept as a saved answer the routine reads, before the search starts", async () => {
+  const w = world({made: true}); await w.P.sitesGo(R.key, "without"); same(w.calls.filter(c => c !== "poll"), ["save", "run"], "order"); same(w.P.answers().map(a => [a.q, a.a]), [[w.P.SITES_Q, "Yes"]], "the answer");
+  const steps = page.slice(page.indexOf('"job-shortlist": `'), page.indexOf('"inbox-watch": `')); must(steps.includes(`"${w.P.SITES_Q}" with the answer yes`), "the routine looks for another answer");
+  must(steps.indexOf("job sites are blocked here") < steps.indexOf("mkdir -p scan") && steps.indexOf("Read my saved answers now") < steps.indexOf("job sites are blocked here"), "it looks too late");
+});
+await check("An answer that can't be saved starts nothing, and says so", async () => {
+  const w = world({made: true, saveFails: true}); await w.P.sitesGo(R.key, "without"); same([w.runs(), w.P.sitesAsk(R), w.P.answers().length], [0, "first", 0], "after the failure"); must(/couldn't be saved/.test(w.P.sitesNoteHtml(R)), "no reason");
+});
+await check("Somebody already blocked: held back, and free the moment it is fixed, without the 30 minutes", async () => {
+  const w = world({results: [{ago: 5, blocked: true, items: JOB}], ran: 20}); same([w.P.sitesAsk(R), w.why()], ["again", "sites"], "before"); await w.P.runNow(R.key); same(w.runs(), 0, "a search that is known to be blocked was started");
+  await w.P.sitesGo(R.key, "allowed"); same([w.runs(), w.why()], [1, "running"], "after Done");
+});
+await check("Done that wasn't true: the search stopped by itself, and the page asks again, at once", async () => {
+  const w = world({made: true}); await w.P.sitesGo(R.key, "allowed"); w.store.set("runnow:" + R.key, String(Date.now() - 2 * MIN)); w.store.set("sitesok:" + R.key, String(Date.now() - 2 * MIN)); w.put({ago: 0, blocked: true});
+  same([w.P.sitesAsk(R), w.why()], ["again", "sites"], "after the stop"); must(/still blocked/.test(w.P.sitesNoteHtml(R)), "it doesn't say it is still blocked"); await w.P.sitesGo(R.key, "allowed"); same(w.runs(), 2, "searches started");
+});
+await check("A computer whose clock is behind can still say Done", async () => {
+  const w = world({results: [{ago: -30, blocked: true}], ran: 1}); await w.P.sitesGo(R.key, "allowed"); same([w.runs(), w.P.sitesAsk(R)], [1, ""], "after Done");
+});
+await check("The 30 minutes stay after an ordinary search, and after one without job sites that brought jobs", async () => {
+  same(world({results: [{ago: 5, items: JOB}], ran: 20}).why(), "gap", "ordinary"); same(world({results: [{ago: 5}], ran: 20}).why(), "gap", "ordinary, nothing found");
+  const q = world().P.SITES_Q, w = world({results: [{ago: 5, blocked: true, items: JOB}], ran: 20, saved: [{q, a: "Yes"}]}); same([w.P.sitesAsk(R), w.why()], ["", "gap"], "without job sites");
+  must(/You chose to search without them/.test(w.P.sitesNoteHtml(R)), "no way back to allowing them"); await w.P.sitesGo(R.key, "ask"); same([w.P.answers().length, w.P.sitesAsk(R), w.runs()], [0, "again", 0], "asked again");
+});
+await check("Routines from before, and searches that opened job sites, are never held back", async () => {
+  same([world().why(), world().P.blockedShortlist()], ["", null], "no result yet, set up before this version"); same(world({made: true, results: [{ago: 600, items: JOB}]}).why(), "", "it worked before");
+  same(world({made: true, results: [{ago: 600, items: JOB}, {ago: 900, blocked: true}]}).why(), "", "it was blocked once");
+});
+await check("The jobs still open come first, as before", async () => { same(world({results: [{ago: 5, blocked: true}], open: {id: "f0", n: 2}}).why(), "open", "reason"); });
+
+await check("The page that opens: this routine's environment, the listed job sites, never full access, everything else kept", async () => {
+  const w = world({made: true}); await w.P.findSitesEnv(R); await new Promise(r => setTimeout(r, 5)); const u = new URL(w.P.sitesUrl(R)), msg = u.searchParams.get("prompt");
+  same([u.origin + u.pathname, u.searchParams.get("environment"), [...u.searchParams.keys()]], ["https://claude.ai/code", "env_Test123456", ["environment", "prompt"]], "address"); same(msg, w.P.SITES_MSG, "the message");
+  const named = msg.match(/\*\.[a-z.-]+[a-z]/g); same(named, w.P.JOB_SITES, "job sites asked for"); must(w.P.JOB_SITES.every(d => /^\*\.[a-z]+\.[a-z]{2,3}$/.test(d)), "a wider pattern than one site");
+  must(/Never choose Full/.test(msg) && /Keep everything it already has/.test(msg) && /not a new one/.test(msg) && /so I can accept it/.test(msg), "a limit is missing");
+  same(link(u.href), u.href, "the app opens it as it is"); let no = 0; try { link(u.href.replace("https:", "claude:")); } catch { no = 1; } must(no, "another kind of address is let through");
+  const html = w.P.sitesNoteHtml(R); for (const d of w.P.JOB_SITES) must(html.includes(d), "not shown before the press: " + d); must(/Do it by hand/.test(html) && /data-act="siteswithout"/.test(html), "a way out is missing");
+});
+await check("Without a known environment there is no link to a wrong one: the steps by hand are open", async () => {
+  for (const o of [{env: ""}, {env: "ccpool_123456789"}, {env: `env_"><b>x`}, {chat: false}]){ const w = world({made: true, ...o}); await w.P.findSitesEnv(R); await new Promise(r => setTimeout(r, 5)); same(w.P.sitesUrl(R), "", "link for " + JSON.stringify(o)); const h = w.P.sitesNoteHtml(R); must(/Open the routine/.test(h) && !/<details class="grp" data-grp="sites-hand"/.test(h) && !/code\?environment/.test(h), "steps for " + JSON.stringify(o)); }
+});
+console.log(bad ? `\n${bad} failed` : "\nall passed"); process.exit(bad ? 1 : 0);

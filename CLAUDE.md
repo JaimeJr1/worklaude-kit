@@ -36,7 +36,7 @@ JavaScript, in `src/js/`:
 - `01-prompts.js`: the setup choices and the routines' prompt templates (copies of `starter-routines.md` and `feed-block.txt`).
 - `02-basics.js`: icons, small helpers, time and schedule helpers, parsing of results, and the page's state.
 - `03-access-chat.js`: talking to a run, desktop access to this computer, the chat with a run, the Claude check.
-- `04-job-links.js`: checking that job links are still open, and the note about blocked job sites.
+- `04-job-links.js`: checking that job links are still open, and letting Claude's cloud open job sites: no search starts before that is settled.
 - `05-shortlist-steps.js`: the job shortlist's older steps (`SHORTLIST_OLD_STEPS` to `SHORTLIST_V9_STEPS`); upgrades of older routines need them.
 - `06-upgrade-chrome.js`: upgrading older shortlists, then Chrome, the CV and making the resume PDF.
 - `07-resume.js`: the Resume tab and file pickers.
