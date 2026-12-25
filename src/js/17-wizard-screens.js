@@ -168,14 +168,15 @@ const SCREENS = [
   function done(){
     const now = Date.now(), list = picked().map(s => routines.find(r => r.key === (wiz.made[s.id] || {}).key)).filter(Boolean);
     const nexts = list.map(r => slots(r, now, 8).find(t => t > now)).filter(Boolean).sort((a,b) => a-b);
+    const sites = list.find(r => (runLock(r) || {}).why === "sites"); // its steps stand under the list, with the button that starts it
     const rows = list.map(r => {
-      const next = slots(r, now, 8).find(t => t > now), st = runNowState.get(r.key), started = Number(lsGet("runnow:" + r.key) || 0) > now - 3*36e5;
-      const btn = started ? `<span class="wok">Started ✓</span>` : `<button type="button" class="btn runbtn" data-act="runnow" data-key="${esc(r.key)}" ${st === "starting" ? "disabled" : ""}>${st === "starting" ? "Starting…" : "Run it now"}</button>`;
+      const next = slots(r, now, 8).find(t => t > now), st = runNowState.get(r.key), ask = r === sites, started = !ask && Number(lsGet("runnow:" + r.key) || 0) > now - 3*36e5;
+      const btn = ask ? "" : started ? `<span class="wok">Started ✓</span>` : `<button type="button" class="btn runbtn" data-act="runnow" data-key="${esc(r.key)}" ${st === "starting" ? "disabled" : ""}>${st === "starting" ? "Starting…" : "Run it now"}</button>`;
       return `<div class="wrow ok"><span class="sico" aria-hidden="true">${CHECK_ICON}</span><div class="txt"><b>${esc(r.name)}</b><p>${next ? "Next run " + esc(fmtWhen(next)) : esc(describeSchedule(r))}${st && st !== "starting" ? " · " + esc(st) : ""}</p></div>${btn}</div>`;
     }).join("");
     const unused = (wiz.unused || []).length ? `<p class="sm">A switched-off copy made before a connector was ready is still in your routines list. Delete it at <a href="https://claude.ai/code/routines" target="_blank" rel="noopener">claude.ai/code/routines</a> (it's named "unused copy, delete me").</p>` : "";
     return {title:"You're set up", sub: (nexts.length ? `Next run: ${esc(fmtWhen(nexts[0]))}. ` : "") + "Results show here after each run.",
-      body:`<div class="wrows">${rows}</div><p class="sm">Want to see one now? Run it now starts it right away; its result shows up here in a few minutes.</p>${unused}`, main:["Open my feed", "finish"], back:false};
+      body:`<div class="wrows">${rows}</div>${sites ? sitesNoteHtml(sites) : ""}${sites && list.length < 2 ? "" : `<p class="sm">Want to see ${sites ? "another" : "one"} now? Run it now starts it right away; its result shows up here in a few minutes.</p>`}${unused}`, main:["Open my feed", "finish"], back:false};
   }
 ];
 const sixOn = () => !!HOST && !!wiz && !wiz.manual && !wiz.done; // the app's own setup (22-six-flow.js); Add a routine keeps these screens

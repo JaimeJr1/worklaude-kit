@@ -342,6 +342,9 @@ document.addEventListener("click", async ev => {
       if (part) desk.fs.rm(part, {force:true}).catch(() => {});
       return render();
     }
+    if (act === "sitesdone") return sitesGo(key, "allowed");
+    if (act === "siteswithout") return sitesGo(key, "without");
+    if (act === "sitesask") return sitesGo(key, "ask");
     if (act === "copysites"){ // the list is shown instead when the clipboard isn't allowed
       try { await navigator.clipboard.writeText(JOB_SITES.join("\n")); sitesCopied = "ok"; setTimeout(() => { if (sitesCopied === "ok"){ sitesCopied = ""; render(); } }, 2500); }
       catch { sitesCopied = "failed"; }
