@@ -694,6 +694,27 @@ class WholeRun(unittest.TestCase):
         self.assertNotIn("Bolt Systems", second)
         self.assertIn("done:", [x for x in text.splitlines() if x.startswith("SCAN MEMORY")][-1])
 
+    def test_the_same_command_twice_uses_up_no_jobs(self):
+        """A cloud run that starts the scanner again, only to read what it printed, gets the same batch: nobody would ever see the first one."""
+        person = dict(US_CITIZEN, roles="software engineering internship", locations="anywhere in the US", terms=["Summer 2027"], count=2, extra=0)
+        memory = os.path.join(self.tmp.name, "memory.txt")
+        line = lambda text: [x for x in text.splitlines() if x.startswith("SCAN MEMORY")][-1].split(": ", 1)[1]
+        F.write_text(memory, "")
+        _code, text = self.run_scan(person, "--memory", memory)
+        first, saved = self.companies(), line(text)
+        self.assertEqual(len(first), 2)
+        code, text = self.run_scan(person, "--memory", memory)
+        self.assertEqual((code, self.companies(), line(text)), (0, first, saved), text)
+        self.assertIn("SAME BATCH", text)
+        self.assertIn(first[0], text)
+        _code, text = self.run_scan(person, "--memory", memory, "--count", "2")      # more were asked for
+        self.assertFalse(set(first) & set(self.companies()), text)
+        self.run_scan(person, "--memory", memory, "--redo")
+        F.write_text(memory, line(text))                                              # the next run brings the new line: new jobs
+        _code, text = self.run_scan(person, "--memory", memory)
+        self.assertNotIn("SAME BATCH", text)
+        self.assertFalse(set(first) & set(self.companies()), text)
+
     def test_fixing_the_settings_and_redo(self):
         wrong = dict(roles="software engineering internship", locations="anywhere in the US", terms=["Summer 2027"], sponsorship="Yes", citizenship="Italian")
         code, text = self.run_scan(wrong)
@@ -1348,7 +1369,7 @@ class NoStrangeAddresses(unittest.TestCase):
             self.assertTrue(any(h.startswith("CONNECT jobs.example.test:443") for h in Refuser.hits), Refuser.hits)
 
     def test_a_request_has_a_total_time_limit(self):
-        quiet, done = 2 if os.name == "nt" else 10, threading.Event()       # Windows ends a silent wait at `timeout`, not before
+        done = threading.Event()
         class Drip(BaseHTTPRequestHandler):
             def do_GET(self):
                 if self.path.startswith("/silent"):
@@ -1374,7 +1395,7 @@ class NoStrangeAddresses(unittest.TestCase):
         F.REQUEST_TOTAL = 1.5
         try:
             with self.no_proxy():
-                for path in ("/drip", "/silent"):
+                for path, quiet in (("/drip", 2), ("/drip", 10), ("/silent", 2 if os.name == "nt" else 10)):      # Windows ends a silent wait at `timeout`, not before
                     started = time.time()
                     status, _body = F.fetch("http://127.0.0.1:%d%s" % (server.server_address[1], path), tries=1, timeout=quiet)
                     self.assertEqual(status, 0, path)

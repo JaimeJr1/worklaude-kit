@@ -33,7 +33,8 @@ Commands (python3 on macOS and Linux; on Windows:  py -3  or  python):
   python3 find_jobs.py --settings FILE --data FOLDER    another settings file / folder for what it saves
 
 Where nothing is kept between runs (a cloud run), add --memory FILE. The scanner reads the "SCAN MEMORY"
-line of the last run from that file (an empty or missing file is fine) and prints a new line to save.
+line of the last run from that file (an empty or missing file is fine) and prints a new line to save. The same command again within 3 hours prints
+the same batch ("SAME BATCH"): a run that only rereads its output uses up no postings.
 --done FILE takes the links of jobs already applied to or turned down, one per line: never listed again.
 
 If it prints "RUN AGAIN", run the same command again: it continues where it stopped.
@@ -452,7 +453,7 @@ def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000,
     outer = getattr(_LOCAL, "socks", None)    # set when this is a robots.txt read in the middle of another request (a redirect)
     with _sems_guard:                         # such a read does not queue for its host: two waiting for each other would never end
         sem = threading.Lock() if outer is not None else _sems["workday" if workday else host]
-    total = REQUEST_TOTAL * max(1.0, timeout / 12.0) if timeout > ROBOTS_WAIT else 2.0 * timeout
+    total = REQUEST_TOTAL * max(1.0, timeout / 12.0) if timeout > ROBOTS_WAIT else min(REQUEST_TOTAL, 2.0 * timeout)
     last = (0, b"")
     for i in range(tries):
         req = urllib.request.Request(url, data=data, headers=dict({"User-Agent": UA, "Accept": accept, "Accept-Language": "en-US,en;q=0.8",
@@ -3531,6 +3532,9 @@ def find_apps(arg, data_dir):
     return data_dir
 
 
+MEMORY_LINE = "\nSCAN MEMORY (save this whole line, exactly, as \"scan\" in the feed result; the next run gives it back with --memory): "
+
+
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):      # Windows consoles are not UTF-8 by default
         try:
@@ -3569,6 +3573,7 @@ def main(argv=None):
         return 4
     configure(settings)
     c = CFG
+    plain = a.count is None and a.extra is None and not a.redo and not a.scan_all and not a.status and not a.done
     if a.count is None:
         a.count = c.count
     if a.extra is None:
@@ -3578,9 +3583,20 @@ def main(argv=None):
     deadline = start + (3600 if a.scan_all else a.budget)
     state = load_json(os.path.join(a.data, "state.json"), {"shown": {}})
     state.setdefault("shown", {})
-    if a.memory and os.path.isfile(os.path.expanduser(a.memory)):
-        with open(os.path.expanduser(a.memory), encoding="utf-8-sig", errors="replace") as f:
-            mem, done = read_memory(f.read())
+    asked = ""                                # what this run was given; the same again within hours is a run that only rereads its batch
+    if a.memory:
+        given = ""
+        if os.path.isfile(os.path.expanduser(a.memory)):
+            with open(os.path.expanduser(a.memory), encoding="utf-8-sig", errors="replace") as f:
+                given = f.read()
+        asked = short_hash(json.dumps([settings, given.strip(), a.partial], sort_keys=True))
+        if plain and state.get("asked") == asked and 0 <= NOW - state.get("last_t", 0) < 3 * 3600 and os.path.exists(last_path):
+            with open(last_path, encoding="utf-8", errors="replace") as f:
+                print(f.read())
+            print("\nSAME BATCH: this command ran a moment ago, so this is that batch again and no other posting was used up. For more postings, add --count and a number.")
+            print(MEMORY_LINE + write_memory(state))
+            return 0
+        mem, done = read_memory(given)
         old = state.get("mem") or {}
         state["mem"] = dict((h, max(t, old.get(h, 0))) for h, t in list(old.items()) + list(mem.items()))
         state["done"] = sorted(set(state.get("done") or []) | done)
@@ -3800,6 +3816,8 @@ def main(argv=None):
         save_json(items_path, items)
     write_text(os.path.join(a.data, "batches", "batch_%s.md" % batch_id), text)
     state["last_t"], state["last_n"] = NOW, n
+    if not more:
+        state["asked"] = asked if plain or a.redo else ""
     for key in [k for k, v in state["shown"].items() if NOW - v.get("t", 0) > 400 * 86400]:
         del state["shown"][key]
     by_key = dict((r["key"], r) for r in queue)
@@ -3813,7 +3831,7 @@ def main(argv=None):
     save_json(os.path.join(a.data, "state.json"), state)
     print(text)
     if a.memory:
-        print("\nSCAN MEMORY (save this whole line, exactly, as \"scan\" in the feed result; the next run gives it back with --memory): " + write_memory(state))
+        print(MEMORY_LINE + write_memory(state))
     return 0
 
 
