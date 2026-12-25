@@ -446,7 +446,7 @@ function thinOf(details){
 function coverOf(v){
   if (!v.ok || !v.f || !isShortlist(v.r) || !["worked", "nothing_new", "running"].includes(v.status)) return null;
   const top = Date.parse(v.f.createdTime);
-  const list = v.sid ? files.filter(g => keyOf(g.title) === v.r.key && top - Date.parse(g.createdTime) < 4*864e5).slice(0, 7) : [v.f];
+  const list = v.sid ? resultsOf(v.r.key).filter(g => top - Date.parse(g.createdTime) < 4*864e5).slice(0, 7) : [v.f];
   for (const g of list){ // newest first
     const ge = g === v.f ? v.e : entries.get(g.id);
     if (!ge || ge.error || (v.sid && runSidOf(ge) !== v.sid)) continue;

@@ -45,7 +45,7 @@ STEPS
    - The scanner lists internships, co-ops and student placements only. If the job I want is not one of those (a full-time or part-time job), skip steps 3 and 4 and find the jobs with step 5 alone.
    - Read my saved answers now (point 4 of the FINAL STEP says where).
    - Then check that this cloud can open job sites, before you download or search anything (also when you skip the scanner). In Bash: curl -s -o /dev/null -m 20 -w "%{http_code} " https://boards-api.greenhouse.io/v1/boards/stripe; curl -s -o /dev/null -m 20 -w "%{http_code} " "https://api.lever.co/v0/postings/palantir?mode=json&limit=1"
-     If both numbers are 403 or 000, run it once more. If they still are, job sites are blocked here. Then stop, unless my saved answers hold "Search even when job sites are blocked (used by the job search)" with the answer yes: skip the rest of this step and steps 4 to 7, search nothing, reply "Job sites are blocked", and go straight to the FINAL STEP. Its feed result has "status": "nothing_new", "blocked": true, "headline": "Job sites are blocked", "items": [] and "details": "Nothing was searched, so this run used very little. Workamigo shows how to allow job sites." With any other number, or with that answer, go on.
+     If both numbers are 403 or 000, run it once more. If they still are, job sites are blocked here. Then stop, unless my saved answers hold "Search even when job sites are blocked (used by the job search)" with the answer yes: skip the rest of this step and steps 4 to 7, search nothing, reply "Job sites are blocked", and go straight to the FINAL STEP. Its feed result has "status": "nothing_new", "blocked": true, "headline": "Job sites are blocked", "items": [] and "details": "Nothing was searched, so this run used very little. Workamigo shows how to allow job sites." Copy the newest "scan" and the newest "careers" in the result files you read in step 2 into it unchanged, each only if there is one: later runs read them there. With any other number, or with that answer, go on.
    - In Bash: mkdir -p scan && cd scan && curl -sSfL -o find_jobs.py https://raw.githubusercontent.com/Workamigo/workamigo.github.io/main/scanner/find_jobs.py
    - Write scan/settings.json: one JSON object holding my own words, copied, never guessed. From ABOUT ME: "roles", "locations", "avoid". If my saved answers hold "Other jobs the search should look for (used by the job search)", I typed it on my Workamigo page and it counts as my own words too: add the kinds of work it names to "roles" and the places it names to "locations". In the steps below, "my roles" includes those kinds of work. From my saved answers, each one only if I answered it: "sponsorship" (whether I need visa sponsorship, and where), "work_authorization" (where I'm allowed to work), "visa_status", "citizenship", "graduation" (when I graduate), "degree", "year_of_study", "languages" and "start" (when I can start). Leave out anything I never answered.
    - Add "companies" to settings.json: a list of employer names. Start with the employers in my saved answers "Employers I want to work for (used by the job search)" and "Other jobs the search should look for (used by the job search)", if there are any, then any other employer I named in ABOUT ME or my saved answers. If the roles I want are not software jobs, add well-known employers that hire interns for those roles in the places I want, until the list has 40. The scanner reads the whole job board of each one that has a public board (Greenhouse, Lever or Ashby) and names the ones that have none (the line that starts "- Companies you named"). Step 5 looks for my roles on those employers' own careers sites, so I never have to open them myself.
@@ -262,6 +262,16 @@ function lsSet(k, v){ try { v === null ? localStorage.removeItem(k) : localStora
 // When a result really arrived: the run's own finished_at, but never later than the file's Drive time (runs sometimes guess the clock wrong)
 function fileTime(f, e){ const made = Date.parse(f.createdTime) || 0, said = e && !e.error ? Date.parse(e.finished_at) : NaN; return said && said < made ? said : made; }
 function latestFor(key){ return files.find(f => keyOf(f.title) === key) || null; }
+// A job search that found job sites blocked stops before it searches, and saves a result without jobs (step 3 of its
+// instructions). That says something about job sites (sitesResult in 04-job-links.js) and that the routine ran, and nothing
+// about jobs: it never hides the list from before, waits behind it as a new one, or counts among a run's files.
+const stoppedRun = e => !!e && !e.error && e.blocked === true && !(Array.isArray(e.items) && e.items.length);
+const resultsOf = key => files.filter(f => keyOf(f.title) === key && !stoppedRun(entries.get(f.id))); // newest first
+function shownFor(key){ // the result to show: the newest, or when that one was stopped, the newest list with jobs (while it is being read, the file itself)
+  const newest = latestFor(key);
+  if (!newest || !stoppedRun(entries.get(newest.id))) return newest;
+  return resultsOf(key).slice(0, 7).find(f => { const e = entries.get(f.id); return e === null || (e && !e.error && jobsFor(key, f, e, runSidOf(e)).length); }) || newest;
+}
 
 // --- talking to a run -------------------------------------------------------
 // In the installed app a message is handed to this computer's `claude` command, which adds it to the routine's
@@ -591,7 +601,7 @@ function sitesNoteHtml(r){
   const url = sitesUrl(r), wait = sitesWait(r), go = canChat() ? "Done, find jobs" : "Done", grp = (id, name, html) => `<details class="grp" data-grp="${id}"${openGrp.has(id) ? " open" : ""}><summary><b>${name}</b></summary><div class="grpbody">${html}</div></details>`;
   const top = ask === "first" ? `<b>One thing before the first search: let Claude open job sites.</b> Claude's cloud blocks them until you allow them, and a search without them finds mostly closed jobs.`
     : sitesOkAt(r) ? `<b>Job sites are still blocked.</b> The search looked first and stopped, so it used very little. Allow them, then search again:`
-    : `<b>Let your job shortlist open job sites.</b> Claude's cloud blocks them until you allow them, so the last search couldn't check its jobs. The next one waits until you do. It takes about a minute, once:`;
+    : `<b>Let your job shortlist open job sites.</b> Claude's cloud blocks them until you allow them, so the last search ${(sitesResult(r) || {}).none ? "brought no new jobs" : "couldn't check its jobs"}. The next one waits until you do. It takes about a minute, once:`;
   return `<div class="note sites"><p>${top}</p>
     ${!url && !wait ? sitesByHand(r) : `<ol class="steps"><li>Press <b>Allow job sites</b>. Claude opens in your browser with the message already written. Send it. If it asks for a repository, choose none.</li>
       <li>Claude shows a card with the change. Check that it only adds the ${n} job sites below, and accept it.</li>
@@ -1711,17 +1721,17 @@ function findRun(f){
       const res = await remoteTrigger(await findClaude(), {action:"list_runs", trigger_id:trig});
       const run = runForFile(res && res.data, f);
       lsSet(RUN_OF + f.id, run ? run.url : "-");
-      if (run){ e.run_url = run.url; if (latestFor(r.key) === f && Array.isArray(e.items)) loadHistory(r.key); render(); }
+      if (run){ e.run_url = run.url; if (shownFor(r.key) === f && Array.isArray(e.items)) loadHistory(r.key); render(); }
     } catch {} // no Claude Code or no answer: the copy-and-open fallback stays, and the next start tries again
     runLookups.delete(f.id);
   });
 }
-function findRuns(){ for (const r of routines){ const f = latestFor(r.key); if (f && entries.get(f.id)) findRun(f); } }
+function findRuns(){ for (const r of routines){ const f = shownFor(r.key); if (f && entries.get(f.id)) findRun(f); } }
 const jobKey = it => it.url ? String(it.url).toLowerCase().replace(/[?#].*$/, "").replace(/\/+$/, "") : (String(it.company) + "|" + String(it.role)).toLowerCase().replace(/\s+/g, " ").trim();
 const DONE_STATUS = ["applied", "submitted", "filled"];
 function jobsFor(key, f, e, sid){
   const out = new Map();
-  const mine = files.filter(g => keyOf(g.title) === key), top = f ? Date.parse(f.createdTime) : 0;
+  const mine = resultsOf(key), top = f ? Date.parse(f.createdTime) : 0;
   const list = sid ? mine.filter(g => top - Date.parse(g.createdTime) < 4*864e5).slice(0, 7).reverse() : [f];
   for (const g of list){
     const ge = g === f ? e : entries.get(g.id);
@@ -2379,12 +2389,12 @@ function openJobs(id, items){ // job numbers of a list that are still open here.
   return out;
 }
 function openList(key){ // the list to keep on screen: the routine's oldest result (of its last 7) with open jobs. null: show the newest
-  const mine = files.filter(f => keyOf(f.title) === key).slice(0, 7).map(f => { const e = entries.get(f.id); return e && !e.error ? {f, e, id: runSidOf(e) || f.id} : null; }).filter(Boolean);
+  const mine = resultsOf(key).slice(0, 7).map(f => { const e = entries.get(f.id); return e && !e.error ? {f, e, id: runSidOf(e) || f.id} : null; }).filter(Boolean);
   const count = new Map(); // list -> how many of its jobs are open. A run's later files (swapped jobs) belong to the same list
   for (const x of mine) if (!count.has(x.id)) count.set(x.id, openJobs(x.id, jobsFor(key, x.f, x.e, runSidOf(x.e))).size);
   const old = [...mine].reverse().find(x => count.get(x.id));
   if (!old) return null;
-  const top = mine.find(x => x.id === old.id), newest = latestFor(key);
+  const top = mine.find(x => x.id === old.id), newest = resultsOf(key)[0]; // a stopped run is no newer list
   return {f: top.f, e: top.e, id: old.id, n: count.get(old.id), newer: newest && newest.id !== top.f.id ? newest : null};
 }
 // Versions 15 to 17 switched the routine off in Claude while a list was open, and only the open app switched it back on.
@@ -3741,7 +3751,11 @@ function render(){
   }
   for (const x of today){ // a job shortlist with jobs still open stays on screen; a newer result waits behind it
     const o = isShortlist(x.r) ? openList(x.r.key) : null;
-    if (!o) continue;
+    if (!o){ // the newest result is a stopped run: the list from before stays
+      const f = x.f && isShortlist(x.r) ? shownFor(x.r.key) : x.f, e = f && entries.get(f.id);
+      if (f !== x.f) Object.assign(x, {f, e, idle: false, older: !sameLocalDay(fileTime(f, e), now), status: x.status === "running" ? "running" : "worked"});
+      continue;
+    }
     const ne = o.newer ? entries.get(o.newer.id) : null, at = fileTime(o.f, o.e);
     x.open = {id: o.id, n: o.n, waits: skipWait.has(o.id) ? busyOn(o.id) : 0, newer: o.newer ? {at: fileTime(o.newer, ne && !ne.error ? ne : null), jobs: ne && !ne.error && Array.isArray(ne.items) ? ne.items.length : 0} : null};
     if (x.f !== o.f || ["missed", "failed", "idle"].includes(x.status)) Object.assign(x, {f: o.f, e: o.e, idle: false, older: !sameLocalDay(at, now), status: x.status === "running" ? "running" : "worked"});
@@ -5843,7 +5857,7 @@ function thinOf(details){
 function coverOf(v){
   if (!v.ok || !v.f || !isShortlist(v.r) || !["worked", "nothing_new", "running"].includes(v.status)) return null;
   const top = Date.parse(v.f.createdTime);
-  const list = v.sid ? files.filter(g => keyOf(g.title) === v.r.key && top - Date.parse(g.createdTime) < 4*864e5).slice(0, 7) : [v.f];
+  const list = v.sid ? resultsOf(v.r.key).filter(g => top - Date.parse(g.createdTime) < 4*864e5).slice(0, 7) : [v.f];
   for (const g of list){ // newest first
     const ge = g === v.f ? v.e : entries.get(g.id);
     if (!ge || ge.error || (v.sid && runSidOf(ge) !== v.sid)) continue;
@@ -6569,7 +6583,8 @@ async function readEntry(f){
     entries.set(f.id, got);
     const k = keyOf(f.title);
     if (k && latestFor(k) === f && Array.isArray(got.items) && runSidOf(got)) loadHistory(k);
-    if (k && latestFor(k) === f) findRun(f);
+    if (k && stoppedRun(got)) loadHistory(k); // the list from before is what is shown
+    if (k && shownFor(k) === f) findRun(f);
     if (chromeHere === null) checkChromeHere();
   } catch (err){
     entries.delete(f.id);
@@ -6577,7 +6592,7 @@ async function readEntry(f){
   }
   render();
 }
-function loadHistory(key){ files.filter(g => keyOf(g.title) === key).slice(0,7).forEach(readEntry); }
+function loadHistory(key){ resultsOf(key).slice(0,7).forEach(readEntry); } // stopped runs come on top of the 7
 
 let unwatch = null;
 function startWatch(){

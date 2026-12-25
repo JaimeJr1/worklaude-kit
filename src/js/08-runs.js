@@ -183,9 +183,9 @@ function findRun(f){
       const res = await remoteTrigger(await findClaude(), {action:"list_runs", trigger_id:trig});
       const run = runForFile(res && res.data, f);
       lsSet(RUN_OF + f.id, run ? run.url : "-");
-      if (run){ e.run_url = run.url; if (latestFor(r.key) === f && Array.isArray(e.items)) loadHistory(r.key); render(); }
+      if (run){ e.run_url = run.url; if (shownFor(r.key) === f && Array.isArray(e.items)) loadHistory(r.key); render(); }
     } catch {} // no Claude Code or no answer: the copy-and-open fallback stays, and the next start tries again
     runLookups.delete(f.id);
   });
 }
-function findRuns(){ for (const r of routines){ const f = latestFor(r.key); if (f && entries.get(f.id)) findRun(f); } }
+function findRuns(){ for (const r of routines){ const f = shownFor(r.key); if (f && entries.get(f.id)) findRun(f); } }
