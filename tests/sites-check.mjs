@@ -91,4 +91,8 @@ await check("The page that opens: this routine's environment, the listed job sit
 await check("Without a known environment there is no link to a wrong one: the steps by hand are open", async () => {
   for (const o of [{env: ""}, {env: "ccpool_123456789"}, {env: `env_"><b>x`}, {chat: false}]){ const w = world({made: true, ...o}); await w.P.findSitesEnv(R); await new Promise(r => setTimeout(r, 5)); same(w.P.sitesUrl(R), "", "link for " + JSON.stringify(o)); const h = w.P.sitesNoteHtml(R); must(/Open the routine/.test(h) && !/<details class="grp" data-grp="sites-hand"/.test(h) && !/code\?environment/.test(h), "steps for " + JSON.stringify(o)); }
 });
+await check("A stopped search deletes nothing: after a week of them the last list is still there", async () => {
+  const steps = page.slice(page.indexOf('"job-shortlist": `'), page.indexOf('"inbox-watch": `')), stop = steps.slice(steps.indexOf("job sites are blocked here"), steps.indexOf("With any other number"));
+  must(/Leave out point 2 of the FINAL STEP/.test(stop), "a stopped search still cleans up"); must(/\n2\. Then call search_files with query .*7 days ago.* and trash_file each result/.test(page), "point 2 is no longer the clean-up");
+});
 console.log(bad ? `\n${bad} failed` : "\nall passed"); process.exit(bad ? 1 : 0);
