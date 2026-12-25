@@ -10,6 +10,7 @@ import gzip
 import io
 import json
 import os
+import re
 import socket
 import sys
 import tempfile
@@ -1629,6 +1630,30 @@ class MoreLists(unittest.TestCase):
         self.assertEqual(rows("US, CA, San Diego", "US, WA, Seattle"), 2)
         self.assertEqual(rows("United States, Austin", "United States, Dallas"), 2)
         self.assertEqual(rows("Texas, Austin", "Texas, Dallas"), 2)
+
+    def test_the_page_and_the_scanner_hold_the_same_allowable_sites(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "js", "04-job-links.js"), encoding="utf-8") as f:
+            page = f.read()
+        for name, key in (("SITES_BY", "under"), ("SITES_ONE", "exactly"), ("SITES_NEVER", "never")):
+            held = re.findall(r'"([^"]+)"', re.search(r"const %s = \[(.*?)\];" % name, page).group(1))
+            self.assertEqual(sorted(held), sorted(F.ALLOWABLE[key]), name)
+
+    def test_biology_and_public_health_are_kinds_of_work_of_their_own(self):
+        F.configure({"roles": "biology and public health research internships"})
+        for title in ("Biology Intern", "Molecular Biology Co-op", "Immunology Research Intern", "Biologics Analytical Development, Intern", "Bioprocess Intern", "Genomics Intern",
+                      "Global Health Intern", "Epidemiology Intern", "Public Health Policy Internship", "Clinical Research Intern", "Oncology Lab Intern"):
+            self.assertGreater(F.role_score(title), 0, title)
+        for title in ("Environmental Health & Safety, Intern", "Cybersecurity - Healthcare, Intern", "Health and Benefits, Intern", "Category Manager Intern (Health)", "Healthcare Operations Intern",
+                      "Cell Tower Technician Intern", "Battery Cell Engineering Intern", "Marketing Intern", "Software Engineer Intern"):
+            self.assertEqual(F.role_score(title), 0, title)
+        F.configure({"roles": "public health"})
+        self.assertEqual(F.role_score("Molecular Biology Intern"), 0)
+        self.assertGreater(F.role_score("Community Health Intern"), 0)
+        F.configure({"roles": "environmental health and safety"})      # who asks for exactly that still gets it
+        self.assertGreater(F.role_score("Environmental Health & Safety Intern"), 0)
+        F.configure({"roles": "software engineering"})
+        self.assertEqual(F.role_score("Biology Intern"), 0)
+        self.assertGreater(F.role_score("Software Engineer Intern, Genomics"), 0)
 
     def test_law_is_found_by_the_words_law_firms_use(self):
         F.configure({"roles": "law internship"})

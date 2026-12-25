@@ -78,6 +78,15 @@ const CONTRACT = ["-g", "-s", "-m", "15", "--proto", "=https", "-A", "Mozilla/5.
 }
 function linkCodeOk(u){ return linkCode(() => null).linkOk(u); }
 
+// SmartRecruiters: read from the job's own page, never from the data address its robots.txt closes; a closed job there still answers 200 with all its text
+{
+  const page = (end, btn) => `<div itemscope itemtype="http://schema.org/JobPosting"><meta itemprop="validThrough" content="${end}"><h1 itemprop="title">Intern</h1>${"<p>Words of the posting.</p>".repeat(60)}</div>${btn}`, on = '<a id="st-apply" class="b" href="#">Apply</a>', off = '<button id="st-apply" class="b" disabled>Apply</button>';
+  const U = "https://jobs.smartrecruiters.com/Acme/744000000000001-intern", at = async a => { const seen = [], kept = []; const L = linkCode(u => { seen.push(u); return a; }, {keepFacts: u => kept.push(u)}); return [await L.checkLink(U), seen, kept.length]; };
+  const cases = [["open", {code: 200, body: page("2999-01-01T00:00:00.000Z", on)}, "open"], ["past its end date", {code: 200, body: page("2020-01-01T00:00:00.000Z", on)}, "dead"], ["its apply button is off", {code: 200, body: page("", off)}, "dead"],
+    ["gone", {code: 404, body: ""}, "dead"], ["refused", {code: 403, body: ""}, null], ["another page", {code: 200, body: "<p>All our jobs</p>".repeat(200)}, null], ["no apply button to go by", {code: 200, body: page("", "")}, null]];
+  for (const [name, a, want] of cases){ const [got, seen, kept] = await at(a); is("SmartRecruiters, " + name, [got, seen, kept], [want, ["https://jobs.smartrecruiters.com/Acme/744000000000001"], want === "open" ? 1 : 0]); }
+}
+
 // F13: what is opened without a press
 {
   const seen = [];

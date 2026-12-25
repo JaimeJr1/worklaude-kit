@@ -1337,6 +1337,14 @@ FAM = {
                     title=_rx(r"finance|financial|accounting|accountant|audit|tax|risk|actuar\w*|annuit\w*|underwrit\w*|investment|banking|wealth|equity research|economist")),
     "legal": dict(asks=_rx(r"law|legal|paralegal|attorneys?|litigation"), strong=None, out=True,
                   match=_rx(r"law|legal|counsel|paralegal|attorneys?|litigation|compliance"), title=_rx(r"legal|counsel|paralegal|policy|compliance")),
+    "biology": dict(
+        asks=_rx(r"biolog\w*|biotech\w*|biomedical|biochem\w*|bioinformatics|life sciences?|genetics|genomics|neuroscience|microbiolog\w*|immunolog\w*|molecular"), strong=None, out=False, telling=True,
+        title=_rx(r"\w*biolog\w*|biotech\w*|biomedical|biochem\w*|bioinformatics|bioprocess\w*|bioanalytical|biomarkers?|biostatistic\w*|biopharma\w*|life sciences?|genom\w*|genetics?|proteomics|"
+                  r"immun\w*|neuroscience|oncology|virology|vaccines?|molecular|cell (culture|therapy|line|engineering lab)|assays?|in vivo|in vitro|antibod\w+|proteins?|drug discovery|preclinical|"
+                  r"clinical (research|trials?|development|science)|wet lab|toxicology|pathology")),
+    "health": dict(
+        asks=_rx(r"(public|global|community|population) health|epidemiolog\w*|health (policy|equity|education)"), strong=None, out=False, telling=True,
+        title=_rx(r"(public|global|community|population|maternal|reproductive) health|epidemiolog\w*|health (policy|equity|education|promotion|disparities|outcomes)|public('s)? health|biostatistic\w*")),
     "science": dict(asks=None, strong=None, out=True, title=_rx(r"biolog\w*|chemist\w*|clinical|nurs\w*|pharma\w*|geolog\w*")),
     "research": dict(asks=None, strong=None, out=True, title=_rx(r"research scientist|research assistant")),
 }
@@ -1353,7 +1361,7 @@ PRESETS = {"tech": TECH, "engineering": ENGINEERING, "finance": ("banking", "mar
 ROLE_NOUNS = _rx(r"analysts?|associates?|research|strategy|sales|support|assistant")      # in titles of every field
 LOOSE_STOP = set("""analyst analysis associate manager management assistant specialist coordinator senior lead staff
 business development operations research design data product project technical general global services service systems
-system support science sciences studies public international digital strategy""".split())
+system support science sciences studies public international digital strategy health healthcare""".split())
 ROLE_STOP = set("""intern internship interns internships summer spring fall winter autumn co op coop the of and for in a an
 engineering engineer engineers job jobs role roles position positions work entry level junior part full time paid
 student students graduate new grad undergrad undergraduate program programme placement trainee or any""".split())
@@ -1401,6 +1409,7 @@ def role_score(title, cat=""):
         mine = not c.out.search(ROLE_NOUNS.sub(" ", rest))
     if c.out_soft and c.out_soft.search(t) and not strong:
         return 0
+    mine = mine or bool(fam and FAM[fam].get("telling"))      # "Public Health Policy", "Bioprocess Manufacturing": its words say enough
     if c.out and c.out.search(t) and not strong and not mine and not loose:
         if fam not in ENGINEERING or (c.out_rest and c.out_rest.search(t)):
             return 0
@@ -1624,7 +1633,7 @@ def parse_roles(text, focus=None, include=None):
         if stems and stems not in phrases:
             phrases.append(stems)
             typed.append(" ".join(words))
-        if not hits and len(words) >= 2:
+        if all(FAM[n].get("telling") for n in hits) and len(words) >= 2:      # "marine biology": other marine jobs too, lower down
             loose += [st for w, st in zip(words, stems) if len(w) >= 5 and w not in LOOSE_STOP and st not in loose]
     for item in include or []:        # exact words to look for in titles
         words = re.sub(r"[^a-z0-9+#&]", " ", str(item).lower()).split()

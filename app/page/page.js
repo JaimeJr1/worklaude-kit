@@ -515,7 +515,13 @@ async function checkLink(u, byPerson){ // byPerson: the person opened this job o
   if (m) return api(`https://${m[1]}.${m[2]}.myworkdayjobs.com/wday/cxs/${m[1]}/${m[3]}/job/${m[4]}`);
   if (/^https:\/\/[^\/?#]*\.myworkday(jobs|site)\.com\//i.test(u)) return null; // Workday's other pages are drawn by script: nothing to read
   m = /^https:\/\/(?:jobs|careers)\.smartrecruiters\.com\/([A-Za-z0-9_-]+)\/(\d{6,})/.exec(u);
-  if (m) return api(`https://api.smartrecruiters.com/v1/companies/${m[1]}/postings/${m[2]}`);
+  if (m){ // its data address is closed to scripts (robots.txt), so the job's own page is read. A closed job still shows all its text there: an end date in the past or a switched-off apply button gives it away
+    const r = await curlGet(`https://jobs.smartrecruiters.com/${m[1]}/${m[2]}`), end = (/itemprop="validThrough"\s+content="([^"]{0,40})"/.exec(r.text) || [])[1], btn = (/<[^<>]{0,400}\bid="st-apply"[^<>]{0,200}>/.exec(r.text) || [])[0];
+    if (r.code === 404 || r.code === 410) return "dead";
+    if (r.code !== 200 || !r.text.includes("schema.org/JobPosting")) return null;
+    if (Date.parse(end) < Date.now() || /\bdisabled\b/.test(btn || "")) return "dead";
+    return btn ? (keepFacts(u, r.text), "open") : null;
+  }
   m = /[?&]gh_jid=(\d+)/.exec(u); // a company's own page for a Greenhouse job: its Greenhouse board usually has the company's name
   const brand = m && (/^https:\/\/(?:[a-z0-9-]+\.)*?([a-z0-9-]+)\.(?:com|io|ai|co|org|net|dev|app|tech|co\.uk|de|fr|es|it|nl|eu)(?:[\/?#]|$)/i.exec(u) || [])[1];
   if (brand && (await api(`https://boards-api.greenhouse.io/v1/boards/${brand.toLowerCase()}/jobs/${m[1]}?pay_transparency=true`)) === "open") return "open";
