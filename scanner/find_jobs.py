@@ -369,7 +369,7 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
             raise urllib.error.URLError("a redirect was not followed: " + why)
         if getattr(_LOCAL, "robots", False) and not robots_ok(urllib.parse.urljoin(req.full_url, newurl)):
             _LOCAL.shut = True
-            raise urllib.error.URLError("a redirect was not followed: robots.txt")
+            raise urllib.error.URLError(SHUT_TEXT)
         return urllib.request.HTTPRedirectHandler.redirect_request(self, req, fp, code, msg, headers, newurl)
 
 
@@ -490,6 +490,9 @@ def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000,
             if "CERTIFICATE_VERIFY_FAILED" in str(e):
                 NET["cert"] += 1
             last = (0, str(e).encode()[:160])
+            if SHUT_TEXT in str(e):           # the site answered, with a redirect into a part that its robots.txt closes
+                NET["ok"] += 1
+                return last
             NET["blocked" if host in BLOCKED else "fail"] += 1
             MISSED[host] += 1
             return last
@@ -509,6 +512,7 @@ ROBOTS_WAIT = 5                       # seconds a robots.txt may take to start a
 ROBOTS_CAP = 512000                   # bytes of it that are read: RFC 9309 asks for at least 500 KiB
 ROBOTS_AGE = 86400
 ROBOTS = {}                           # "https://host" -> {"at": when, "rules": [[allowed, path], ...], or None when it could not be read}
+SHUT_TEXT = "the site keeps scripts away from it"
 SHUT = Counter()                      # host -> postings not opened because the site keeps scripts away from them
 _robots_wait, _robots_lock = {}, threading.Lock()
 
@@ -2061,7 +2065,7 @@ def load_sources(data_dir, allow_net=True):
 # ----------------------------------------------------------------------------- searches that return many employers at once
 # One fixed host each, asked from one thread with a pause between pages. The first refusal ends that search for the run, and
 # so does the cap. What comes back is kept with the lists (SOURCE_MAX_AGE), so a "RUN AGAIN" does not ask again.
-SEARCH_CAP = {"workable": 12, "amazon": 4, "tiktok": 1}      # requests a run, at most (Workable answered 429 after some twenty in a few minutes)
+SEARCH_CAP = {"workable": 8, "amazon": 4, "tiktok": 1}       # requests a run, at most (Workable answers 429 after some twenty in an hour)
 SEARCH_HOST = {"workable": "jobs.workable.com", "amazon": "www.amazon.jobs", "tiktok": "api.lifeattiktok.com"}
 SEARCH_PAUSE = 1.0                    # seconds between two pages
 SEARCH_REST = 1800                    # seconds before a search that was refused half way is tried again
@@ -2132,7 +2136,8 @@ def search_workable(out, until):
     """jobs.workable.com, the job search over every employer that uses Workable. It sorts by how well a posting matches and goes on
     into jobs that only mention the words, so a page with few internships in its titles is the last one read of that question."""
     places = search_places() or ["United States", "Canada", "United Kingdom"]
-    asks = [(w + " internship", place, 3) for place in places for w in CFG.search_words] + [(w, place, 5) for w in ("internship", "intern") for place in places]
+    asks = ([(w + " internship", place, 2) for place in places for w in CFG.search_words] + [("internship", place, 4) for place in places] +
+            [("intern", place, 2) for place in places])
     seen, asked = set(), 0
     for query, place, pages in asks:
         token = ""
@@ -2337,6 +2342,8 @@ NO_SPONSOR = [re.compile(p) for p in (
     r"not eligible for[^.;]{0,60}?sponsorship",
     r"sponsorship[^.;]{0,60}?\b(unavailable|not\s+(be\s+)?(available|offered|provided|supported|possible))",
     r"\bno (visa |immigration |employment |work )?sponsorship",
+    r"\bnot a (position|role|job|posting)\b[^.;]{0,40}?sponsorship",
+    r"\b(visas?|sponsorship)\b[^.;]{0,160}?\bnot (be )?eligible (for hire|to apply|for (this|the) (role|position|internship|job))",
     r"\bno\s+(cpt|opt|f-?1|h-?1b)\b",
     r"\b(cpt|opt|f-?1)\b[^.;]{0,60}?(not (be )?(accepted|eligible|supported|considered)|ineligible)",
     r"(permanent(ly)?|unrestricted)\s+(work\s+)?(authori[sz]ation|authori[sz]ed|right to work)",
@@ -2570,9 +2577,6 @@ def near_employer(a, b):
 def seg(x):
     """A piece of a link's path, safe to put in another link."""
     return urllib.parse.quote(x, safe="%")
-
-
-SHUT_TEXT = "the site keeps scripts away from it"
 
 
 def read_posting(r):
@@ -3168,8 +3172,8 @@ def build_queue(recs, flags, log, state):
     fl = defaultdict(list)
     for nc, toks, flag in flags:
         fl[nc].append((frozenset(toks), flag))
-    merged, by_role = {}, {}
-    order = {"simplify": 0, "tracker05": 1, "sifter": 1, "thebargon": 1, "boards": 2, "amazon": 2, "tiktok": 2, "workable": 2, "cooper": 3, "zshah": 4, "speedy": 5, "speedy_intl": 5,
+    merged, by_role, at_place = {}, {}, defaultdict(list)
+    order = {"simplify": 0, "tracker05": 1, "sifter": 1, "thebargon": 1, "boards": 2, "amazon": 2, "tiktok": 2, "workable": 9, "cooper": 3, "zshah": 4, "speedy": 5, "speedy_intl": 5,
              "speedy_ai": 5, "speedy_ai_intl": 5, "coawp": 5, "coawp_ca": 5, "wiks": 5, "applyguy": 6}
     COVER["fits"] = COVER["open"] = 0
 
@@ -3188,11 +3192,14 @@ def build_queue(recs, flags, log, state):
             key = jobkey(r["url"])
             nc = norm_company(r["company"])
             toks = title_tokens(r["title"])
-            role_key = (nc.replace(" ", ""), toks, (place_key(r["locs"][0]) if r["locs"] else ""))
+            spot = (nc.replace(" ", ""), place_key(r["locs"][0]) if r["locs"] else "")
+            role_key = (spot[0], toks, spot[1])
         except Exception:
             funnel["a row that could not be read"] += 1
             continue
         hit = merged.get(key) or by_role.get(role_key)
+        if not hit and r["src"] == ["workable"]:      # its links share no id with an employer's own Workable page: a title that differs by one word is the same job
+            hit = next((x for x in at_place[spot] if len(toks & x["toks"]) >= 2 and len(toks ^ x["toks"]) <= 1 and x["src"] != ["workable"]), None)
         if hit:
             hit["src"] = sorted(set(hit["src"]) | set(r["src"]))
             for field in ("posted", "classes"):
@@ -3204,6 +3211,7 @@ def build_queue(recs, flags, log, state):
         r = dict(r, key=key, nc=nc, toks=toks)
         merged[key] = r
         by_role[role_key] = r
+        at_place[spot].append(r)
     queue = []
     shown = state.get("shown", {})
     mem = state.get("mem") or {}

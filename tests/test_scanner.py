@@ -40,6 +40,8 @@ NO_SPONSORSHIP = [
     "We do not accept CPT or OPT for this position.",
     "Candidates must have permanent work authorization in the US.",
     "Sponsorship is not available for this role.",
+    "This is not a position for which sponsorship will be provided.",
+    "Individuals with temporary visas such as F-1 or H-1, or who need sponsorship now or in the future, are not eligible for hire.",
 ]
 CITIZENS_ONLY = [
     "US citizenship is required for this position.",
@@ -1828,7 +1830,9 @@ class Robots(unittest.TestCase):
             with mock.patch.dict(os.environ, env, clear=True):
                 base = "http://127.0.0.1:%d" % server.server_address[1]
                 self.assertEqual(F.visit(base + "/fine", tries=1)[0], 200)
+                F.MISSED.clear()
                 self.assertNotEqual(F.visit(base + "/go", tries=1)[0], 200)
+                self.assertFalse(F.MISSED)                                     # it did answer
             self.assertEqual(Site.seen, ["/robots.txt", "/fine", "/go"])
         finally:
             F.ALLOW_TEST_HOST = None
@@ -2110,6 +2114,14 @@ class Searches(unittest.TestCase):
         text, items = self.scan()
         self.assertEqual(sorted(x["company"] for x in items), ["Amazon", "Shop 0", "Shop 2", "TikTok"], text)       # Shop 1's own page says closed (the stand-in has none)
         self.assertIn("Open: yes (Amazon search", text)                                                              # the search's text saved a request for the list's row
+
+    def test_one_word_more_in_a_title_is_the_same_workable_job(self):
+        self.lists = [("Shop 1", "Quantum Software Intern", "Austin, TX", "https://apply.workable.com/shop1/j/ABCDEF/")]
+        self.workable = lambda query, page: ([workable_job(1, title="Summer 2027 Internship - Quantum Software (QSW)"), workable_job(1, id="b", title="Quantum Software Photonics Lab Intern",
+                                              url="https://jobs.workable.com/view/zz/x")], "")
+        self.amazon = self.tiktok = lambda _x: []
+        text, items = self.scan(dict(self.PERSON, roles="quantum internship"))
+        self.assertIn("Unique postings found: 2", text)
 
     def test_it_is_polite(self):
         def page(query, token):
