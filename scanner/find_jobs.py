@@ -5,13 +5,14 @@ find_jobs.py - internship scanner for Workamigo (Python 3.8 or newer, standard l
 Runs the same on macOS, Windows and Linux.
 
 Every run:
-  1. Downloads the public internship lists kept on GitHub that serve the kind of work you asked for and, a
-     part each run, sweeps the Greenhouse / Lever / Ashby job boards of the companies you named ("companies"
-     in the settings) and of the companies those lists and your application log mention.
+  1. Downloads the public internship lists kept on GitHub that serve the kind of work and the places you asked
+     for, searches Workable, Amazon and TikTok (each one page after another, a few requests in all) and, a part
+     each run, sweeps the Greenhouse / Lever / Ashby job boards of the companies you named ("companies" in the
+     settings) and of the companies those lists and your application log mention.
   2. Keeps the internships that fit your settings (roles, term, places) and removes everything already in
      your application log, turned down before, or shown in the last 14 days.
-  3. Checks each posting through its job board's public API: still open? Then reads its sponsorship,
-     citizenship, degree-level and graduation wording against what you said about yourself.
+  3. Checks each posting through its job board's public API or its own page: still open? Then reads its
+     sponsorship, citizenship, degree-level and graduation wording against what you said about yourself.
   4. Prints the next batch, with the proof for each posting.
 
 Settings: a JSON file, by default scanner-settings.json next to this script (scanner-settings.example.json
@@ -37,9 +38,18 @@ line of the last run from that file (an empty or missing file is fine) and print
 
 If it prints "RUN AGAIN", run the same command again: it continues where it stopped.
 If it prints "NO NETWORK", it could not reach the lists or the job boards; it still prints what it checked earlier.
+If it prints "SITES TO ALLOW", the computer it runs on (a cloud) does not let it connect to those job sites. The
+line holds each site and how many jobs that fit you could not be checked there.
 
 It only reads public pages. It never signs in, and it never tries to get past a bot check: a site that
-refuses is left alone for the rest of the run and its postings are marked for a person to open.
+refuses is left alone for the rest of the run and its postings are marked for a person to open. It reads a job
+site's robots.txt first and does not open what that keeps from scripts.
+
+The lists are other people's work. Two of them are published under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/), which asks to name them where they are used:
+  Coawp    https://github.com/coawp-com/US-Internships-2027 and https://github.com/coawp-com/Canadian-Internships-2027
+  wiks-sq  https://github.com/wiks-sq/europe-tech-internships-2027
+Only their rows with a link to a known job board are used, with the titles and places shortened to one line.
 """
 import argparse
 import csv
@@ -104,9 +114,8 @@ def sources_for(year, kinds=(), tech=True, regs=None):
     it was added. A list that is not there (yet, or any more) is skipped. regs: the regions the person's places lie in (us, uk,
     eu, ca, other), or None when they name none: a list of one country's jobs is left out only when that is sure.
 
-    Two of them ask to be named where they are used (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/):
-      coawp, coawp_ca   Coawp, https://github.com/coawp-com/US-Internships-2027 and /Canadian-Internships-2027
-      wiks              wiks-sq, https://github.com/wiks-sq/europe-tech-internships-2027"""
+    coawp and coawp_ca are by Coawp (https://github.com/coawp-com) and wiks is by wiks-sq (https://github.com/wiks-sq), all
+    CC BY 4.0: see the top of this file."""
     y, before = str(year), str(year - 1)
     kinds = set(kinds)
     where = lambda *names: regs is None or bool(set(regs) & set(names))
@@ -469,8 +478,8 @@ def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000,
         except urllib.error.HTTPError as e:
             e.close()
             last = (e.code, b"")
-            if host != GITHUB:
-                OPENED.add(host)              # it refused or has no such page, but it could be reached
+            if host != GITHUB and p.scheme == "https":
+                OPENED.add(host)              # it refused or has no such page, but it could be reached (on http a proxy may be the one answering)
             if e.code in (429, 500, 502, 503, 504) and i + 1 < tries:
                 time.sleep(_wait_for(e, i))
                 continue
@@ -622,7 +631,7 @@ def site_rules(site):
 
 
 def robots_ok(url):
-    """True when the site lets this script read that address."""
+    """True when the site lets this script read that address, False when it does not, None when its rules could not be read."""
     p = url_parts(url)
     host = url_host(p)
     if host in ROBOTS_EXEMPT:
@@ -633,7 +642,7 @@ def robots_ok(url):
         return True                           # fetch() itself says no
     rules = site_rules("%s://%s" % (p.scheme, p.netloc.lower()))
     if rules is None:
-        return host in BLOCKED                # the network refused: let fetch() say so
+        return True if host in BLOCKED else None      # the network refused: let fetch() say so
     return robots_allow(rules, p.path + ("?" + p.query if p.query else ""))
 
 
@@ -641,9 +650,10 @@ def visit(url, also=(), **how):
     """fetch() for an address on a job site: only when its robots.txt lets this script read it, and every address in `also`.
     Returns (0, ...) when it does not."""
     for one in (url,) + tuple(also):
-        if not robots_ok(one):
-            _LOCAL.shut = True
-            return 0, b"the site keeps scripts away from that page"
+        ok = robots_ok(one)
+        if not ok:
+            _LOCAL.shut = getattr(_LOCAL, "shut", False) or ok is False
+            return 0, b"not opened: robots.txt"
     _LOCAL.robots = True                      # so that a redirect is held to the same rules
     try:
         return fetch(url, **how)
@@ -866,7 +876,9 @@ def _word(v):
     return v if re.fullmatch(r"[A-Za-z0-9]{1,40}", v or "") else ""
 
 
-def jobkey(url):
+def jobkey(url, plain_too=False):
+    """What stands for one posting, whichever of its links a list holds. plain_too: the way versions before December 2026 wrote
+    the key of an Amazon, TikTok or Workable-search link, so that what they showed is not shown again."""
     p = url_parts(url)
     h = url_host(p)
     host = p.netloc.lower().replace("www.", "")
@@ -889,11 +901,13 @@ def jobkey(url):
             return "wd:%s:%s" % (h.split(".")[0], re.sub(r"-\d+$", "", left[-1].rsplit("_", 1)[-1]).lower())
     if host_is(h, "smartrecruiters.com") and len(parts) >= 2 and _word(parts[1].split("-")[0]):
         return "sr:" + parts[1].split("-")[0]
-    if h == "jobs.workable.com" and parts[:1] == ["view"] and len(parts) > 1 and _word(parts[1]):
+    if plain_too:
+        pass
+    elif h == "jobs.workable.com" and parts[:1] == ["view"] and len(parts) > 1 and _word(parts[1]):
         return "wkv:" + parts[1]
-    if host_is(h, "amazon.jobs") and "jobs" in parts and _digits(parts[parts.index("jobs") + 1] if parts.index("jobs") + 1 < len(parts) else ""):
+    elif host_is(h, "amazon.jobs") and "jobs" in parts and _digits(parts[parts.index("jobs") + 1] if parts.index("jobs") + 1 < len(parts) else ""):
         return "amzn:" + parts[parts.index("jobs") + 1]
-    if h in ("lifeattiktok.com", "www.lifeattiktok.com") and parts[:1] == ["search"] and _digits(parts[1] if len(parts) > 1 else ""):
+    elif h in ("lifeattiktok.com", "www.lifeattiktok.com") and parts[:1] == ["search"] and _digits(parts[1] if len(parts) > 1 else ""):
         return "tt:" + parts[1]
     if host_is(h, "workable.com") and "j" in parts and parts.index("j") + 1 < len(parts) and _word(parts[parts.index("j") + 1]):
         return "wk:" + parts[parts.index("j") + 1].lower()
@@ -3274,10 +3288,11 @@ def build_queue(recs, flags, log, state):
             funnel["already in your log"] += 1; return
         if any(co_match(dc, r["nc"]) and same_role(dt, r["toks"]) for dc, dt, _l in log["dislikes"]):
             funnel["you turned it down"] += 1; return
-        h = short_hash(r["key"])
-        if h in done:
+        names = [r["key"]] + ([jobkey(r["url"], plain_too=True)] if r["key"].startswith(("amzn:", "tt:", "wkv:")) else [])
+        hashes = [short_hash(k) for k in names]
+        if any(h in done for h in hashes):
             funnel["applied to or turned down before"] += 1; return
-        sh = shown.get(r["key"]) or ({"t": mem[h]} if h in mem else None)
+        sh = next((shown[k] for k in names if k in shown), None) or next(({"t": mem[h]} for h in hashes if h in mem), None)
         if sh and (NOW - sh.get("t", 0)) < SHOWN_DAYS * 86400:
             funnel["shown in the last %d days" % SHOWN_DAYS] += 1; return
         log_kind = next((k for co, k in log["kinds"].items() if co_match(co, r["nc"])), "")

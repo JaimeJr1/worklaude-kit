@@ -1782,6 +1782,7 @@ class Robots(unittest.TestCase):
         for status, want in ((404, True), (410, True), (403, True), (401, True), (500, None), (503, None), (429, None), (0, None)):
             outs, asked = self.visit({site + "/robots.txt": (status, b""), site + "/jobs/1": self.PAGE}, [site + "/jobs/1"])
             self.assertIs(outs[0]["open"], want, status)
+            self.assertNotIn("scripts", outs[0]["via"])                                       # it did not say so: it said nothing
             self.assertEqual(len(asked), 2 if want else 1, status)
 
     def test_meta_is_never_read(self):
@@ -2114,6 +2115,19 @@ class Searches(unittest.TestCase):
         text, items = self.scan()
         self.assertEqual(sorted(x["company"] for x in items), ["Amazon", "Shop 0", "Shop 2", "TikTok"], text)       # Shop 1's own page says closed (the stand-in has none)
         self.assertIn("Open: yes (Amazon search", text)                                                              # the search's text saved a request for the list's row
+
+    def test_what_an_older_version_showed_is_not_shown_again(self):
+        url = "https://amazon.jobs/en/jobs/10000009/marketing-intern"
+        self.assertEqual(F.jobkey(url, plain_too=True), "url:amazon.jobs/en/jobs/10000009/marketing-intern")        # the key as it was written then
+        self.lists = [("Amazon", "Marketing Intern", "Dallas, TX", url)]
+        os.makedirs(os.path.join(self.tmp.name, "d"))
+        F.save_json(os.path.join(self.tmp.name, "d", "state.json"), {"shown": {"url:amazon.jobs/en/jobs/10000009/marketing-intern": {"t": F.NOW - 86400, "b": "x"}}})
+        _text, items = self.scan()
+        self.assertFalse([x for x in items if "10000009" in x["url"]])
+        memory = os.path.join(self.tmp.name, "m.txt")
+        F.write_text(memory, F.write_memory({"done": [F.short_hash("url:lifeattiktok.com/search/7710030288166422789")]}))
+        text, _items = self.scan(None, "--redo", "--memory", memory)
+        self.assertIn("applied to or turned down before 1", text)
 
     def test_one_word_more_in_a_title_is_the_same_workable_job(self):
         self.lists = [("Shop 1", "Quantum Software Intern", "Austin, TX", "https://apply.workable.com/shop1/j/ABCDEF/")]
