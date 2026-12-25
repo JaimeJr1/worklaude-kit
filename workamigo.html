@@ -1387,14 +1387,18 @@ async function findSitesEnv(r){ // asked in Claude each time: the person may hav
 const sitesWait = r => sitesEnv.get(r.key) === "busy" || (!sitesEnv.has(r.key) && canChat() && (access === null || access === "granted")); // its environment is being looked up, or will be in a moment
 const grp = (id, name, html) => `<details class="grp" data-grp="${id}"${openGrp.has(id) ? " open" : ""}><summary><b>${name}</b></summary><div class="grpbody">${html}</div></details>`;
 const sitesList = (l = SITES_ASK) => `<p class="said">${l.join("<br>")}</p>`;
+function sitesHand(r){ // the list to copy: the job sites, and the addresses outside them that Claude would be asked for (Amazon, Apple...) or that are suggested now
+  const open = h => JOB_SITES.some(d => h.endsWith(d.slice(1)));
+  return [...JOB_SITES, ...new Set([...SITES_ASK, ...((sitesMore(r) || {}).list || []).map(x => x[0])].filter(h => !open(h)))];
+}
 function sitesByHand(r){
   return `<ol class="steps"><li>Press <b>Open the routine</b>. On its page, open the menu next to its name and choose <b>Edit</b>.</li>
       <li>Under Trigger, click the cloud icon with your environment's name (for example Default). Not there? Look under Advanced settings, then General.</li>
       <li>Hover over that environment in the list and click the settings icon on its right.</li>
       <li>Under Network access, choose <b>Limited</b> and keep <b>Allow package managers</b> ticked. Press <b>Copy the job sites</b> here and add them to <b>Allowed domains</b>.</li>
       <li>Press <b>Save changes</b>, then close the Edit box and come back here.</li></ol>
-    ${sitesCopied === "failed" ? sitesList(JOB_SITES) : ""}
-    <div class="links">${r.url ? claudeLink(r.url, "Open the routine", "btn") : ""}<button type="button" class="btn" data-act="copysites">${sitesCopied === "ok" ? "Copied" : "Copy the job sites"}</button></div>`;
+    ${sitesCopied === "failed" ? sitesList(sitesHand(r)) : ""}
+    <div class="links">${r.url ? claudeLink(r.url, "Open the routine", "btn") : ""}<button type="button" class="btn" data-act="copysites" data-key="${esc(r.key)}">${sitesCopied === "ok" ? "Copied" : "Copy the job sites"}</button></div>`;
 }
 function sitesNoteHtml(r, brief){ // brief: there are jobs to pick under it, so it is one line and its buttons, and the rest opens on a press
   const ask = sitesAsk(r), n = SITES_ASK.length, key = esc(r.key), said = sitesErr ? `<p class="err-msg">${esc(sitesErr)}</p>` : "", off = sitesBusy ? " disabled" : "";
@@ -1411,11 +1415,11 @@ function sitesNoteHtml(r, brief){ // brief: there are jobs to pick under it, so 
   const buttons = `<div class="links">${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">Allow job sites</a>` : wait ? `<button type="button" class="btn primary" disabled>Allow job sites</button>` : brief && r.url ? claudeLink(r.url, "Open the routine", "btn primary") : ""}<button type="button" class="btn" data-act="sitesdone" data-key="${key}"${off}>${go}</button><button type="button" class="textbtn" data-act="siteswithout" data-key="${key}"${off}>Search without them</button></div>`;
   if (brief) return `<div class="note sites"><p><b>${sitesOkAt(r) ? "Job sites are still blocked." : "The last search couldn't open job sites."}</b> Allow them for the next one.</p>${said}
     ${buttons}
-    ${grp("sites-how", "How to allow them", `${steps}${url || wait ? `<p><b>The ${n} addresses</b></p>${sitesList()}<p><b>Do it by hand instead</b> (this also allows Workday and more)</p>${sitesByHand(r)}` : `<p><b>The ${JOB_SITES.length} job sites</b></p>${sitesList(JOB_SITES)}`}`)}</div>`;
+    ${grp("sites-how", "How to allow them", `${steps}${url || wait ? `<p><b>The ${n} addresses</b></p>${sitesList()}<p><b>Do it by hand instead</b> (this also allows Workday and more)</p>${sitesByHand(r)}` : `<p><b>The ${sitesHand(r).length} job sites</b></p>${sitesList(sitesHand(r))}`}`)}</div>`;
   return `<div class="note sites"><p>${top}</p>
     ${steps}${said}
     ${buttons}
-    ${url || wait ? grp("sites-list", `The ${n} addresses`, sitesList()) + grp("sites-hand", "Do it by hand instead (this also allows Workday and more)", sitesByHand(r)) : grp("sites-list", `The ${JOB_SITES.length} job sites`, sitesList(JOB_SITES))}</div>`;
+    ${url || wait ? grp("sites-list", `The ${n} addresses`, sitesList()) + grp("sites-hand", "Do it by hand instead (this also allows Workday and more)", sitesByHand(r)) : grp("sites-list", `The ${sitesHand(r).length} job sites`, sitesList(sitesHand(r)))}</div>`;
 }
 // Job sites that THIS person's jobs were on and the cloud refused: the scanner names them (its line "- SITES TO ALLOW:") and the routine
 // copies them into the result as "sites": {host: how many jobs}. That is text from a run that read strangers' pages, so only a host that
@@ -1455,9 +1459,9 @@ function sitesMoreHtml(r){
   if (!sitesEnv.has(r.key)) setTimeout(() => findSitesEnv(r), 0);
   const word = plural(n, "site"), jobs = plural(m.jobs, "job");
   const go = url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener" data-act="sitesmore" data-key="${key}">Allow ${n === 1 ? "this site" : "these " + word}</a>` : wait ? `<button type="button" class="btn primary" disabled>Allow ${n === 1 ? "this site" : "these " + word}</button>` : r.url ? claudeLink(r.url, "Open the routine", "btn primary") : "";
-  return `<div class="note sites more"><p><b>${m.still ? `${jobs} ${m.jobs === 1 ? "is" : "are"} still on ${word} Claude can't open.` : `${jobs} ${m.jobs === 1 ? "is" : "are"} on ${word} Claude can't open yet.`}</b> Allow ${n === 1 ? "it" : "them"} and your next search can check ${m.jobs === 1 ? "it" : "them"}. Nothing changes for this list.</p>
+  return `<div class="note sites more"><p><b>${m.still ? `${jobs} that ${m.jobs === 1 ? "fits you is" : "fit you are"} still on ${word} Claude can't open.` : `${jobs} that ${m.jobs === 1 ? "fits you is" : "fit you are"} on ${word} Claude can't open yet.`}</b> Allow ${n === 1 ? "it" : "them"} and your next search can check ${m.jobs === 1 ? "it" : "them"}. Nothing changes for this list.</p>
     <div class="links">${go}<button type="button" class="textbtn" data-act="sitesnot" data-key="${key}">Not now</button></div>
-    ${grp("sites-more", "The sites and how to allow them by hand", `<p class="said">${m.list.map(([h, c]) => `${esc(h)} · ${plural(c, "job")}`).join("<br>")}</p><p>Press <b>Allow these</b> and send the message in Claude, then accept its card. Or by hand:</p>${sitesByHand(r)}`)}</div>`;
+    ${grp("sites-more", "The sites and how to allow them by hand", `<p class="said">${m.list.map(([h, c]) => `${esc(h)} · ${plural(c, "job")}`).join("<br>")}</p><p>${go ? "Press the button above, send the message in Claude and accept the change it shows. " : ""}By hand, the list you copy holds these and all the other job sites:</p>${sitesByHand(r)}`)}</div>`;
 }
 function sitesMoreSay(key, how){ // "go": they were sent to Claude; "not": not now. Both are remembered per host, so only a new host brings it back
   const r = routines.find(x => x.key === key), m = r && sitesMore(r); if (!m) return;
@@ -6602,7 +6606,7 @@ document.addEventListener("click", async ev => {
     if (act === "sitesmore") return void setTimeout(() => sitesMoreSay(key, "go"), 0); // after the link has opened: a page drawn again in the click would lose it
     if (act === "sitesnot") return sitesMoreSay(key, "not");
     if (act === "copysites"){ // the list is shown instead when the clipboard isn't allowed
-      try { await navigator.clipboard.writeText(JOB_SITES.join("\n")); sitesCopied = "ok"; setTimeout(() => { if (sitesCopied === "ok"){ sitesCopied = ""; render(); } }, 2500); }
+      try { await navigator.clipboard.writeText(sitesHand(routines.find(x => x.key === key) || {}).join("\n")); sitesCopied = "ok"; setTimeout(() => { if (sitesCopied === "ok"){ sitesCopied = ""; render(); } }, 2500); }
       catch { sitesCopied = "failed"; }
       return render();
     }

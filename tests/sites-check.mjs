@@ -12,7 +12,7 @@ const must = (ok, msg) => { if (!ok) throw new Error(msg); };
 const same = (a, b, msg) => must(JSON.stringify(a) === JSON.stringify(b), `${msg}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`);
 const sites = page.slice(page.indexOf("\nconst JOB_SITES = ["), page.indexOf("\n}\n", page.indexOf("\nasync function sitesGo(")) + 3);
 const CODE = ["let access = 'granted';", piece("const normQ = "), sites, piece("const RUN_GAP = "), piece("function runLock(r, now = Date.now()){"), piece("const lockNote = "), piece("async function runNow(key){"),
-  "return {JOB_SITES, SITES_ASK, sitesSeen, sitesMore, sitesMoreHtml, sitesMoreMsg, sitesMoreSay, suggestedShortlist, SITES_Q, SITES_MSG, sitesAsk, sitesUrl, findSitesEnv, sitesNoteHtml, sitesSay, sitesGo, blockedShortlist, runLock, lockNote, runNow, answers: () => answers, off: () => { access = 'denied'; }};"].join("\n");
+  "return {JOB_SITES, SITES_ASK, sitesHand: typeof sitesHand === 'function' ? sitesHand : () => JOB_SITES, sitesSeen, sitesMore, sitesMoreHtml, sitesMoreMsg, sitesMoreSay, suggestedShortlist, SITES_Q, SITES_MSG, sitesAsk, sitesUrl, findSitesEnv, sitesNoteHtml, sitesSay, sitesGo, blockedShortlist, runLock, lockNote, runNow, answers: () => answers, off: () => { access = 'denied'; }};"].join("\n");
 const R = {key: "job-shortlist", name: "Daily job shortlist", action: "fill", url: "https://claude.ai/code/routines/trig_7"}, NEWS = {key: "news", name: "News", url: "https://claude.ai/code/routines/trig_8"};
 const MIN = 6e4;
 const CONTRACT_ASK = "boards-api.greenhouse.io job-boards.greenhouse.io boards.greenhouse.io job-boards.eu.greenhouse.io api.lever.co api.eu.lever.co jobs.lever.co jobs.eu.lever.co api.ashbyhq.com jobs.ashbyhq.com jobs.smartrecruiters.com apply.workable.com jobs.workable.com ats.rippling.com www.amazon.jobs lifeattiktok.com api.lifeattiktok.com jobs.apple.com".split(" ");
@@ -94,6 +94,12 @@ await check("Claude tests the connection every time, also when nothing had to ch
   must(at("change nothing and tell me so") < at("also when nothing had to change") && at("also when nothing had to change") < at("curl -s"), "the test only follows a change"); must(!/Do nothing else/.test(m.slice(0, at("curl -s"))), "it is told to stop before the test");
   for (const h of ["boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com"]) must(w_ask.includes(h) && m.indexOf(h, at("Run: ")) > 0, "not tested: " + h); must(at("Job sites are open. Go back to Workamigo and press Done.") > at("curl -s"), "it doesn't say what comes next");
 });
+await check("The list copied for doing it by hand opens every site Claude would be asked for, and the suggested ones", async () => {
+  const opens = (list, h) => list.some(d => d === h || (d.startsWith("*.") && h.endsWith(d.slice(1)))), w = world({results: [{ago: 5, items: JOB, sites: {"careers.nintendo.com": 4, "nvidia.wd5.myworkdayjobs.com": 2, "hctz.fa.us2.oraclecloud.com": 1}}]});
+  const by = w.P.sitesHand(R); for (const h of [...w.P.SITES_ASK, "careers.nintendo.com", "nvidia.wd5.myworkdayjobs.com", "hctz.fa.us2.oraclecloud.com"]) must(opens(by, h), "by hand leaves this shut: " + h);
+  must(w.P.JOB_SITES.every(d => by.includes(d)) && new Set(by).size === by.length && !by.includes("nvidia.wd5.myworkdayjobs.com"), "not the whole list, or twice"); must(/data-act="copysites" data-key="/.test(w.P.sitesMoreHtml(R)), "the button doesn't say for which routine");
+  const evil = world({results: [{ago: 5, sites: {"evil.com": 9}}]}); must(!evil.P.sitesHand(R).some(h => /evil/.test(h)), "a stranger's site in the copied list");
+});
 await check("With jobs on screen the card is one line and its buttons; everything else opens on a press", async () => {
   const w = world({results: [{ago: 5, blocked: true, items: JOB}]}); await w.P.findSitesEnv(R); await new Promise(r => setTimeout(r, 5)); const h = w.P.sitesNoteHtml(R, true), out = h.replace(/<details[\s\S]*<\/details>/, "");
   must(!/<li>|<ol/.test(out) && out.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").length < 140, "still long: " + out.replace(/<[^>]*>/g, "")); same((h.match(/<details/g) || []).length, 1, "folds");
@@ -120,14 +126,14 @@ await check("A hostile 'sites' is believed in part: only allowable hosts, whole 
 });
 await check("The suggestion shows one small note with the numbers, escaped, and the card for blocked sites never beside it", async () => {
   const w = world({results: [DONE]}); same(w.P.suggestedShortlist(), R, "who"); await w.P.findSitesEnv(R); await new Promise(r => setTimeout(r, 5)); const h = w.P.sitesMoreHtml(R), t = flat(h);
-  must(/12 jobs are on 3 sites Claude can't open yet/.test(t) && /Allow these 3 sites/.test(t) && /Not now/.test(t) && /next search/.test(t), "words: " + t.slice(0, 300)); same((h.match(/<details/g) || []).length, 1, "one fold"); must(!/<details[^>]* open/.test(h), "the fold is open by itself");
+  must(/12 jobs that fit you are on 3 sites Claude can't open yet/.test(t) && /Allow these 3 sites/.test(t) && /Not now/.test(t) && /next search/.test(t), "words: " + t.slice(0, 300)); same((h.match(/<details/g) || []).length, 1, "one fold"); must(!/<details[^>]* open/.test(h), "the fold is open by itself");
   const inside = h.match(/<details[\s\S]*<\/details>/)[0]; for (const [x, n] of Object.entries(SITES3)) must(inside.includes(x + " · " + (n === 1 ? "1 job" : n + " jobs")), "the fold lacks " + x); must(/Open the routine/.test(inside), "no way by hand");
   const out = h.replace(/<details[\s\S]*<\/details>/, ""); must(out.replace(/<[^>]*>/g, "").length < 260, "too long for a small note"); must(!/<ol/.test(out), "steps outside the fold");
-  same(w.P.sitesMoreHtml(NEWS), "", "another routine"); const one = world({results: [{ago: 5, sites: {"jobs.lever.co": 1}}]}); must(/1 job is on 1 site Claude can't open yet/.test(flat(one.P.sitesMoreHtml(R))) && /Allow this site/.test(flat(one.P.sitesMoreHtml(R))), "one site, one job");
+  same(w.P.sitesMoreHtml(NEWS), "", "another routine"); const one = world({results: [{ago: 5, sites: {"jobs.lever.co": 1}}]}); must(/1 job that fits you is on 1 site Claude can't open yet/.test(flat(one.P.sitesMoreHtml(R))) && /Allow this site/.test(flat(one.P.sitesMoreHtml(R))), "one site, one job");
   const b = world({results: [{ago: 5, blocked: true, items: JOB, sites: SITES3}]}); same([b.P.sitesMore(R), b.P.suggestedShortlist()], [null, null], "a blocked result suggests nothing"); must(/data-act="sitesdone"/.test(b.P.sitesNoteHtml(R)), "the card is there");
   const f = world({made: true, results: []}); same(f.P.suggestedShortlist(), null, "no result"); for (const o of [[{ago: 5, sites: {}}], [{ago: 5}], [{ago: 5, sites: {"evil.com": 4}}], [{ago: 5, sites: []}]]) same(world({results: o}).P.suggestedShortlist(), null, "no valid host " + JSON.stringify(o));
   same(world({results: [{ago: 5}, {ago: 50, sites: SITES3}]}).P.suggestedShortlist(), null, "only the newest result counts");
-  const evil = world({results: [{ago: 5, sites: {'x"><img src=x onerror=1>.lever.co': 3, "jobs.lever.co": 2}}]}); const eh = evil.P.sitesMoreHtml(R); must(!/<img|onerror/.test(eh) && /2 jobs are on 1 site/.test(flat(eh)), "markup got through");
+  const evil = world({results: [{ago: 5, sites: {'x"><img src=x onerror=1>.lever.co': 3, "jobs.lever.co": 2}}]}); const eh = evil.P.sitesMoreHtml(R); must(!/<img|onerror/.test(eh) && /2 jobs that fit you are on 1 site/.test(flat(eh)), "markup got through");
 });
 await check("It never holds back a search and never starts one", async () => {
   const w = world({results: [DONE], ran: 20}); same([w.P.sitesAsk(R), w.why()], ["", "gap"], "the 30 minutes only"); const w2 = world({results: [DONE]}); same(w2.why(), "", "free"); await w2.P.runNow(R.key); same(w2.runs(), 1, "it ran as always");
@@ -147,12 +153,12 @@ await check("The message names exactly these hosts, tests each one, and tells th
 });
 await check("Not now is remembered per host: the same hosts stay quiet, a new one brings it back, alone", async () => {
   const w = world({results: [DONE]}); w.P.sitesMoreSay(R.key, "not"); same(w.P.suggestedShortlist(), null, "after Not now"); same(Object.keys(JSON.parse(w.store.get("sitesno:" + R.key))).sort(), Object.keys(SITES3).sort(), "what is kept");
-  w.put({ago: 0, items: JOB, sites: {...SITES3, "jobs.lever.co": 2}}); same(w.P.sitesMore(R).list, [["jobs.lever.co", 2]], "only the new host"); must(/2 jobs are on 1 site/.test(flat(w.P.sitesMoreHtml(R))), "the new note"); w.put({ago: 0, items: JOB, sites: SITES3}); same(w.P.suggestedShortlist(), null, "the old ones stay quiet");
+  w.put({ago: 0, items: JOB, sites: {...SITES3, "jobs.lever.co": 2}}); same(w.P.sitesMore(R).list, [["jobs.lever.co", 2]], "only the new host"); must(/2 jobs that fit you are on 1 site/.test(flat(w.P.sitesMoreHtml(R))), "the new note"); w.put({ago: 0, items: JOB, sites: SITES3}); same(w.P.suggestedShortlist(), null, "the old ones stay quiet");
   const bad = world({results: [DONE], saved: []}); bad.store.set("sitesno:" + R.key, "{{not json"); same(bad.P.suggestedShortlist(), R, "a broken memory only means it asks again"); bad.store.set("sitesno:" + R.key, "[1,2]"); same(bad.P.suggestedShortlist(), R, "a memory of the wrong kind");
 });
 await check("After Allow these it doesn't nag: hidden until a newer result still names a host, and then it says it is still blocked", async () => {
   const w = world({results: [DONE]}); w.P.sitesMoreSay(R.key, "go"); same(w.P.suggestedShortlist(), null, "right after"); same(w.calls.filter(c => c === "run").length, 0, "no search");
-  w.put({ago: -1, items: JOB, sites: {"jobs.apple.com": 3}}); const m = w.P.sitesMore(R); same([m.list, m.still], [[["jobs.apple.com", 3]], true], "a newer result still names a host"); must(/3 jobs are still on 1 site Claude can't open/.test(flat(w.P.sitesMoreHtml(R))), "still blocked: " + flat(w.P.sitesMoreHtml(R)).slice(0, 200));
+  w.put({ago: -1, items: JOB, sites: {"jobs.apple.com": 3}}); const m = w.P.sitesMore(R); same([m.list, m.still], [[["jobs.apple.com", 3]], true], "a newer result still names a host"); must(/3 jobs that fit you are still on 1 site Claude can't open/.test(flat(w.P.sitesMoreHtml(R))), "still blocked: " + flat(w.P.sitesMoreHtml(R)).slice(0, 200));
   w.put({ago: -2, items: JOB, sites: {...SITES3, "api.lifeattiktok.com": 1}}); same(w.P.sitesMore(R).list.map(x => x[0]).sort(), Object.keys(SITES3).concat("api.lifeattiktok.com").sort(), "all of them again"); w.put({ago: -3, items: JOB}); same(w.P.suggestedShortlist(), null, "a result with none left");
   const c = world({results: [{ago: 5, items: JOB, sites: SITES3}]}); c.store.set("sitesasked:" + R.key, JSON.stringify({"jobs.apple.com": Date.now() - 60 * MIN})); same(c.P.sitesMore(R).list.map(x => x[0]).length, 3, "an old Allow said nothing about a newer result");
 });
