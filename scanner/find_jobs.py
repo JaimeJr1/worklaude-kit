@@ -63,7 +63,8 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 from datetime import datetime, timezone
 
 # ----------------------------------------------------------------------------- fixed values
-RAW = "https://raw.githubusercontent.com/"
+GITHUB = "raw.githubusercontent.com"
+RAW = "https://%s/" % GITHUB
 FLAG_ONLY = ("vansh", "zapply")       # used for their sponsorship flags, not for links
 SOURCE_MAX_AGE = 6 * 3600
 SWEEP_MAX_AGE = 24 * 3600
@@ -72,6 +73,7 @@ KEEP_FRESH = 36 * 3600                # re-check a kept posting after this long
 DROP_FRESH = 14 * 86400
 OFFLINE_FRESH = 6 * 86400             # with no network, checks this old are still listed (and labelled)
 UA = "Mozilla/5.0 (compatible; job-scan/1.0)"   # says plainly that this is a script
+ROBOT = "job-scan"                    # the name this script goes by in a robots.txt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = time.time()
@@ -92,24 +94,41 @@ def good_ts(v):
 
 
 MONEY = {"banking", "markets", "finance", "quant"}      # kinds of work the finance list serves
-SMALL_LISTS = ("tracker05", "thebargon", "sifter")   # newer lists with few followers: only their links to known job-board sites are used
+SMALL_LISTS = ("tracker05", "thebargon", "sifter", "coawp", "coawp_ca", "wiks")   # newer lists with few followers: only their links to known job-board sites are used
+MAX_ROWS = 40000                      # rows read of one list, whatever it holds
 LEFT_OUT = {}                         # list -> links it had to other sites, which were not used
 
 
-def sources_for(year, kinds=(), tech=True):
-    """The public lists of internships for that year, by kind of work. Every list here was fetched and read before it
-    was added. A list that is not there (yet, or any more) is skipped."""
+def sources_for(year, kinds=(), tech=True, regs=None):
+    """The public lists of internships for that year, by kind of work and place. Every list here was fetched and read before
+    it was added. A list that is not there (yet, or any more) is skipped. regs: the regions the person's places lie in (us, uk,
+    eu, ca, other), or None when they name none: a list of one country's jobs is left out only when that is sure.
+
+    Two of them ask to be named where they are used (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/):
+      coawp, coawp_ca   Coawp, https://github.com/coawp-com/US-Internships-2027 and /Canadian-Internships-2027
+      wiks              wiks-sq, https://github.com/wiks-sq/europe-tech-internships-2027"""
     y, before = str(year), str(year - 1)
     kinds = set(kinds)
+    where = lambda *names: regs is None or bool(set(regs) & set(names))
     out = [
         ("simplify", RAW + "SimplifyJobs/Summer%s-Internships/dev/.github/scripts/listings.json" % y),   # software, data, hardware, quant, product
         ("vansh", RAW + "vanshb03/Summer%s-Internships/dev/.github/scripts/listings.json" % y),
         ("cooper", RAW + "CO0Oper/Internships-jobs/main/data/postings.json"),                              # internships on company job boards, any field
     ]
+    if where("us"):
+        out += [("coawp", RAW + "coawp-com/US-Internships-%s/main/listings.json" % y)]                    # every field, some 9,000 rows
+    if where("ca"):
+        out += [("coawp_ca", RAW + "coawp-com/Canadian-Internships-%s/main/listings.json" % y)]           # every field
     if tech:
+        if where("us"):
+            out += [("speedy", RAW + "speedyapply/%s-SWE-College-Jobs/main/README.md" % y),
+                    ("speedy_ai", RAW + "speedyapply/%s-AI-College-Jobs/main/README.md" % y)]
+        if where("uk", "eu", "ca", "other"):
+            out += [("speedy_intl", RAW + "speedyapply/%s-SWE-College-Jobs/main/INTERN_INTL.md" % y),
+                    ("speedy_ai_intl", RAW + "speedyapply/%s-AI-College-Jobs/main/INTERN_INTL.md" % y)]
+        if where("uk", "eu"):
+            out += [("wiks", RAW + "wiks-sq/europe-tech-internships-%s/main/data/jobs.json" % y)]
         out += [
-            ("speedy", RAW + "speedyapply/%s-SWE-College-Jobs/main/README.md" % y),
-            ("speedy_intl", RAW + "speedyapply/%s-SWE-College-Jobs/main/INTERN_INTL.md" % y),
             ("zshah", RAW + "zshah101/Automated-List-Of-Summer-%s-and-Fall-%s-Tech-Internships/main/README.md" % (y, before)),
             ("applyguy", RAW + "ApplyGuy/%s-Internships/main/README.md" % y),
             ("zapply", RAW + "zapplyjobs/Internships-%s/main/README.md" % y),
@@ -127,13 +146,44 @@ def sources_for(year, kinds=(), tech=True):
 # ----------------------------------------------------------------------------- network
 _sems = defaultdict(lambda: threading.Semaphore(4))
 _sems["workday"] = threading.Semaphore(2)
+_sems["jobs.smartrecruiters.com"] = threading.Semaphore(2)
 _sems_guard = threading.Lock()
 NET = Counter()
 FINAL_URL = {}
 BACKED_OFF = set()                    # sites that refused or asked us to slow down: left alone for the rest of the run
 STRIKES = Counter()                   # host -> refusals in a row (403 or 429)
 MISSED = Counter()                    # host -> requests that got no usable answer
+OPENED = set()                        # job sites that answered in this run (GitHub, where the lists are, does not count)
+BLOCKED = set()                       # hosts this computer's own network refused to connect to, so nothing was ever asked of the site
+# What a cloud environment may be told to allow: the only hosts the "SITES TO ALLOW" line may name. Links come from lists that
+# strangers write, so a host that is not covered here is never suggested. The page holds the same data and checks again.
+ALLOWABLE = {
+    "under": ("greenhouse.io", "lever.co", "ashbyhq.com", "myworkdayjobs.com", "myworkdaysite.com", "smartrecruiters.com", "workable.com",
+              "jobvite.com", "icims.com", "recruitee.com", "teamtailor.com", "personio.de", "personio.com", "bamboohr.com", "breezy.hr",
+              "applytojob.com", "rippling.com", "successfactors.com", "successfactors.eu", "oraclecloud.com", "eightfold.ai"),
+    "exactly": ("www.amazon.jobs", "amazon.jobs", "jobs.apple.com", "lifeattiktok.com", "api.lifeattiktok.com", "jobs.bytedance.com",
+                "recruiting.paylocity.com", "recruiting.ultipro.com", "recruiting2.ultipro.com", "workforcenow.adp.com", "app.dover.io",
+                "apply.careers.microsoft.com", "careers.skyworksinc.com", "lucidmotors.com", "seagatecareers.com", "careers.nintendo.com",
+                "ursamajor.com", "www.equipmentshare.com"),
+    "never": ("api.smartrecruiters.com", "www.metacareers.com", "careers.formlabs.com", "bmo.wd3.myworkdayjobs.com"),
+}
 COVER = {"fits": 0, "open": 0, "named": 0, "found": 0, "none": [], "pending": 0, "boards": 0}   # for the coverage lines
+
+
+def allowable(host):
+    """True when a cloud environment may be told to allow this host (see ALLOWABLE)."""
+    if not re.fullmatch(r"[a-z0-9.-]{1,100}", host or "") or host in ALLOWABLE["never"]:
+        return False
+    return host in ALLOWABLE["exactly"] or any(host.endswith("." + d) and not host.startswith(".") for d in ALLOWABLE["under"])
+
+
+def _note_blocked(host, err):
+    """A cloud environment sends everything through a proxy, and the proxy answers 403 to CONNECT for a host its rules do not
+    allow. That is this network's answer, not the site's: a site's own 403 comes as an HTTPError, after a connection."""
+    if re.search(r"Tunnel connection failed: 403\b", str(err)):
+        host = (host or "").lower().rstrip(".")
+        BLOCKED.add(host)
+        _LOCAL.blocked = host
 
 
 def _refused(host, workday):
@@ -273,7 +323,11 @@ class _DirectHTTP(http.client.HTTPConnection):
 
 class _DirectHTTPS(http.client.HTTPSConnection):
     def connect(self):
-        sock = _connect_checked(self.host, self.port, self.timeout, self.source_address)
+        try:
+            sock = _connect_checked(self.host, self.port, self.timeout, self.source_address)
+        except OSError as e:
+            _note_blocked(self.host, e)
+            raise
         _watch(sock)
         try:
             self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
@@ -290,7 +344,11 @@ class _ProxiedHTTP(http.client.HTTPConnection):       # the proxy looks the name
 
 class _ProxiedHTTPS(http.client.HTTPSConnection):
     def connect(self):
-        http.client.HTTPSConnection.connect(self)
+        try:
+            http.client.HTTPSConnection.connect(self)
+        except OSError as e:
+            _note_blocked(getattr(self, "_tunnel_host", None), e)
+            raise
         _watch(self.sock)
 
 
@@ -309,6 +367,9 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         why = refuse_reason(urllib.parse.urljoin(req.full_url, newurl))
         if why:
             raise urllib.error.URLError("a redirect was not followed: " + why)
+        if getattr(_LOCAL, "robots", False) and not robots_ok(urllib.parse.urljoin(req.full_url, newurl)):
+            _LOCAL.shut = True
+            raise urllib.error.URLError("a redirect was not followed: robots.txt")
         return urllib.request.HTTPRedirectHandler.redirect_request(self, req, fp, code, msg, headers, newurl)
 
 
@@ -359,8 +420,9 @@ def read_body(r, limit, end):
     return bytes(body)
 
 
-def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000):
-    """Returns (status, bytes). status 0 means the network call itself failed (or the link was not allowed)."""
+def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000, data=None, headers=None):
+    """Returns (status, bytes). status 0 means the network call itself failed (or the link was not allowed).
+    With `data` (bytes) it is a POST; `headers` are sent on top of the usual ones."""
     p = url_parts(url)
     host = url_host(p)
     why = refuse_reason(url)
@@ -373,13 +435,18 @@ def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000)
     if host in BACKED_OFF:
         NET["left alone"] += 1
         return 429, b""
-    with _sems_guard:
-        sem = _sems["workday" if workday else host]
-    total = REQUEST_TOTAL * max(1.0, timeout / 12.0)
+    if host in BLOCKED:                       # asked once: this network will not connect to it
+        NET["blocked"] += 1
+        _LOCAL.blocked = host
+        return 0, b"this network does not allow that host"
+    outer = getattr(_LOCAL, "socks", None)    # set when this is a robots.txt read in the middle of another request (a redirect)
+    with _sems_guard:                         # such a read does not queue for its host: two waiting for each other would never end
+        sem = threading.Lock() if outer is not None else _sems["workday" if workday else host]
+    total = REQUEST_TOTAL * max(1.0, timeout / 12.0) if timeout > ROBOTS_WAIT else 2.0 * timeout
     last = (0, b"")
     for i in range(tries):
-        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept, "Accept-Language": "en-US,en;q=0.8",
-                                                   "Accept-Encoding": "gzip"})      # job boards then send about a tenth as much
+        req = urllib.request.Request(url, data=data, headers=dict({"User-Agent": UA, "Accept": accept, "Accept-Language": "en-US,en;q=0.8",
+                                                                   "Accept-Encoding": "gzip"}, **(headers or {})))   # gzip: job boards then send about a tenth as much
         socks, gone = [], threading.Event()
         timer = None
         try:
@@ -396,10 +463,14 @@ def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000)
                     FINAL_URL[url] = r.geturl()
                     NET["ok"] += 1
                     STRIKES[host] = 0
+                    if host != GITHUB:
+                        OPENED.add(host)
                     return status, body
         except urllib.error.HTTPError as e:
             e.close()
             last = (e.code, b"")
+            if host != GITHUB:
+                OPENED.add(host)              # it refused or has no such page, but it could be reached
             if e.code in (429, 500, 502, 503, 504) and i + 1 < tries:
                 time.sleep(_wait_for(e, i))
                 continue
@@ -419,14 +490,183 @@ def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000)
             if "CERTIFICATE_VERIFY_FAILED" in str(e):
                 NET["cert"] += 1
             last = (0, str(e).encode()[:160])
-            NET["fail"] += 1
+            NET["blocked" if host in BLOCKED else "fail"] += 1
             MISSED[host] += 1
             return last
         finally:
             if timer is not None:
                 timer.cancel()
-            _LOCAL.socks = None
+            _LOCAL.socks = outer
     return last
+
+
+# ----------------------------------------------------------------------------- robots.txt
+# Public APIs that hand out a company's whole job board, documented for exactly this use, and the host the lists are on:
+# https://developers.greenhouse.io/job-board.html  https://github.com/lever/postings-api  https://developers.ashbyhq.com/docs/public-job-posting-api
+ROBOTS_EXEMPT = (GITHUB, "boards-api.greenhouse.io", "api.lever.co", "api.eu.lever.co", "api.ashbyhq.com")
+NEVER_READ = ("metacareers.com",)     # sites whose terms shut scripts out: their jobs are listed for a person to open, never read
+ROBOTS_WAIT = 5                       # seconds a robots.txt may take to start answering (twice that in all)
+ROBOTS_CAP = 512000                   # bytes of it that are read: RFC 9309 asks for at least 500 KiB
+ROBOTS_AGE = 86400
+ROBOTS = {}                           # "https://host" -> {"at": when, "rules": [[allowed, path], ...], or None when it could not be read}
+SHUT = Counter()                      # host -> postings not opened because the site keeps scripts away from them
+_robots_wait, _robots_lock = {}, threading.Lock()
+
+
+def _robots_norm(path):
+    """One way to write an address: letters that need no % are written plainly, every other %xx in capitals."""
+    def one(m):
+        c = chr(int(m.group(1), 16))
+        return c if c.isascii() and (c.isalnum() or c in "-._~") else "%" + m.group(1).upper()
+    path = "".join(c if c.isascii() else urllib.parse.quote(c) for c in path.encode("utf-8", "ignore").decode("utf-8"))
+    return re.sub(r"%([0-9a-fA-F]{2})", one, path)
+
+
+def robots_rules(text):
+    """The rules of a robots.txt that are for this script, as RFC 9309 reads them: every group that names it, or, when none
+    does, every group for "*". Returns [[allowed, path], ...]. (urllib.robotparser takes the first rule that matches and knows
+    no wildcards, so it cannot be used.)"""
+    mine, everyone, named = [], [], False
+    agents, open_group = set(), False
+    for line in text[:ROBOTS_CAP].lstrip("\ufeff").splitlines():
+        key, colon, value = line.partition("#")[0].partition(":")
+        if not colon:
+            continue
+        key, value = key.strip().lower(), value.strip()
+        if key == "user-agent":
+            if not open_group:
+                agents, open_group = set(), True
+            token = re.match(r"\*|[A-Za-z_-]*", value).group().lower()
+            agents.add(token)
+            named = named or token == ROBOT
+        elif key in ("allow", "disallow"):
+            open_group = False
+            if value:
+                rule = [key == "allow", _robots_norm(value)]
+                if ROBOT in agents:
+                    mine.append(rule)
+                elif "*" in agents:
+                    everyone.append(rule)
+    return mine if named else everyone
+
+
+def _robots_match(rule, path):
+    """True when a path starts the way a rule says. "*" stands for anything, "$" at the end for the end of the address. Each piece
+    between stars is looked for once, from left to right, so no rule can make this slow."""
+    end = rule.endswith("$")
+    first, *rest = (rule[:-1] if end else rule).split("*")
+    if not path.startswith(first):
+        return False
+    at = len(first)
+    if not rest:
+        return at == len(path) or not end
+    last = rest.pop() if end else ""
+    for piece in rest:
+        at = path.find(piece, at)
+        if at < 0:
+            return False
+        at += len(piece)
+    return not end or (len(path) - len(last) >= at and path.endswith(last))
+
+
+def robots_allow(rules, path):
+    """The longest rule that matches decides, and "allow" wins a tie. No rule: allowed."""
+    path = _robots_norm(path or "/")
+    if path == "/robots.txt":
+        return True
+    best, verdict = -1, True
+    for allowed, rule in rules:
+        if (len(rule) > best or (len(rule) == best and allowed)) and _robots_match(rule, path):
+            best, verdict = len(rule), bool(allowed)
+    return verdict
+
+
+def site_rules(site):
+    """The rules of one site ("https://host"), read once a run and kept for a day. None: they could not be read, so nothing is
+    opened there this time.
+
+    What an answer other than the file itself means follows RFC 9309, 2.3.1. Any 4xx says "no such file for you", so there are
+    no rules: a 403 too, because a site that wants no scripts at all then answers 403 to the posting as well, and three of those
+    (one on Workday) end the asking. 429 is a request to slow down, and a 5xx or silence says nothing about what the site
+    wants: the RFC then forbids everything, and so does this, until the next run. Those postings are listed as not checked."""
+    with _robots_lock:
+        known = ROBOTS.get(site)
+        if known is not None:
+            return known["rules"]
+        ready = _robots_wait.get(site)
+        owner = ready is None
+        if owner:
+            ready = _robots_wait[site] = threading.Event()
+    if owner:
+        rules = None
+        try:
+            status, body = fetch(site + "/robots.txt", accept="text/plain,*/*;q=0.1", timeout=ROBOTS_WAIT, tries=1, limit=ROBOTS_CAP)
+            if status == 200:
+                rules = robots_rules(body[:ROBOTS_CAP].decode("utf-8", "replace"))
+            elif 400 <= status < 500 and status != 429:
+                rules = []
+        except Exception:
+            pass                              # a file that cannot be read is no permission
+        finally:
+            with _robots_lock:
+                ROBOTS[site] = {"at": NOW, "rules": rules}
+                _robots_wait.pop(site, None)
+            ready.set()
+        return rules
+    ready.wait(3 * ROBOTS_WAIT)
+    return (ROBOTS.get(site) or {}).get("rules")
+
+
+def robots_ok(url):
+    """True when the site lets this script read that address."""
+    p = url_parts(url)
+    host = url_host(p)
+    if host in ROBOTS_EXEMPT:
+        return True
+    if host_is(host, *NEVER_READ):
+        return False
+    if refuse_reason(url) or host in BLOCKED or host in BACKED_OFF:
+        return True                           # fetch() itself says no
+    rules = site_rules("%s://%s" % (p.scheme, p.netloc.lower()))
+    if rules is None:
+        return host in BLOCKED                # the network refused: let fetch() say so
+    return robots_allow(rules, p.path + ("?" + p.query if p.query else ""))
+
+
+def visit(url, also=(), **how):
+    """fetch() for an address on a job site: only when its robots.txt lets this script read it, and every address in `also`.
+    Returns (0, ...) when it does not."""
+    for one in (url,) + tuple(also):
+        if not robots_ok(one):
+            _LOCAL.shut = True
+            return 0, b"the site keeps scripts away from that page"
+    _LOCAL.robots = True                      # so that a redirect is held to the same rules
+    try:
+        return fetch(url, **how)
+    finally:
+        _LOCAL.robots = False
+
+
+def load_robots(data_dir):
+    """Rules read earlier today."""
+    saved = load_json(os.path.join(data_dir, "cache", "robots.json"), {})
+    for site, got in (saved.items() if isinstance(saved, dict) else []):
+        try:
+            rules = [[bool(a), str(r)] for a, r in got["rules"]]
+            if good_ts(got["at"]) and 0 <= NOW - got["at"] < ROBOTS_AGE:
+                ROBOTS.setdefault(site, {"at": got["at"], "rules": rules})
+        except Exception:
+            continue
+
+
+def save_robots(data_dir):
+    with _robots_lock:
+        keep = dict((site, got) for site, got in ROBOTS.items() if got["rules"] is not None and NOW - got["at"] < ROBOTS_AGE
+                    and sum(len(r) for _a, r in got["rules"]) < 60000)
+    try:
+        save_json(os.path.join(data_dir, "cache", "robots.json"), keep)
+    except OSError:
+        pass
 
 
 def run_pool(fn, items, workers, until):
@@ -660,11 +900,12 @@ FORMS = [  # (label, domain the link's host must be or lie under, needs a sign-i
     ("Rippling", "ats.rippling.com", False, ""), ("BambooHR", "bamboohr.com", False, ""), ("Recruitee", "recruitee.com", False, ""),
     ("Teamtailor", "teamtailor.com", False, ""), ("Breezy", "breezy.hr", False, ""), ("Personio", "personio.de", False, ""),
     ("Personio", "personio.com", False, ""), ("Jobvite", "jobvite.com", False, ""), ("Paylocity", "paylocity.com", False, ""),
-    ("Tesla", "tesla.com", False, ""),
+    ("Tesla", "tesla.com", False, ""), ("JazzHR", "applytojob.com", False, ""),
     ("Workday", "myworkdayjobs.com", True, ""), ("Oracle", "oraclecloud.com", True, ""), ("Oracle", "careers.oracle.com", True, ""),
     ("iCIMS", "icims.com", True, ""), ("Taleo", "taleo.net", True, ""), ("SuccessFactors", "successfactors.com", True, ""),
     ("SuccessFactors", "successfactors.eu", True, ""),
-    ("Eightfold", "eightfold.ai", True, ""), ("UKG", "ultipro.com", True, ""), ("ADP", "adp.com", True, ""),
+    ("Workday", "myworkdaysite.com", True, ""),
+    ("Eightfold", "eightfold.ai", True, ""), ("UKG", "ultipro.com", True, ""), ("UKG", "ultipro.ca", True, ""), ("ADP", "adp.com", True, ""),
     ("Dayforce", "dayforcehcm.com", True, ""), ("Amazon", "amazon.jobs", True, ""), ("Apple", "jobs.apple.com", True, ""),
     ("Google", "google.com", True, "/about/careers"), ("Microsoft", "careers.microsoft.com", True, ""),
     ("Meta", "metacareers.com", True, ""), ("Cisco", "careers.cisco.com", True, ""), ("Phenom", "phenompeople.com", True, ""),
@@ -750,6 +991,7 @@ CANADA = re.compile(r"\b(canada|toronto|vancouver|montr[eé]al|waterloo|ottawa|c
 OTHER = re.compile(r"\b(india|bangalore|bengaluru|hyderabad|pune|mumbai|chennai|gurgaon|gurugram|noida|delhi|china|shanghai|beijing|shenzhen|hong kong|taiwan|taipei|hsinchu|japan|tokyo|korea|seoul|singapore|malaysia|penang|kuala lumpur|vietnam|philippines|manila|thailand|bangkok|indonesia|jakarta|australia|sydney|melbourne|new zealand|auckland|israel|tel aviv|haifa|ra'anana|herzliya|uae|dubai|abu dhabi|saudi|riyadh|qatar|doha|turkey|t[uü]rkiye|istanbul|egypt|cairo|south africa|nigeria|kenya|mexico|guadalajara|zapopan|brazil|s[aã]o paulo|argentina|buenos aires|colombia|bogot[aá]|chile|costa rica|puerto rico|serbia|belgrade|ukraine|kyiv|armenia|yerevan|pakistan|bangladesh|sri lanka|morocco|casablanca|rabat|oujda|tunisia|tunis|algeria|belarus|minsk|russia|moscow|botswana|ghana|ethiopia|uganda|tanzania|rwanda|senegal|peru|lima|ecuador|uruguay|montevideo|panama|guatemala|venezuela|dominican republic|jamaica|kazakhstan|uzbekistan|azerbaijan|baku|tbilisi|jordan|amman|lebanon|beirut|kuwait|bahrain|oman|nepal|cambodia|myanmar|mongolia|moldova|albania|bosnia|macedonia|montenegro|kosovo|worldwide|global|anywhere|americas|latam|apac|\bbra\b)\b", re.I)
 US_ABBR = re.compile(r"\b(SF|LA|NYC|DC|USA|US)\b")
 CA_PROV = re.compile(r",\s*(ON|BC|QC|AB|MB|SK|NS|NB)\b")
+_COUNTRY_FIRST = re.compile(r"remote.*|hybrid.*|united states.*|usa|u\.s\.a?\.?|united kingdom|england|scotland|wales|canada|multiple locations?|" + EU_NAMES, re.I)
 REG_LABEL = {"us": "US", "unknown": "US", "uk": "UK", "eu": "EU", "ca": "Canada", "other": "this country"}
 BAY_AREA = "san francisco|bay area|palo alto|mountain view|sunnyvale|san jose|santa clara|menlo park|redwood city|cupertino|oakland|berkeley|san mateo|fremont|silicon valley"
 PLACE_ALIASES = {  # what people type -> what postings say
@@ -796,6 +1038,16 @@ class Scope(object):
         self.terms = []          # (label, test(location text), regions it lies in)
         self.cities = []         # regex text of each city typed, used as favorites
         self.read = []           # how the text was read, for the top of the batch
+
+    @property
+    def listed(self):
+        """The regions whose lists are worth downloading, or None when the places do not say."""
+        if self.any or any(not regs for _label, _test, regs in self.terms) or any(not regs for _label, regs, _test in self.remote_in):
+            return None
+        out = self.reach
+        for _label, regs, _test in self.remote_in:
+            out |= regs
+        return out or None
 
     @property
     def reach(self):
@@ -1059,7 +1311,8 @@ FAM = {
         strong=None, out=False, keeps=True),
     "finance": dict(asks=_rx(r"finance|financial|accounting|accountant|audit|tax|treasury|fp&a|actuar\w*|controller"), strong=None, out=True, keeps=True,
                     title=_rx(r"finance|financial|accounting|accountant|audit|tax|risk|actuar\w*|annuit\w*|underwrit\w*|investment|banking|wealth|equity research|economist")),
-    "legal": dict(asks=None, strong=None, out=True, title=_rx(r"legal|counsel|paralegal|policy|compliance")),
+    "legal": dict(asks=_rx(r"law|legal|paralegal|attorneys?|litigation"), strong=None, out=True,
+                  match=_rx(r"law|legal|counsel|paralegal|attorneys?|litigation|compliance"), title=_rx(r"legal|counsel|paralegal|policy|compliance")),
     "science": dict(asks=None, strong=None, out=True, title=_rx(r"biolog\w*|chemist\w*|clinical|nurs\w*|pharma\w*|geolog\w*")),
     "research": dict(asks=None, strong=None, out=True, title=_rx(r"research scientist|research assistant")),
 }
@@ -1070,7 +1323,7 @@ CAT_FAMILY = (("product", "product"), ("hardware", "hardware"), ("quant", "quant
               ("thermal", "mechanical"), ("general engineering", "mechanical"),
               ("investment banking", "banking"), ("corporate finance", "banking"),
               ("sales & trading", "markets"), ("equity research", "markets"), ("asset management", "markets"),
-              ("accounting", "finance"), ("credit", "finance"), ("wealth", "finance"), ("risk", "finance"))
+              ("accounting", "finance"), ("credit", "finance"), ("wealth", "finance"), ("risk", "finance"), ("legal", "legal"))
 ENGINEERING = ("hardware", "aerospace", "mechanical")
 PRESETS = {"tech": TECH, "engineering": ENGINEERING, "finance": ("banking", "markets", "finance")}
 ROLE_NOUNS = _rx(r"analysts?|associates?|research|strategy|sales|support|assistant")      # in titles of every field
@@ -1480,7 +1733,7 @@ def configure(settings=None, today=None):
     # banks hire the interns of the summer before graduation more than a year ahead
     if not own_terms and c.grad_year and (c.want_names & MONEY) and c.grad_year - 1 > c.year:
         set_terms(c.terms + ["Summer %d" % (c.grad_year - 1)])
-    c.sources = sources_for(c.year, c.want_names, c.tech)
+    c.sources = sources_for(c.year, c.want_names, c.tech, c.scope.listed)
 
     # batch
     def num(key, default, low, high):
@@ -1561,6 +1814,19 @@ def parse_age(cells):
 BAD_ROWS = {}                         # list -> rows that could not be read and were skipped
 
 
+def day(v, fmt="%Y-%m-%d"):
+    """"2026-12-23" as a time, or None."""
+    try:
+        return datetime.strptime(re.sub(r"\s+", " ", v), fmt).replace(tzinfo=timezone.utc).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+COAWP_CAT = {  # its categories that say more than the title does, as the headings CAT_FAMILY knows
+    "accounting": "accounting", "capital_markets": "investment banking", "quantitative_finance": "quant", "legal": "legal", "software_engineering": "software"}
+WIKS_CAT = {"software": "software", "hardware": "hardware", "quant": "quant"}
+
+
 def rec(company, title, locs, url, posted, src, **kw):
     d = {"company": clean_cell(company)[:120], "title": clean_cell(title)[:200], "locs": [clean_cell(x)[:100] for x in locs if x],
          "url": clean_url(url), "posted": good_ts(posted), "src": [src], "terms": [], "cat": "", "spons": "", "degrees": []}
@@ -1607,14 +1873,35 @@ def parse_source(name, body):
     elif name == "cooper":
         for x in json.loads(text):
             try:
-                try:
-                    ts = datetime.strptime(x.get("posted") or "", "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()
-                except ValueError:
-                    ts = None
-                add(x.get("company"), x.get("title"), [x.get("location")], x.get("url"), ts, name)
+                add(x.get("company"), x.get("title"), [x.get("location")], x.get("url"), day(x.get("posted")), name)
             except Exception:
                 bad[0] += 1
-    elif name in SMALL_LISTS:
+    elif name in ("coawp", "coawp_ca"):
+        country = "Canada" if name == "coawp_ca" else "United States"
+        for x in json.loads(text)[:MAX_ROWS]:
+            try:
+                if x.get("type") not in ("internship", "co_op") and not INTERN.search(x.get("title") or ""):
+                    continue                  # a campus or seasonal job, not an internship
+                locs = [str(v) for v in x["locations"]][:6] if isinstance(x.get("locations"), list) else []
+                if x.get("work_mode") == "remote":
+                    locs.append("Remote, " + country)
+                add(x.get("company"), x.get("title"), locs or [country], x.get("apply_url"), day(x.get("posted")), name,
+                    terms=[str(v) for v in x["terms"]][:8] if isinstance(x.get("terms"), list) else [], cat=COAWP_CAT.get(x.get("category"), ""))
+            except Exception:
+                bad[0] += 1
+    elif name == "wiks":
+        for x in json.loads(text)["jobs"][:MAX_ROWS]:
+            try:
+                if x.get("type") not in ("internship", "working-student"):
+                    continue                  # its other rows are jobs for graduates, theses and apprenticeships
+                place, country = str(x.get("location") or x.get("city") or ""), str(x.get("country_name") or "")
+                if country.lower() not in place.lower():
+                    place = (place + ", " + country).strip(", ")
+                add(x.get("company"), x.get("title"), [place] + (["Remote, " + country] if x.get("remote") is True else []), x.get("url"),
+                    day(x.get("posted")), name, cat=WIKS_CAT.get(x.get("field"), ""))
+            except Exception:
+                bad[0] += 1
+    elif name in ("tracker05", "thebargon", "sifter"):
         term, take = [], name != "sifter"
         for line in lines():
             if line.startswith("#"):
@@ -1645,16 +1932,9 @@ def parse_source(name, body):
                 else:                         # Company | Discipline | Position | Location | Status | Posted | First found | Last verified | Link
                     links = [x or y for x, y in LINK.findall(cells[8])] if len(cells) == 9 else []
                     if links and cells[4].lower() != "closed":
-                        try:
-                            ts = datetime.strptime(cells[5], "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()
-                        except ValueError:
-                            ts = None
-                        add(cells[0], cells[2], [x.strip() for x in cells[3].split(";")][:6], links[-1], ts, name, cat=clean_cell(cells[1]))
+                        add(cells[0], cells[2], [x.strip() for x in cells[3].split(";")][:6], links[-1], day(cells[5]), name, cat=clean_cell(cells[1]))
             except Exception:
                 bad[0] += 1
-        kept = [r for r in recs if form_type(r["url"])[0] != "Company site"]
-        LEFT_OUT[name] = len(recs) - len(kept)
-        recs = kept
     else:
         skip = False
         for line in lines():
@@ -1691,6 +1971,10 @@ def parse_source(name, body):
                 add(company, title, [re.sub(r"\s*\+\d+( more)?$", "", clean_cell(loc))], links[-1], parse_age(cells), name, terms=terms)
             except Exception:
                 bad[0] += 1
+    if name in SMALL_LISTS:
+        kept = [r for r in recs if form_type(r["url"])[0] != "Company site"]
+        LEFT_OUT[name] = len(recs) - len(kept)
+        recs = kept
     if bad[0]:
         BAD_ROWS[name] = bad[0]
     return recs, flags
@@ -1740,7 +2024,7 @@ def load_sources(data_dir, allow_net=True):
             all_flags.extend(data.get("flags") or [])
         if not ok:
             net_ok = False
-        if note == "fresh" or note.startswith("saved"):
+        elif note == "fresh" or note.startswith(("saved", "not there")):
             reached += 1
         if name in FLAG_ONLY:
             report.append("%s (flags only, %s)" % (name, note))
@@ -1749,7 +2033,7 @@ def load_sources(data_dir, allow_net=True):
             skipped = (data or {}).get("bad") or 0
             report.append("%s %d (%s%s%s)" % (name, n, note, (", %d links to other sites not used" % left) if left else "",
                                               (", %d rows that could not be read skipped" % skipped) if skipped else ""))
-    return all_recs, all_flags, report, net_ok
+    return all_recs, all_flags, report, net_ok or bool(reached)      # one list that did not answer is no missing network
 
 
 # ----------------------------------------------------------------------------- the log
@@ -2041,8 +2325,44 @@ def seg(x):
     return urllib.parse.quote(x, safe="%")
 
 
+SHUT_TEXT = "the site keeps scripts away from it"
+
+
 def read_posting(r):
-    """Fetches one posting. Returns dict(open, text, via, posted, q, link, guessed)."""
+    """Fetches one posting. Returns dict(open, text, via, posted, q, link, guessed, and blocked: the host this network refused)."""
+    _LOCAL.shut, _LOCAL.blocked = False, ""
+    out = _read_posting(r)
+    out["blocked"] = ""
+    if out["open"] is None:
+        if _LOCAL.blocked:
+            out.update(via="not reached", blocked=_LOCAL.blocked)
+        elif _LOCAL.shut:
+            out["via"] = SHUT_TEXT
+            with _sems_guard:
+                SHUT[url_host(url_parts(r["url"]))] += 1
+    return out
+
+
+def sr_posting(raw):
+    """Reads a posting on jobs.smartrecruiters.com. Returns (open, text, posted).
+    A closed posting there answers 200 with its whole text, so the text proves nothing. What tells them apart, in every
+    language: a closed one has an end date (validThrough) in the past and a disabled apply button."""
+    if "schema.org/JobPosting" not in raw:
+        return None, "", None
+    until = re.search(r'itemprop="validThrough"\s+content="([^"]{0,40})"', raw)
+    button = re.search(r'<[^<>]{0,400}\bid="st-apply"[^<>]{0,200}>', raw)
+    ends = _ts(until.group(1)) if until else None
+    posted = re.search(r'itemprop="datePosted"\s+content="([^"]{0,40})"', raw)
+    a, b = raw.find('itemprop="title"'), button.start() if button else -1
+    text = plain(raw[a + 17:b if b > a else None]) if a >= 0 else ""
+    if (ends and ends < time.time()) or (button and re.search(r"\bdisabled\b", button.group())):
+        state = False
+    else:
+        state = True if button and len(text) >= 200 else None
+    return state, text, _ts(posted.group(1)) if posted else None
+
+
+def _read_posting(r):
     url = r["url"]
     p = url_parts(url)
     host = url_host(p)
@@ -2119,7 +2439,8 @@ def read_posting(r):
     elif key.startswith("wd:") and host_is(host, "myworkdayjobs.com"):
         ps = [s for s in parts if not re.fullmatch(r"[a-z]{2}-[A-Za-z]{2}", s) and s.lower() != "apply"]
         if len(ps) >= 2:
-            st, b = fetch("https://%s/wday/cxs/%s/%s/%s" % (host, host.split(".")[0], seg(ps[0]), "/".join(seg(x) for x in ps[1:])))
+            public = "https://%s/%s" % (host, "/".join(seg(x) for x in parts))          # its data address and its public one must both be open to scripts
+            st, b = visit("https://%s/wday/cxs/%s/%s/%s" % (host, host.split(".")[0], seg(ps[0]), "/".join(seg(x) for x in ps[1:])), also=(public,))
             if st == 200:
                 try:
                     info = json.loads(b.decode("utf-8", "replace")).get("jobPostingInfo") or {}
@@ -2133,21 +2454,18 @@ def read_posting(r):
                 out.update(open=False, via="Workday API")
                 return out
     elif key.startswith("sr:") and len(parts) >= 2:
-        st, b = fetch("https://api.smartrecruiters.com/v1/companies/%s/postings/%s" % (urllib.parse.quote(parts[0]), key[3:]))
+        page = "https://jobs.smartrecruiters.com/%s/%s" % (seg(parts[0]), seg(parts[1]))
+        st, b = visit(page, accept="text/html,application/xhtml+xml", timeout=12, limit=PAGE_CAP)
         if st == 200:
-            try:
-                j = json.loads(b.decode("utf-8", "replace"))
-                secs = ((j.get("jobAd") or {}).get("sections") or {})
-                out.update(open=True, via="SmartRecruiters API", text=" ".join(plain(v.get("text")) for v in secs.values() if isinstance(v, dict)), posted=_ts(j.get("releasedDate")),
-                           link="https://jobs.smartrecruiters.com/%s/%s" % (seg(parts[0]), seg(parts[1])))
+            state, text, posted = sr_posting(b.decode("utf-8", "replace"))
+            if state is not None:
+                out.update(open=state, via="SmartRecruiters page", text=text if state else "", posted=posted, link=page)
                 return out
-            except Exception:
-                pass
         if st in (404, 410):
-            out.update(open=False, via="SmartRecruiters API")
+            out.update(open=False, via="SmartRecruiters page")
             return out
     elif key.startswith("wk:") and parts:
-        st, b = fetch("https://apply.workable.com/api/v2/accounts/%s/jobs/%s" % (urllib.parse.quote(parts[0]), key[3:].upper()))
+        st, b = visit("https://apply.workable.com/api/v2/accounts/%s/jobs/%s" % (urllib.parse.quote(parts[0]), key[3:].upper()))
         if st == 200:
             try:
                 j = json.loads(b.decode("utf-8", "replace"))
@@ -2163,7 +2481,7 @@ def read_posting(r):
     elif host_is(host, "oraclecloud.com") and "sites" in parts and "job" in parts:
         try:
             site, jid = parts[parts.index("sites") + 1], parts[parts.index("job") + 1]
-            st, b = fetch("https://%s/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder=ById;Id=%%22%s%%22,siteNumber=%s" % (host, seg(jid), seg(site)))
+            st, b = visit("https://%s/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder=ById;Id=%%22%s%%22,siteNumber=%s" % (host, seg(jid), seg(site)))
             if st == 200:
                 items = json.loads(b.decode("utf-8", "replace")).get("items") or []
                 if not items:
@@ -2177,7 +2495,7 @@ def read_posting(r):
         except Exception:
             pass
     if host_is(host, "bamboohr.com") and "careers" in parts and parts.index("careers") + 1 < len(parts):
-        st, b = fetch("https://%s/careers/%s/detail" % (host, seg(parts[parts.index("careers") + 1])))
+        st, b = visit("https://%s/careers/%s/detail" % (host, seg(parts[parts.index("careers") + 1])))
         if st == 200:
             try:
                 j = (json.loads(b.decode("utf-8", "replace")).get("result") or {}).get("jobOpening") or {}
@@ -2198,7 +2516,7 @@ def read_posting(r):
     page = url
     if host_is(host, "icims.com") and "in_iframe" not in url:
         page = url + ("&" if "?" in url else "?") + "in_iframe=1"
-    st, b = fetch(page, accept="text/html,application/xhtml+xml", timeout=12)
+    st, b = visit(page, accept="text/html,application/xhtml+xml", timeout=12)
     if st in (404, 410):
         out.update(open=False, via="page")
         return out
@@ -2233,7 +2551,7 @@ def read_posting(r):
 
 def screen(r, log):
     got = read_posting(r)
-    res = {"at": NOW, "open": got["open"], "via": got["via"], "q": got["q"], "posted": got["posted"], "link": got.get("link") or "", "cfg": CFG.fp,
+    res = {"at": NOW, "open": got["open"], "via": got["via"], "q": got["q"], "posted": got["posted"], "link": got.get("link") or "", "cfg": CFG.fp, "blocked": got.get("blocked") or "",
            "guessed": bool(got.get("guessed")), "verdict": "unread", "reason": "", "ev": [], "pos": False, "notes": [], "stated": "unknown"}
     if got["open"] and got["via"] == "Greenhouse API" and got.get("link"):
         res["form"] = "Greenhouse"            # the job board's own API confirmed it, whatever site the list linked to
@@ -2530,6 +2848,16 @@ def write_memory(state):
 
 
 # ----------------------------------------------------------------------------- queue
+def place_key(loc):
+    """The city of a place, so that "New York, NY" and "New York, New York, United States" are one. A place that starts with
+    a country or a state ("US, CA, San Diego") is kept whole."""
+    s = loc.lower().strip()
+    head = s.split(",")[0].strip()
+    if head in ("new york", "washington") or (len(head) >= 4 and head not in US_STATE_NAMES and not _COUNTRY_FIRST.fullmatch(head)):
+        return head
+    return s
+
+
 def fix_rec(r):
     """A record from a list or from a saved copy, made safe to use: plain one-line text, a link that can be read, a sane date.
     Raises when the record is not one."""
@@ -2553,7 +2881,8 @@ def build_queue(recs, flags, log, state):
     for nc, toks, flag in flags:
         fl[nc].append((frozenset(toks), flag))
     merged, by_role = {}, {}
-    order = {"simplify": 0, "tracker05": 1, "sifter": 1, "thebargon": 1, "boards": 2, "cooper": 3, "zshah": 4, "speedy": 5, "speedy_intl": 5, "applyguy": 6}
+    order = {"simplify": 0, "tracker05": 1, "sifter": 1, "thebargon": 1, "boards": 2, "cooper": 3, "zshah": 4, "speedy": 5, "speedy_intl": 5,
+             "speedy_ai": 5, "speedy_ai_intl": 5, "coawp": 5, "coawp_ca": 5, "wiks": 5, "applyguy": 6}
     COVER["fits"] = COVER["open"] = 0
 
     def rank(x):
@@ -2571,7 +2900,7 @@ def build_queue(recs, flags, log, state):
             key = jobkey(r["url"])
             nc = norm_company(r["company"])
             toks = title_tokens(r["title"])
-            role_key = (nc.replace(" ", ""), toks, (r["locs"][0].lower() if r["locs"] else ""))
+            role_key = (nc.replace(" ", ""), toks, (place_key(r["locs"][0]) if r["locs"] else ""))
         except Exception:
             funnel["a row that could not be read"] += 1
             continue

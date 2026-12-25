@@ -432,11 +432,11 @@ class Roles(unittest.TestCase):
             return [n for n, _u in F.configure(kw).sources]
         tech = lists(roles="software engineering internship")
         self.assertIn("speedy", tech)
-        self.assertFalse(set(tech) & set(F.SMALL_LISTS))
+        self.assertFalse(set(tech) & {"tracker05", "thebargon", "sifter"})
         aero = lists(roles="aerospace engineer internship")
-        self.assertEqual(aero, ["simplify", "vansh", "cooper", "tracker05", "thebargon"])    # no software-only lists
-        self.assertEqual(lists(roles="M&A analyst internship"), ["simplify", "vansh", "cooper", "sifter"])
-        self.assertEqual(lists(roles="nursing internship"), ["simplify", "vansh", "cooper"])
+        self.assertEqual(aero, ["simplify", "vansh", "cooper", "coawp", "coawp_ca", "tracker05", "thebargon"])    # no software-only lists
+        self.assertEqual(lists(roles="M&A analyst internship"), ["simplify", "vansh", "cooper", "coawp", "coawp_ca", "sifter"])
+        self.assertEqual(lists(roles="nursing internship"), ["simplify", "vansh", "cooper", "coawp", "coawp_ca"])
         both = lists(roles="software engineering or investment banking internships")
         self.assertTrue({"speedy", "sifter"} <= set(both))
 
@@ -1517,6 +1517,323 @@ class CompanySiteWithGhJid(unittest.TestCase):
         text = self.run_it("")
         self.assertIn("Form: Greenhouse (no sign-in)", text)
         self.assertIn("board guessed from the name: check it is really this employer", text)
+
+
+# ----------------------------------------------------------------------------- more internships: the lists that serve every field
+def coawp_row(**kw):
+    return dict({"company": "Orbit Works", "title": "Brand Marketing, Intern", "type": "internship", "category": "marketing_communications", "field": "business",
+                 "terms": ["Summer 2027"], "locations": ["Columbus, IN"], "work_mode": "onsite", "majors": [], "posted": "2026-12-20",
+                 "apply_url": "https://job-boards.greenhouse.io/orbit/jobs/7001"}, **kw)
+
+
+class MoreLists(unittest.TestCase):
+    def setUp(self):
+        F.configure({})
+        F.LEFT_OUT.clear()
+        F.BAD_ROWS.clear()
+
+    def names(self, **settings):
+        return [n for n, _u in F.configure(dict({"terms": ["Summer 2027"]}, **settings)).sources]
+
+    def test_the_list_for_every_field(self):
+        rows = [coawp_row(), coawp_row(company="Elsewhere", apply_url="https://careers.elsewhere.example/1"),
+                coawp_row(company="Campus Job", type="student_job", title="Library Aide, Student", apply_url="https://job-boards.greenhouse.io/x/jobs/7002"),
+                coawp_row(company="Remote Co", work_mode="remote", apply_url="https://jobs.smartrecruiters.com/RemoteCo/744000168922199-x"),
+                "not a row", coawp_row(company="Broken", apply_url="https://[x"), coawp_row(company="Listy", locations="Austin, TX", terms="x", posted=5)]
+        recs, _flags = F.parse_source("coawp", json.dumps(rows).encode())
+        self.assertEqual([r["company"] for r in recs], ["Orbit Works", "Remote Co", "Listy"])
+        self.assertEqual((recs[0]["terms"], recs[0]["locs"], F.iso(recs[0]["posted"])), (["Summer 2027"], ["Columbus, IN"], "2026-12-20"))
+        self.assertTrue(any("remote" in x.lower() for x in recs[1]["locs"]))
+        self.assertEqual(F.LEFT_OUT["coawp"], 1)                                       # said how many links to other sites were not used
+        self.assertEqual(F.BAD_ROWS["coawp"], 2)
+        ca, _f = F.parse_source("coawp_ca", json.dumps([coawp_row(locations=["Winnipeg, MB"]), coawp_row(locations=[], work_mode="remote")]).encode())
+        self.assertEqual([F.regions(r["locs"]) for r in ca], [{"ca"}, {"ca"}])
+
+    def test_the_europe_list(self):
+        row = {"company": "Fjell", "title": "Data Intern", "type": "internship", "field": "data-ai", "country": "SE", "country_name": "Sweden", "location": "Ume\u00e5",
+               "remote": False, "posted": "2026-12-01", "url": "https://jobs.ashbyhq.com/fjell/f731de27-4454-4e41-a017-5e9718a0bb07"}
+        body = json.dumps({"updated": "2026-12-25", "jobs": [row, dict(row, type="graduate"), dict(row, type="thesis"), dict(row, type="apprenticeship"),
+                                                              dict(row, type="working-student", company="Bruck", location="Berlin", country_name="Germany"),
+                                                              dict(row, url="https://fjell.example/jobs/1")]}).encode()
+        recs, _flags = F.parse_source("wiks", body)
+        self.assertEqual([(r["company"], r["locs"][0]) for r in recs], [("Fjell", "Ume\u00e5, Sweden"), ("Bruck", "Berlin, Germany")])
+        self.assertEqual(F.regions(recs[0]["locs"]), {"eu"})
+        self.assertEqual(F.LEFT_OUT["wiks"], 1)
+
+    def test_which_lists_are_downloaded(self):
+        us = self.names(roles="marketing internship", locations="anywhere in the US")
+        self.assertIn("coawp", us)                                                    # every field, not only software
+        for other in ("coawp_ca", "wiks", "speedy_ai", "speedy", "speedy_ai_intl"):
+            self.assertNotIn(other, us)
+        soft = self.names(roles="software internship", locations="New York, NY")
+        self.assertIn("speedy_ai", soft)
+        self.assertNotIn("wiks", soft)
+        self.assertNotIn("speedy_intl", soft)
+        canada = self.names(roles="software internship", locations="Toronto, Canada")
+        self.assertIn("coawp_ca", canada)
+        self.assertNotIn("coawp", canada)
+        europe = self.names(roles="software internship", locations="Germany or London")
+        self.assertIn("wiks", europe)
+        self.assertIn("speedy_ai_intl", europe)
+        self.assertNotIn("coawp_ca", europe)
+        for where in ("", "anywhere", "remote", "Springfield"):                       # nothing that says where: all of them
+            got = self.names(roles="software internship", locations=where)
+            self.assertTrue({"coawp", "coawp_ca", "wiks", "speedy", "speedy_intl"} <= set(got), where)
+        urls = dict(F.sources_for(2027, (), True))
+        self.assertIn("US-Internships-2027/main/listings.json", urls["coawp"])
+        self.assertIn("2028-AI-College-Jobs", dict(F.sources_for(2028, (), True))["speedy_ai"])
+
+    def test_a_missing_or_hostile_list_never_stops_the_run(self):
+        deep = b"[" * 200000 + b"]" * 200000
+        for name in ("coawp", "coawp_ca", "wiks", "speedy_ai"):
+            for body in (b"", b"<html>", b"{}", b"[1, null, [], {}]", b'{"jobs": 5}', b'{"jobs": {"a": 1}}', deep, b"\xff\xfe" * 1000, b"| " * 500000):
+                with tempfile.TemporaryDirectory() as data, mock.patch.object(F, "fetch", lambda url, **k: (200, body)):
+                    F.CFG.sources = [(name, "https://raw.githubusercontent.com/x"), ("simplify", "https://raw.githubusercontent.com/y")]
+                    started = time.time()
+                    recs, _fl, report, ok = F.load_sources(data)
+                    self.assertEqual((recs, ok, len(report)), ([], True, 2), (name, body[:20]))
+                    self.assertLess(time.time() - started, 5.0)
+        with tempfile.TemporaryDirectory() as data, mock.patch.object(F, "fetch", lambda url, **k: (0, b"") if "listings" in url else (404, b"")):
+            F.CFG.sources = [("coawp", "https://raw.githubusercontent.com/listings"), ("speedy", "https://raw.githubusercontent.com/z")]
+            self.assertEqual(F.load_sources(data)[0], [])
+
+    def test_one_list_that_does_not_answer_is_not_no_network(self):
+        def fetch(url, accept="application/json", timeout=10, tries=2, limit=0):
+            return (0, b"timed out") if "coawp" in url else fake_fetch(url)
+        with tempfile.TemporaryDirectory() as data, mock.patch.object(F, "fetch", fetch):
+            F.configure({"roles": "software internship", "locations": "anywhere in the US", "terms": ["Summer 2027"]})
+            recs, _f, report, ok = F.load_sources(data)
+        self.assertTrue(recs and ok)
+        self.assertIn("NOT REACHED", " ".join(report))
+
+    def test_a_big_list_is_quick(self):
+        rows = [coawp_row(company="Company %d" % (i % 3000), title="Role %d Marketing, Intern" % i, locations=["Columbus, IN", "Austin, TX"],
+                          apply_url="https://job-boards.greenhouse.io/c%d/jobs/%d" % (i % 3000, 100000 + i)) for i in range(20000)]
+        body = json.dumps(rows).encode()
+        started = time.time()
+        recs, _f = F.parse_source("coawp", body)
+        F.configure({"roles": "marketing internship", "locations": "anywhere in the US", "terms": ["Summer 2027"]})
+        queue, _fu, total = F.build_queue(recs, [], {"keys": set(), "rows": 0, "fast": set(), "dislikes": [], "kinds": {}, "by_co": {}}, {"shown": {}})
+        self.assertEqual((total, len(queue)), (20000, 20000))
+        self.assertLess(time.time() - started, 20.0)                                   # about 3 s on an ordinary computer
+
+    def test_the_same_job_in_two_lists_is_listed_once(self):
+        F.configure({"roles": "marketing internship", "locations": "anywhere in the US", "terms": ["Summer 2027"]})
+        def rows(*places):
+            recs = [F.rec("Orbit Works", "Marketing Intern", [p], "https://job-boards.greenhouse.io/orbit/jobs/%d" % i, F.NOW, "coawp") for i, p in enumerate(places, 1)]
+            return F.build_queue(recs, [], {"keys": set(), "rows": 0, "fast": set(), "dislikes": [], "kinds": {}, "by_co": {}}, {"shown": {}})[2]
+        self.assertEqual(rows("New York, NY", "New York, New York, United States", "New York"), 1)
+        self.assertEqual(rows("Austin, TX", "Dallas, TX"), 2)
+        self.assertEqual(rows("US, CA, San Diego", "US, WA, Seattle"), 2)
+        self.assertEqual(rows("United States, Austin", "United States, Dallas"), 2)
+        self.assertEqual(rows("Texas, Austin", "Texas, Dallas"), 2)
+
+    def test_law_is_found_by_the_words_law_firms_use(self):
+        F.configure({"roles": "law internship"})
+        for title, cat in (("Legal, Intern", ""), ("Paralegal Intern", ""), ("Litigation Intern", ""), ("Summer Associate", "legal"), ("Law Clerk Intern", "")):
+            self.assertGreaterEqual(F.role_score(title, cat), 1.5, title)
+        for title in ("Marketing Intern", "Software Engineer Intern", "Summer Associate", "Accounting Intern"):
+            self.assertEqual(F.role_score(title, ""), 0, title)
+        F.configure({"roles": "marketing internship"})
+        self.assertEqual(F.role_score("Legal, Intern", "legal"), 0)
+        self.assertEqual(F.parse_source("coawp", json.dumps([coawp_row(title="Summer Associate", category="legal")]).encode())[0][0]["cat"], "legal")
+
+    def test_more_job_boards_are_known(self):
+        self.assertEqual(F.form_type("https://acme.applytojob.com/apply/AbC/x"), ("JazzHR", False))
+        self.assertEqual(F.form_type("https://recruiting.ultipro.ca/x"), ("UKG", True))
+        self.assertEqual(F.form_type("https://wd5.myworkdaysite.com/recruiting/acme/x/job/y"), ("Workday", True))
+
+
+# ----------------------------------------------------------------------------- SmartRecruiters' own page
+SR_BODY = "<p>Join our team and learn from mentors. %s</p>"
+
+
+def sr_page(open_=True, until="", words="We are unable to sponsor visas for this position."):
+    button = ('<a class="button js-oneclick" data-sr-track="apply" id="st-apply">I am interested</a>' if open_ else
+              '<button class="button button--primary is-disabled button--block" disabled id="st-apply">Sorry, this job has expired</button>')
+    return ('<html><head><title>Acme</title></head><body><div itemscope itemtype="http://schema.org/JobPosting"><h1 itemprop="title">Software Intern</h1>'
+            '<meta itemprop="datePosted" content="2026-12-15T10:00:00.000Z">%s<div itemprop="responsibilities"><p>%s</p></div></div>%s'
+            '<script>var t = "Internet Explorer 11 will no longer be supported";</script></body></html>') % (
+                ('<meta itemprop="validThrough" content="%s">' % until) if until else "", (words + " Join our team and learn from mentors. ") * 12, button)
+
+
+class SmartRecruiters(unittest.TestCase):
+    URL = "https://jobs.smartrecruiters.com/Acme/744000168922199-software-intern"
+
+    def read(self, page, status=200):
+        got = page_fetch(page)
+        def fetch(url, *a, **k):
+            code, body = got(url, *a, **k)
+            return (404, b"") if url.endswith("/robots.txt") else (status, body if status == 200 else b"")
+        F.ROBOTS.clear()
+        with mock.patch.object(F, "fetch", fetch):
+            out = F.read_posting(posting(self.URL))
+        self.assertFalse(any("api.smartrecruiters.com" in u for u in got.calls), got.calls)      # its robots.txt shuts scripts out
+        return out
+
+    def test_an_open_posting(self):
+        out = self.read(sr_page())
+        self.assertEqual((out["open"], out["link"], out["via"]), (True, self.URL, "SmartRecruiters page"))
+        self.assertIn("unable to sponsor visas", out["text"])
+        self.assertNotIn("Internet Explorer", out["text"])
+        self.assertEqual(F.iso(out["posted"]), "2026-12-15")
+        self.assertTrue(self.read(sr_page(until="2099-01-01T00:00:00.000Z"))["open"])
+
+    def test_a_closed_posting_still_shows_its_whole_text(self):       # what the real site does: 200, the full text, a dead button
+        self.assertIs(self.read(sr_page(open_=False, until="2026-06-03T10:45:07.438Z"))["open"], False)
+        self.assertIs(self.read(sr_page(open_=False))["open"], False)
+        self.assertIs(self.read(sr_page(until="2026-06-03T10:45:07.438Z"))["open"], False)
+        self.assertIs(self.read("", status=404)["open"], False)
+
+    def test_a_page_that_says_neither_is_not_called_open(self):
+        for page in ("<html>Just a moment...</html>", "<html>%s</html>" % ("Our company news. " * 200), sr_page().replace("st-apply", "x")):
+            self.assertIsNone(self.read(page)["open"])
+        self.assertIsNone(self.read("", status=403)["open"])
+
+
+# ----------------------------------------------------------------------------- robots.txt
+class Robots(unittest.TestCase):
+    def ok(self, text, path):
+        return F.robots_allow(F.robots_rules(text), path)
+
+    def test_our_name_wins_over_everyone(self):
+        text = "User-agent: *\nDisallow: /\n\nUser-agent: Job-Scan\nDisallow: /private\n"
+        self.assertTrue(self.ok(text, "/jobs/1"))
+        self.assertFalse(self.ok(text, "/private/1"))
+        self.assertFalse(self.ok("User-agent: *\nDisallow: /jobs\nUser-agent: other\nDisallow: /x\n", "/jobs/1"))
+        self.assertTrue(self.ok("User-agent: other\nDisallow: /\n", "/jobs/1"))
+        self.assertFalse(self.ok("User-agent: job-scan\nUser-agent: other\nDisallow: /a\nUser-agent: job-scan/2.0\nDisallow: /b\n", "/b"))      # two groups for us are one
+        self.assertFalse(self.ok("User-agent: a\nCrawl-delay: 5\nUser-agent: *\nDisallow: /a # why\n", "/a"))
+
+    def test_the_longest_rule_wins_and_allow_wins_a_tie(self):
+        text = "User-agent: *\nDisallow: /\nAllow: /careers\nDisallow: /careers/private\nAllow: /$\n"
+        self.assertTrue(self.ok(text, "/careers/job/1"))
+        self.assertFalse(self.ok(text, "/careers/private/1"))
+        self.assertFalse(self.ok(text, "/jobs"))
+        self.assertTrue(self.ok(text, "/"))
+        self.assertTrue(self.ok("User-agent: *\nDisallow: /page\nAllow: /page\n", "/page"))
+        self.assertTrue(self.ok("User-agent: *\nDisallow:\n", "/x"))
+        self.assertTrue(self.ok("User-agent: *\nDisallow: /\n", "/robots.txt"))
+
+    def test_stars_and_ends(self):
+        text = "User-agent: *\nDisallow: /search*?*\nDisallow: */print/$\nDisallow: /*.pdf$\nDisallow: /a*b*c\n"
+        for path, want in (("/search?q=1", False), ("/search/x?q", False), ("/search/x", True), ("/a/print/", False), ("/a/print/1", True), ("/x/y.pdf", False),
+                           ("/x/y.pdf?a", True), ("/a1b2c3", False), ("/a1c2b", True), ("/abab.pdf.pdf", False)):
+            self.assertIs(self.ok(text, path), want, path)
+        self.assertFalse(self.ok("User-agent: *\nDisallow: /caf\u00e9/%7ex\n", "/caf%C3%A9/~x"))      # the same address written two ways
+        self.assertTrue(self.ok("User-agent: *\nDisallow: /a%2Fb\n", "/a/b"))
+
+    def test_pages_without_rules_allow_everything(self):
+        for text in ("", "<!DOCTYPE html><html>User-agent and Disallow: / in a sentence</html>", "Sitemap: https://x/y", "\ufeffUser-agent: *\nAllow: /\n"):
+            self.assertTrue(self.ok(text, "/jobs/1"), text)
+        self.assertFalse(self.ok("\ufeffUser-agent: *\r\nDisallow: /jobs\r\n", "/jobs/1"))
+
+    def test_a_hostile_file_is_quick(self):
+        path = "/" + "a" * 1900
+        for text in ("User-agent: *\nDisallow: /" + "*a" * 250000, "User-agent: *\n" + "Disallow: /*a*a*a*a*a*a*a*a*b\n" * 30000, "User-agent: *\n" * 60000,
+                     "Disallow" * 90000, "User-agent: *\n" + "Disallow: /" + "%" * 400000 + "$", "\n" * 900000):
+            started = time.time()
+            self.ok(text, path)
+            self.assertLess(time.time() - started, 5.0, text[:40])
+
+    # --- how a run uses it
+    def visit(self, answers, urls):
+        asked = []
+        def fetch(url, accept="application/json", timeout=10, tries=2, limit=0):
+            asked.append(url)
+            got = answers.get(url, (404, b""))
+            F.FINAL_URL[url] = url
+            return got
+        F.ROBOTS.clear()
+        F.BACKED_OFF.clear()
+        with mock.patch.object(F, "fetch", fetch):
+            outs = [F.read_posting(posting(u)) for u in urls]
+        return outs, asked
+
+    PAGE = (200, ("<html><p>%s</p></html>" % (FILLER * 12)).encode())
+
+    def test_a_posting_the_site_keeps_from_scripts_is_not_opened(self):
+        site = "https://careers.acme.example"
+        outs, asked = self.visit({site + "/robots.txt": (200, b"User-agent: *\nDisallow: /jobs/\n"), site + "/open/2": self.PAGE},
+                                 [site + "/jobs/1", site + "/open/2", site + "/jobs/3"])
+        self.assertEqual([o["open"] for o in outs], [None, True, None])
+        self.assertIn("scripts", outs[0]["via"])
+        self.assertEqual(asked, [site + "/robots.txt", site + "/open/2"])                    # read once for the site, and nothing that it closes
+
+    def test_public_board_apis_are_exempt(self):
+        _outs, asked = self.visit({}, ["https://job-boards.greenhouse.io/acme/jobs/1", "https://jobs.lever.co/acme/0f8fad5b-d9cb-469f-a165-70867728950e",
+                                       "https://jobs.eu.lever.co/acme/0f8fad5b-d9cb-469f-a165-70867728950e"])
+        self.assertFalse([u for u in asked if "robots" in u], asked)
+        self.assertEqual(set(F.ROBOTS_EXEMPT), {"raw.githubusercontent.com", "boards-api.greenhouse.io", "api.lever.co", "api.eu.lever.co", "api.ashbyhq.com"})
+
+    def test_workday_needs_both_its_addresses_open(self):
+        site, url = "https://acme.wd5.myworkdayjobs.com", "https://acme.wd5.myworkdayjobs.com/en-US/ext/job/Austin/x_R1"
+        api = site + "/wday/cxs/acme/ext/job/Austin/x_R1"
+        info = (200, json.dumps({"jobPostingInfo": {"jobDescription": "Join us. " * 90}}).encode())
+        for rules, want in (("", True), ("User-agent: *\nDisallow: /wday/\n", None), ("User-agent: *\nDisallow: /en-US/ext/\n", None), ("User-agent: *\nDisallow: /refreshFacet/\n", True)):
+            outs, asked = self.visit({site + "/robots.txt": (200, rules.encode()), api: info}, [url])
+            self.assertIs(outs[0]["open"], want, rules)
+            self.assertEqual(api in asked, bool(want), rules)
+
+    def test_when_the_file_cannot_be_read(self):
+        site = "https://careers.acme.example"
+        for status, want in ((404, True), (410, True), (403, True), (401, True), (500, None), (503, None), (429, None), (0, None)):
+            outs, asked = self.visit({site + "/robots.txt": (status, b""), site + "/jobs/1": self.PAGE}, [site + "/jobs/1"])
+            self.assertIs(outs[0]["open"], want, status)
+            self.assertEqual(len(asked), 2 if want else 1, status)
+
+    def test_meta_is_never_read(self):
+        outs, asked = self.visit({}, ["https://www.metacareers.com/jobs/123"])
+        self.assertEqual((asked, outs[0]["open"]), ([], None))
+
+    def test_it_is_kept_for_a_day(self):
+        F.ROBOTS.clear()
+        F.ROBOTS["https://a.example"] = {"at": F.NOW, "rules": [[False, "/x"]]}
+        F.ROBOTS["https://b.example"] = {"at": F.NOW - 2 * 86400, "rules": []}
+        F.ROBOTS["https://c.example"] = {"at": F.NOW, "rules": None}                          # did not answer: asked again next run
+        with tempfile.TemporaryDirectory() as data:
+            os.makedirs(os.path.join(data, "cache"))
+            F.save_robots(data)
+            F.ROBOTS.clear()
+            F.load_robots(data)
+            self.assertEqual(list(F.ROBOTS), ["https://a.example"])
+            for bad in ('{"https://a.example": 5, "https://b.example": {"at": "x", "rules": [[1]]}}', "[]", "no"):
+                F.write_text(os.path.join(data, "cache", "robots.json"), bad)
+                F.ROBOTS.clear()
+                F.load_robots(data)
+                self.assertEqual(F.ROBOTS, {}, bad)
+
+    def test_a_redirect_into_a_closed_part_is_not_followed(self):
+        class Site(BaseHTTPRequestHandler):
+            seen = []
+            def do_GET(self):
+                Site.seen.append(self.path)
+                body = b"User-agent: *\nDisallow: /closed\n" if self.path == "/robots.txt" else b"text " * 200
+                self.send_response(302 if self.path == "/go" else 200)
+                if self.path == "/go":
+                    self.send_header("Location", "/closed/1")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            def log_message(self, *a):
+                pass
+        server = HTTPServer(("127.0.0.1", 0), Site)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        env = dict((k, v) for k, v in os.environ.items() if "proxy" not in k.lower())
+        F.ALLOW_TEST_HOST = "127.0.0.1"
+        F.ROBOTS.clear()
+        F._OPENER[:] = []
+        self.addCleanup(F._OPENER.clear)
+        try:
+            with mock.patch.dict(os.environ, env, clear=True):
+                base = "http://127.0.0.1:%d" % server.server_address[1]
+                self.assertEqual(F.visit(base + "/fine", tries=1)[0], 200)
+                self.assertNotEqual(F.visit(base + "/go", tries=1)[0], 200)
+            self.assertEqual(Site.seen, ["/robots.txt", "/fine", "/go"])
+        finally:
+            F.ALLOW_TEST_HOST = None
+            server.shutdown()
+            server.server_close()
 
 
 KIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
