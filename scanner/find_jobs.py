@@ -5,13 +5,14 @@ find_jobs.py - internship scanner for Workamigo (Python 3.8 or newer, standard l
 Runs the same on macOS, Windows and Linux.
 
 Every run:
-  1. Downloads the public internship lists kept on GitHub that serve the kind of work you asked for and, a
-     part each run, sweeps the Greenhouse / Lever / Ashby job boards of the companies you named ("companies"
-     in the settings) and of the companies those lists and your application log mention.
+  1. Downloads the public internship lists kept on GitHub that serve the kind of work and the places you asked
+     for, searches Workable, Amazon and TikTok (each one page after another, a few requests in all) and, a part
+     each run, sweeps the Greenhouse / Lever / Ashby job boards of the companies you named ("companies" in the
+     settings) and of the companies those lists and your application log mention.
   2. Keeps the internships that fit your settings (roles, term, places) and removes everything already in
      your application log, turned down before, or shown in the last 14 days.
-  3. Checks each posting through its job board's public API: still open? Then reads its sponsorship,
-     citizenship, degree-level and graduation wording against what you said about yourself.
+  3. Checks each posting through its job board's public API or its own page: still open? Then reads its
+     sponsorship, citizenship, degree-level and graduation wording against what you said about yourself.
   4. Prints the next batch, with the proof for each posting.
 
 Settings: a JSON file, by default scanner-settings.json next to this script (scanner-settings.example.json
@@ -37,9 +38,18 @@ line of the last run from that file (an empty or missing file is fine) and print
 
 If it prints "RUN AGAIN", run the same command again: it continues where it stopped.
 If it prints "NO NETWORK", it could not reach the lists or the job boards; it still prints what it checked earlier.
+If it prints "SITES TO ALLOW", the computer it runs on (a cloud) does not let it connect to those job sites. The
+line holds each site and how many jobs that fit you could not be checked there.
 
 It only reads public pages. It never signs in, and it never tries to get past a bot check: a site that
-refuses is left alone for the rest of the run and its postings are marked for a person to open.
+refuses is left alone for the rest of the run and its postings are marked for a person to open. It reads a job
+site's robots.txt first and does not open what that keeps from scripts.
+
+The lists are other people's work. Two of them are published under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/), which asks to name them where they are used:
+  Coawp    https://github.com/coawp-com/US-Internships-2027 and https://github.com/coawp-com/Canadian-Internships-2027
+  wiks-sq  https://github.com/wiks-sq/europe-tech-internships-2027
+Only their rows with a link to a known job board are used, with the titles and places shortened to one line.
 """
 import argparse
 import csv
@@ -63,7 +73,8 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 from datetime import datetime, timezone
 
 # ----------------------------------------------------------------------------- fixed values
-RAW = "https://raw.githubusercontent.com/"
+GITHUB = "raw.githubusercontent.com"
+RAW = "https://%s/" % GITHUB
 FLAG_ONLY = ("vansh", "zapply")       # used for their sponsorship flags, not for links
 SOURCE_MAX_AGE = 6 * 3600
 SWEEP_MAX_AGE = 24 * 3600
@@ -72,6 +83,7 @@ KEEP_FRESH = 36 * 3600                # re-check a kept posting after this long
 DROP_FRESH = 14 * 86400
 OFFLINE_FRESH = 6 * 86400             # with no network, checks this old are still listed (and labelled)
 UA = "Mozilla/5.0 (compatible; job-scan/1.0)"   # says plainly that this is a script
+ROBOT = "job-scan"                    # the name this script goes by in a robots.txt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = time.time()
@@ -92,24 +104,40 @@ def good_ts(v):
 
 
 MONEY = {"banking", "markets", "finance", "quant"}      # kinds of work the finance list serves
-SMALL_LISTS = ("tracker05", "thebargon", "sifter")   # newer lists with few followers: only their links to known job-board sites are used
+SMALL_LISTS = ("tracker05", "thebargon", "sifter", "coawp", "coawp_ca", "wiks")   # newer lists with few followers: only their links to known job-board sites are used
+MAX_ROWS = 40000                      # rows read of one list, whatever it holds
 LEFT_OUT = {}                         # list -> links it had to other sites, which were not used
 
 
-def sources_for(year, kinds=(), tech=True):
-    """The public lists of internships for that year, by kind of work. Every list here was fetched and read before it
-    was added. A list that is not there (yet, or any more) is skipped."""
+def sources_for(year, kinds=(), tech=True, regs=None):
+    """The public lists of internships for that year, by kind of work and place. Every list here was fetched and read before
+    it was added. A list that is not there (yet, or any more) is skipped. regs: the regions the person's places lie in (us, uk,
+    eu, ca, other), or None when they name none: a list of one country's jobs is left out only when that is sure.
+
+    coawp and coawp_ca are by Coawp (https://github.com/coawp-com) and wiks is by wiks-sq (https://github.com/wiks-sq), all
+    CC BY 4.0: see the top of this file."""
     y, before = str(year), str(year - 1)
     kinds = set(kinds)
+    where = lambda *names: regs is None or bool(set(regs) & set(names))
     out = [
         ("simplify", RAW + "SimplifyJobs/Summer%s-Internships/dev/.github/scripts/listings.json" % y),   # software, data, hardware, quant, product
         ("vansh", RAW + "vanshb03/Summer%s-Internships/dev/.github/scripts/listings.json" % y),
         ("cooper", RAW + "CO0Oper/Internships-jobs/main/data/postings.json"),                              # internships on company job boards, any field
     ]
+    if where("us"):
+        out += [("coawp", RAW + "coawp-com/US-Internships-%s/main/listings.json" % y)]                    # every field, some 9,000 rows
+    if where("ca"):
+        out += [("coawp_ca", RAW + "coawp-com/Canadian-Internships-%s/main/listings.json" % y)]           # every field
     if tech:
+        if where("us"):
+            out += [("speedy", RAW + "speedyapply/%s-SWE-College-Jobs/main/README.md" % y),
+                    ("speedy_ai", RAW + "speedyapply/%s-AI-College-Jobs/main/README.md" % y)]
+        if where("uk", "eu", "ca", "other"):
+            out += [("speedy_intl", RAW + "speedyapply/%s-SWE-College-Jobs/main/INTERN_INTL.md" % y),
+                    ("speedy_ai_intl", RAW + "speedyapply/%s-AI-College-Jobs/main/INTERN_INTL.md" % y)]
+        if where("uk", "eu"):
+            out += [("wiks", RAW + "wiks-sq/europe-tech-internships-%s/main/data/jobs.json" % y)]
         out += [
-            ("speedy", RAW + "speedyapply/%s-SWE-College-Jobs/main/README.md" % y),
-            ("speedy_intl", RAW + "speedyapply/%s-SWE-College-Jobs/main/INTERN_INTL.md" % y),
             ("zshah", RAW + "zshah101/Automated-List-Of-Summer-%s-and-Fall-%s-Tech-Internships/main/README.md" % (y, before)),
             ("applyguy", RAW + "ApplyGuy/%s-Internships/main/README.md" % y),
             ("zapply", RAW + "zapplyjobs/Internships-%s/main/README.md" % y),
@@ -127,13 +155,44 @@ def sources_for(year, kinds=(), tech=True):
 # ----------------------------------------------------------------------------- network
 _sems = defaultdict(lambda: threading.Semaphore(4))
 _sems["workday"] = threading.Semaphore(2)
+_sems["jobs.smartrecruiters.com"] = threading.Semaphore(2)
 _sems_guard = threading.Lock()
 NET = Counter()
 FINAL_URL = {}
 BACKED_OFF = set()                    # sites that refused or asked us to slow down: left alone for the rest of the run
 STRIKES = Counter()                   # host -> refusals in a row (403 or 429)
 MISSED = Counter()                    # host -> requests that got no usable answer
+OPENED = set()                        # job sites that answered in this run (GitHub, where the lists are, does not count)
+BLOCKED = set()                       # hosts this computer's own network refused to connect to, so nothing was ever asked of the site
+# What a cloud environment may be told to allow: the only hosts the "SITES TO ALLOW" line may name. Links come from lists that
+# strangers write, so a host that is not covered here is never suggested. The page holds the same data and checks again.
+ALLOWABLE = {
+    "under": ("greenhouse.io", "lever.co", "ashbyhq.com", "myworkdayjobs.com", "myworkdaysite.com", "smartrecruiters.com", "workable.com",
+              "jobvite.com", "icims.com", "recruitee.com", "teamtailor.com", "personio.de", "personio.com", "bamboohr.com", "breezy.hr",
+              "applytojob.com", "rippling.com", "successfactors.com", "successfactors.eu", "oraclecloud.com", "eightfold.ai"),
+    "exactly": ("www.amazon.jobs", "amazon.jobs", "jobs.apple.com", "lifeattiktok.com", "api.lifeattiktok.com", "jobs.bytedance.com",
+                "recruiting.paylocity.com", "recruiting.ultipro.com", "recruiting2.ultipro.com", "workforcenow.adp.com", "app.dover.io",
+                "apply.careers.microsoft.com", "careers.skyworksinc.com", "lucidmotors.com", "seagatecareers.com", "careers.nintendo.com",
+                "ursamajor.com", "www.equipmentshare.com"),
+    "never": ("api.smartrecruiters.com", "www.metacareers.com", "careers.formlabs.com", "bmo.wd3.myworkdayjobs.com"),
+}
 COVER = {"fits": 0, "open": 0, "named": 0, "found": 0, "none": [], "pending": 0, "boards": 0}   # for the coverage lines
+
+
+def allowable(host):
+    """True when a cloud environment may be told to allow this host (see ALLOWABLE)."""
+    if not re.fullmatch(r"[a-z0-9.-]{1,100}", host or "") or host in ALLOWABLE["never"]:
+        return False
+    return host in ALLOWABLE["exactly"] or any(host.endswith("." + d) and not host.startswith(".") for d in ALLOWABLE["under"])
+
+
+def _note_blocked(host, err):
+    """A cloud environment sends everything through a proxy, and the proxy answers 403 to CONNECT for a host its rules do not
+    allow. That is this network's answer, not the site's: a site's own 403 comes as an HTTPError, after a connection."""
+    if re.search(r"Tunnel connection failed: 403\b", str(err)):
+        host = (host or "").lower().rstrip(".")
+        BLOCKED.add(host)
+        _LOCAL.blocked = host
 
 
 def _refused(host, workday):
@@ -273,7 +332,11 @@ class _DirectHTTP(http.client.HTTPConnection):
 
 class _DirectHTTPS(http.client.HTTPSConnection):
     def connect(self):
-        sock = _connect_checked(self.host, self.port, self.timeout, self.source_address)
+        try:
+            sock = _connect_checked(self.host, self.port, self.timeout, self.source_address)
+        except OSError as e:
+            _note_blocked(self.host, e)
+            raise
         _watch(sock)
         try:
             self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
@@ -290,7 +353,11 @@ class _ProxiedHTTP(http.client.HTTPConnection):       # the proxy looks the name
 
 class _ProxiedHTTPS(http.client.HTTPSConnection):
     def connect(self):
-        http.client.HTTPSConnection.connect(self)
+        try:
+            http.client.HTTPSConnection.connect(self)
+        except OSError as e:
+            _note_blocked(getattr(self, "_tunnel_host", None), e)
+            raise
         _watch(self.sock)
 
 
@@ -309,6 +376,9 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         why = refuse_reason(urllib.parse.urljoin(req.full_url, newurl))
         if why:
             raise urllib.error.URLError("a redirect was not followed: " + why)
+        if getattr(_LOCAL, "robots", False) and not robots_ok(urllib.parse.urljoin(req.full_url, newurl)):
+            _LOCAL.shut = True
+            raise urllib.error.URLError(SHUT_TEXT)
         return urllib.request.HTTPRedirectHandler.redirect_request(self, req, fp, code, msg, headers, newurl)
 
 
@@ -359,8 +429,9 @@ def read_body(r, limit, end):
     return bytes(body)
 
 
-def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000):
-    """Returns (status, bytes). status 0 means the network call itself failed (or the link was not allowed)."""
+def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000, data=None, headers=None):
+    """Returns (status, bytes). status 0 means the network call itself failed (or the link was not allowed).
+    With `data` (bytes) it is a POST; `headers` are sent on top of the usual ones."""
     p = url_parts(url)
     host = url_host(p)
     why = refuse_reason(url)
@@ -373,13 +444,18 @@ def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000)
     if host in BACKED_OFF:
         NET["left alone"] += 1
         return 429, b""
-    with _sems_guard:
-        sem = _sems["workday" if workday else host]
-    total = REQUEST_TOTAL * max(1.0, timeout / 12.0)
+    if host in BLOCKED:                       # asked once: this network will not connect to it
+        NET["blocked"] += 1
+        _LOCAL.blocked = host
+        return 0, b"this network does not allow that host"
+    outer = getattr(_LOCAL, "socks", None)    # set when this is a robots.txt read in the middle of another request (a redirect)
+    with _sems_guard:                         # such a read does not queue for its host: two waiting for each other would never end
+        sem = threading.Lock() if outer is not None else _sems["workday" if workday else host]
+    total = REQUEST_TOTAL * max(1.0, timeout / 12.0) if timeout > ROBOTS_WAIT else 2.0 * timeout
     last = (0, b"")
     for i in range(tries):
-        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept, "Accept-Language": "en-US,en;q=0.8",
-                                                   "Accept-Encoding": "gzip"})      # job boards then send about a tenth as much
+        req = urllib.request.Request(url, data=data, headers=dict({"User-Agent": UA, "Accept": accept, "Accept-Language": "en-US,en;q=0.8",
+                                                                   "Accept-Encoding": "gzip"}, **(headers or {})))   # gzip: job boards then send about a tenth as much
         socks, gone = [], threading.Event()
         timer = None
         try:
@@ -396,10 +472,14 @@ def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000)
                     FINAL_URL[url] = r.geturl()
                     NET["ok"] += 1
                     STRIKES[host] = 0
+                    if host != GITHUB:
+                        OPENED.add(host)
                     return status, body
         except urllib.error.HTTPError as e:
             e.close()
             last = (e.code, b"")
+            if host != GITHUB and p.scheme == "https":
+                OPENED.add(host)              # it refused or has no such page, but it could be reached (on http a proxy may be the one answering)
             if e.code in (429, 500, 502, 503, 504) and i + 1 < tries:
                 time.sleep(_wait_for(e, i))
                 continue
@@ -419,14 +499,188 @@ def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000)
             if "CERTIFICATE_VERIFY_FAILED" in str(e):
                 NET["cert"] += 1
             last = (0, str(e).encode()[:160])
-            NET["fail"] += 1
+            if SHUT_TEXT in str(e):           # the site answered, with a redirect into a part that its robots.txt closes
+                NET["ok"] += 1
+                return last
+            NET["blocked" if host in BLOCKED else "fail"] += 1
             MISSED[host] += 1
             return last
         finally:
             if timer is not None:
                 timer.cancel()
-            _LOCAL.socks = None
+            _LOCAL.socks = outer
     return last
+
+
+# ----------------------------------------------------------------------------- robots.txt
+# Public APIs that hand out a company's whole job board, documented for exactly this use, and the host the lists are on:
+# https://developers.greenhouse.io/job-board.html  https://github.com/lever/postings-api  https://developers.ashbyhq.com/docs/public-job-posting-api
+ROBOTS_EXEMPT = (GITHUB, "boards-api.greenhouse.io", "api.lever.co", "api.eu.lever.co", "api.ashbyhq.com")
+NEVER_READ = ("metacareers.com",)     # sites whose terms shut scripts out: their jobs are listed for a person to open, never read
+ROBOTS_WAIT = 5                       # seconds a robots.txt may take to start answering (twice that in all)
+ROBOTS_CAP = 512000                   # bytes of it that are read: RFC 9309 asks for at least 500 KiB
+ROBOTS_AGE = 86400
+ROBOTS = {}                           # "https://host" -> {"at": when, "rules": [[allowed, path], ...], or None when it could not be read}
+SHUT_TEXT = "the site keeps scripts away from it"
+SHUT = Counter()                      # host -> postings not opened because the site keeps scripts away from them
+_robots_wait, _robots_lock = {}, threading.Lock()
+
+
+def _robots_norm(path):
+    """One way to write an address: letters that need no % are written plainly, every other %xx in capitals."""
+    def one(m):
+        c = chr(int(m.group(1), 16))
+        return c if c.isascii() and (c.isalnum() or c in "-._~") else "%" + m.group(1).upper()
+    path = "".join(c if c.isascii() else urllib.parse.quote(c) for c in path.encode("utf-8", "ignore").decode("utf-8"))
+    return re.sub(r"%([0-9a-fA-F]{2})", one, path)
+
+
+def robots_rules(text):
+    """The rules of a robots.txt that are for this script, as RFC 9309 reads them: every group that names it, or, when none
+    does, every group for "*". Returns [[allowed, path], ...]. (urllib.robotparser takes the first rule that matches and knows
+    no wildcards, so it cannot be used.)"""
+    mine, everyone, named = [], [], False
+    agents, open_group = set(), False
+    for line in text[:ROBOTS_CAP].lstrip("\ufeff").splitlines():
+        key, colon, value = line.partition("#")[0].partition(":")
+        if not colon:
+            continue
+        key, value = key.strip().lower(), value.strip()
+        if key == "user-agent":
+            if not open_group:
+                agents, open_group = set(), True
+            token = re.match(r"\*|[A-Za-z_-]*", value).group().lower()
+            agents.add(token)
+            named = named or token == ROBOT
+        elif key in ("allow", "disallow"):
+            open_group = False
+            if value:
+                rule = [key == "allow", _robots_norm(value)]
+                if ROBOT in agents:
+                    mine.append(rule)
+                elif "*" in agents:
+                    everyone.append(rule)
+    return mine if named else everyone
+
+
+def _robots_match(rule, path):
+    """True when a path starts the way a rule says. "*" stands for anything, "$" at the end for the end of the address. Each piece
+    between stars is looked for once, from left to right, so no rule can make this slow."""
+    end = rule.endswith("$")
+    first, *rest = (rule[:-1] if end else rule).split("*")
+    if not path.startswith(first):
+        return False
+    at = len(first)
+    if not rest:
+        return at == len(path) or not end
+    last = rest.pop() if end else ""
+    for piece in rest:
+        at = path.find(piece, at)
+        if at < 0:
+            return False
+        at += len(piece)
+    return not end or (len(path) - len(last) >= at and path.endswith(last))
+
+
+def robots_allow(rules, path):
+    """The longest rule that matches decides, and "allow" wins a tie. No rule: allowed."""
+    path = _robots_norm(path or "/")
+    if path == "/robots.txt":
+        return True
+    best, verdict = -1, True
+    for allowed, rule in rules:
+        if (len(rule) > best or (len(rule) == best and allowed)) and _robots_match(rule, path):
+            best, verdict = len(rule), bool(allowed)
+    return verdict
+
+
+def site_rules(site):
+    """The rules of one site ("https://host"), read once a run and kept for a day. None: they could not be read, so nothing is
+    opened there this time.
+
+    What an answer other than the file itself means follows RFC 9309, 2.3.1. Any 4xx says "no such file for you", so there are
+    no rules: a 403 too, because a site that wants no scripts at all then answers 403 to the posting as well, and three of those
+    (one on Workday) end the asking. 429 is a request to slow down, and a 5xx or silence says nothing about what the site
+    wants: the RFC then forbids everything, and so does this, until the next run. Those postings are listed as not checked."""
+    with _robots_lock:
+        known = ROBOTS.get(site)
+        if known is not None:
+            return known["rules"]
+        ready = _robots_wait.get(site)
+        owner = ready is None
+        if owner:
+            ready = _robots_wait[site] = threading.Event()
+    if owner:
+        rules = None
+        try:
+            status, body = fetch(site + "/robots.txt", accept="text/plain,*/*;q=0.1", timeout=ROBOTS_WAIT, tries=1, limit=ROBOTS_CAP)
+            if status == 200:
+                rules = robots_rules(body[:ROBOTS_CAP].decode("utf-8", "replace"))
+            elif 400 <= status < 500 and status != 429:
+                rules = []
+        except Exception:
+            pass                              # a file that cannot be read is no permission
+        finally:
+            with _robots_lock:
+                ROBOTS[site] = {"at": NOW, "rules": rules}
+                _robots_wait.pop(site, None)
+            ready.set()
+        return rules
+    ready.wait(3 * ROBOTS_WAIT)
+    return (ROBOTS.get(site) or {}).get("rules")
+
+
+def robots_ok(url):
+    """True when the site lets this script read that address, False when it does not, None when its rules could not be read."""
+    p = url_parts(url)
+    host = url_host(p)
+    if host in ROBOTS_EXEMPT:
+        return True
+    if host_is(host, *NEVER_READ):
+        return False
+    if refuse_reason(url) or host in BLOCKED or host in BACKED_OFF:
+        return True                           # fetch() itself says no
+    rules = site_rules("%s://%s" % (p.scheme, p.netloc.lower()))
+    if rules is None:
+        return True if host in BLOCKED else None      # the network refused: let fetch() say so
+    return robots_allow(rules, p.path + ("?" + p.query if p.query else ""))
+
+
+def visit(url, also=(), **how):
+    """fetch() for an address on a job site: only when its robots.txt lets this script read it, and every address in `also`.
+    Returns (0, ...) when it does not."""
+    for one in (url,) + tuple(also):
+        ok = robots_ok(one)
+        if not ok:
+            _LOCAL.shut = getattr(_LOCAL, "shut", False) or ok is False
+            return 0, b"not opened: robots.txt"
+    _LOCAL.robots = True                      # so that a redirect is held to the same rules
+    try:
+        return fetch(url, **how)
+    finally:
+        _LOCAL.robots = False
+
+
+def load_robots(data_dir):
+    """Rules read earlier today."""
+    saved = load_json(os.path.join(data_dir, "cache", "robots.json"), {})
+    for site, got in (saved.items() if isinstance(saved, dict) else []):
+        try:
+            rules = [[bool(a), str(r)] for a, r in got["rules"]]
+            if good_ts(got["at"]) and 0 <= NOW - got["at"] < ROBOTS_AGE:
+                ROBOTS.setdefault(site, {"at": got["at"], "rules": rules})
+        except Exception:
+            continue
+
+
+def save_robots(data_dir):
+    with _robots_lock:
+        keep = dict((site, got) for site, got in ROBOTS.items() if got["rules"] is not None and NOW - got["at"] < ROBOTS_AGE
+                    and sum(len(r) for _a, r in got["rules"]) < 60000)
+    try:
+        save_json(os.path.join(data_dir, "cache", "robots.json"), keep)
+    except OSError:
+        pass
 
 
 def run_pool(fn, items, workers, until):
@@ -622,7 +876,9 @@ def _word(v):
     return v if re.fullmatch(r"[A-Za-z0-9]{1,40}", v or "") else ""
 
 
-def jobkey(url):
+def jobkey(url, plain_too=False):
+    """What stands for one posting, whichever of its links a list holds. plain_too: the way versions before December 2026 wrote
+    the key of an Amazon, TikTok or Workable-search link, so that what they showed is not shown again."""
     p = url_parts(url)
     h = url_host(p)
     host = p.netloc.lower().replace("www.", "")
@@ -645,6 +901,14 @@ def jobkey(url):
             return "wd:%s:%s" % (h.split(".")[0], re.sub(r"-\d+$", "", left[-1].rsplit("_", 1)[-1]).lower())
     if host_is(h, "smartrecruiters.com") and len(parts) >= 2 and _word(parts[1].split("-")[0]):
         return "sr:" + parts[1].split("-")[0]
+    if plain_too:
+        pass
+    elif h == "jobs.workable.com" and parts[:1] == ["view"] and len(parts) > 1 and _word(parts[1]):
+        return "wkv:" + parts[1]
+    elif host_is(h, "amazon.jobs") and "jobs" in parts and _digits(parts[parts.index("jobs") + 1] if parts.index("jobs") + 1 < len(parts) else ""):
+        return "amzn:" + parts[parts.index("jobs") + 1]
+    elif h in ("lifeattiktok.com", "www.lifeattiktok.com") and parts[:1] == ["search"] and _digits(parts[1] if len(parts) > 1 else ""):
+        return "tt:" + parts[1]
     if host_is(h, "workable.com") and "j" in parts and parts.index("j") + 1 < len(parts) and _word(parts[parts.index("j") + 1]):
         return "wk:" + parts[parts.index("j") + 1].lower()
     keep = sorted((k.lower(), v[0]) for k, v in q.items()
@@ -660,11 +924,12 @@ FORMS = [  # (label, domain the link's host must be or lie under, needs a sign-i
     ("Rippling", "ats.rippling.com", False, ""), ("BambooHR", "bamboohr.com", False, ""), ("Recruitee", "recruitee.com", False, ""),
     ("Teamtailor", "teamtailor.com", False, ""), ("Breezy", "breezy.hr", False, ""), ("Personio", "personio.de", False, ""),
     ("Personio", "personio.com", False, ""), ("Jobvite", "jobvite.com", False, ""), ("Paylocity", "paylocity.com", False, ""),
-    ("Tesla", "tesla.com", False, ""),
+    ("Tesla", "tesla.com", False, ""), ("JazzHR", "applytojob.com", False, ""),
     ("Workday", "myworkdayjobs.com", True, ""), ("Oracle", "oraclecloud.com", True, ""), ("Oracle", "careers.oracle.com", True, ""),
     ("iCIMS", "icims.com", True, ""), ("Taleo", "taleo.net", True, ""), ("SuccessFactors", "successfactors.com", True, ""),
     ("SuccessFactors", "successfactors.eu", True, ""),
-    ("Eightfold", "eightfold.ai", True, ""), ("UKG", "ultipro.com", True, ""), ("ADP", "adp.com", True, ""),
+    ("Workday", "myworkdaysite.com", True, ""),
+    ("Eightfold", "eightfold.ai", True, ""), ("UKG", "ultipro.com", True, ""), ("UKG", "ultipro.ca", True, ""), ("ADP", "adp.com", True, ""),
     ("Dayforce", "dayforcehcm.com", True, ""), ("Amazon", "amazon.jobs", True, ""), ("Apple", "jobs.apple.com", True, ""),
     ("Google", "google.com", True, "/about/careers"), ("Microsoft", "careers.microsoft.com", True, ""),
     ("Meta", "metacareers.com", True, ""), ("Cisco", "careers.cisco.com", True, ""), ("Phenom", "phenompeople.com", True, ""),
@@ -750,6 +1015,7 @@ CANADA = re.compile(r"\b(canada|toronto|vancouver|montr[eé]al|waterloo|ottawa|c
 OTHER = re.compile(r"\b(india|bangalore|bengaluru|hyderabad|pune|mumbai|chennai|gurgaon|gurugram|noida|delhi|china|shanghai|beijing|shenzhen|hong kong|taiwan|taipei|hsinchu|japan|tokyo|korea|seoul|singapore|malaysia|penang|kuala lumpur|vietnam|philippines|manila|thailand|bangkok|indonesia|jakarta|australia|sydney|melbourne|new zealand|auckland|israel|tel aviv|haifa|ra'anana|herzliya|uae|dubai|abu dhabi|saudi|riyadh|qatar|doha|turkey|t[uü]rkiye|istanbul|egypt|cairo|south africa|nigeria|kenya|mexico|guadalajara|zapopan|brazil|s[aã]o paulo|argentina|buenos aires|colombia|bogot[aá]|chile|costa rica|puerto rico|serbia|belgrade|ukraine|kyiv|armenia|yerevan|pakistan|bangladesh|sri lanka|morocco|casablanca|rabat|oujda|tunisia|tunis|algeria|belarus|minsk|russia|moscow|botswana|ghana|ethiopia|uganda|tanzania|rwanda|senegal|peru|lima|ecuador|uruguay|montevideo|panama|guatemala|venezuela|dominican republic|jamaica|kazakhstan|uzbekistan|azerbaijan|baku|tbilisi|jordan|amman|lebanon|beirut|kuwait|bahrain|oman|nepal|cambodia|myanmar|mongolia|moldova|albania|bosnia|macedonia|montenegro|kosovo|worldwide|global|anywhere|americas|latam|apac|\bbra\b)\b", re.I)
 US_ABBR = re.compile(r"\b(SF|LA|NYC|DC|USA|US)\b")
 CA_PROV = re.compile(r",\s*(ON|BC|QC|AB|MB|SK|NS|NB)\b")
+_COUNTRY_FIRST = re.compile(r"remote.*|hybrid.*|united states.*|usa|u\.s\.a?\.?|united kingdom|england|scotland|wales|canada|multiple locations?|" + EU_NAMES, re.I)
 REG_LABEL = {"us": "US", "unknown": "US", "uk": "UK", "eu": "EU", "ca": "Canada", "other": "this country"}
 BAY_AREA = "san francisco|bay area|palo alto|mountain view|sunnyvale|san jose|santa clara|menlo park|redwood city|cupertino|oakland|berkeley|san mateo|fremont|silicon valley"
 PLACE_ALIASES = {  # what people type -> what postings say
@@ -796,6 +1062,16 @@ class Scope(object):
         self.terms = []          # (label, test(location text), regions it lies in)
         self.cities = []         # regex text of each city typed, used as favorites
         self.read = []           # how the text was read, for the top of the batch
+
+    @property
+    def listed(self):
+        """The regions whose lists are worth downloading, or None when the places do not say."""
+        if self.any or any(not regs for _label, _test, regs in self.terms) or any(not regs for _label, regs, _test in self.remote_in):
+            return None
+        out = self.reach
+        for _label, regs, _test in self.remote_in:
+            out |= regs
+        return out or None
 
     @property
     def reach(self):
@@ -1059,7 +1335,8 @@ FAM = {
         strong=None, out=False, keeps=True),
     "finance": dict(asks=_rx(r"finance|financial|accounting|accountant|audit|tax|treasury|fp&a|actuar\w*|controller"), strong=None, out=True, keeps=True,
                     title=_rx(r"finance|financial|accounting|accountant|audit|tax|risk|actuar\w*|annuit\w*|underwrit\w*|investment|banking|wealth|equity research|economist")),
-    "legal": dict(asks=None, strong=None, out=True, title=_rx(r"legal|counsel|paralegal|policy|compliance")),
+    "legal": dict(asks=_rx(r"law|legal|paralegal|attorneys?|litigation"), strong=None, out=True,
+                  match=_rx(r"law|legal|counsel|paralegal|attorneys?|litigation|compliance"), title=_rx(r"legal|counsel|paralegal|policy|compliance")),
     "science": dict(asks=None, strong=None, out=True, title=_rx(r"biolog\w*|chemist\w*|clinical|nurs\w*|pharma\w*|geolog\w*")),
     "research": dict(asks=None, strong=None, out=True, title=_rx(r"research scientist|research assistant")),
 }
@@ -1070,7 +1347,7 @@ CAT_FAMILY = (("product", "product"), ("hardware", "hardware"), ("quant", "quant
               ("thermal", "mechanical"), ("general engineering", "mechanical"),
               ("investment banking", "banking"), ("corporate finance", "banking"),
               ("sales & trading", "markets"), ("equity research", "markets"), ("asset management", "markets"),
-              ("accounting", "finance"), ("credit", "finance"), ("wealth", "finance"), ("risk", "finance"))
+              ("accounting", "finance"), ("credit", "finance"), ("wealth", "finance"), ("risk", "finance"), ("legal", "legal"))
 ENGINEERING = ("hardware", "aerospace", "mechanical")
 PRESETS = {"tech": TECH, "engineering": ENGINEERING, "finance": ("banking", "markets", "finance")}
 ROLE_NOUNS = _rx(r"analysts?|associates?|research|strategy|sales|support|assistant")      # in titles of every field
@@ -1080,6 +1357,10 @@ system support science sciences studies public international digital strategy"""
 ROLE_STOP = set("""intern internship interns internships summer spring fall winter autumn co op coop the of and for in a an
 engineering engineer engineers job jobs role roles position positions work entry level junior part full time paid
 student students graduate new grad undergrad undergraduate program programme placement trainee or any""".split())
+
+
+SEARCH_STOP = set("""intern internship interns internships summer spring fall winter autumn co op coop the of for in a an job jobs role roles
+position positions placement student any anything related entry level""".split())
 
 
 def phrase_hit(title):
@@ -1370,6 +1651,17 @@ def parse_roles(text, focus=None, include=None):
     return want, phrases, asked, typed, loose
 
 
+def search_words(text, include=None):
+    """The roles as short words to search with ("marketing", "software engineering"), two at most. A long answer is not one:
+    what someone wrote about themselves is never sent to a job site."""
+    out = []
+    for chunk in re.split(r"[,;\n/|.]|\band\b|\bor\b", (text or "").lower()) + [str(x).lower() for x in include or []]:
+        words = [w for w in re.sub(r"[^a-z0-9+#&]", " ", chunk).split() if w not in SEARCH_STOP and not re.fullmatch(r"20\d\d", w)]
+        if 1 <= len(words) <= 3 and len(" ".join(words)) <= 40 and " ".join(words) not in out:
+            out.append(" ".join(words))
+    return out[:2]
+
+
 def configure(settings=None, today=None):
     """Works out CFG from the settings (a dict, see scanner-settings.example.json)."""
     global CFG
@@ -1480,7 +1772,8 @@ def configure(settings=None, today=None):
     # banks hire the interns of the summer before graduation more than a year ahead
     if not own_terms and c.grad_year and (c.want_names & MONEY) and c.grad_year - 1 > c.year:
         set_terms(c.terms + ["Summer %d" % (c.grad_year - 1)])
-    c.sources = sources_for(c.year, c.want_names, c.tech)
+    c.search_words = search_words(txt("roles"), include)
+    c.sources = sources_for(c.year, c.want_names, c.tech, c.scope.listed)
 
     # batch
     def num(key, default, low, high):
@@ -1561,6 +1854,19 @@ def parse_age(cells):
 BAD_ROWS = {}                         # list -> rows that could not be read and were skipped
 
 
+def day(v, fmt="%Y-%m-%d"):
+    """"2026-12-23" as a time, or None."""
+    try:
+        return datetime.strptime(re.sub(r"\s+", " ", v), fmt).replace(tzinfo=timezone.utc).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+COAWP_CAT = {  # its categories that say more than the title does, as the headings CAT_FAMILY knows
+    "accounting": "accounting", "capital_markets": "investment banking", "quantitative_finance": "quant", "legal": "legal", "software_engineering": "software"}
+WIKS_CAT = {"software": "software", "hardware": "hardware", "quant": "quant"}
+
+
 def rec(company, title, locs, url, posted, src, **kw):
     d = {"company": clean_cell(company)[:120], "title": clean_cell(title)[:200], "locs": [clean_cell(x)[:100] for x in locs if x],
          "url": clean_url(url), "posted": good_ts(posted), "src": [src], "terms": [], "cat": "", "spons": "", "degrees": []}
@@ -1607,14 +1913,35 @@ def parse_source(name, body):
     elif name == "cooper":
         for x in json.loads(text):
             try:
-                try:
-                    ts = datetime.strptime(x.get("posted") or "", "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()
-                except ValueError:
-                    ts = None
-                add(x.get("company"), x.get("title"), [x.get("location")], x.get("url"), ts, name)
+                add(x.get("company"), x.get("title"), [x.get("location")], x.get("url"), day(x.get("posted")), name)
             except Exception:
                 bad[0] += 1
-    elif name in SMALL_LISTS:
+    elif name in ("coawp", "coawp_ca"):
+        country = "Canada" if name == "coawp_ca" else "United States"
+        for x in json.loads(text)[:MAX_ROWS]:
+            try:
+                if x.get("type") not in ("internship", "co_op") and not INTERN.search(x.get("title") or ""):
+                    continue                  # a campus or seasonal job, not an internship
+                locs = [str(v) for v in x["locations"]][:6] if isinstance(x.get("locations"), list) else []
+                if x.get("work_mode") == "remote":
+                    locs.append("Remote, " + country)
+                add(x.get("company"), x.get("title"), locs or [country], x.get("apply_url"), day(x.get("posted")), name,
+                    terms=[str(v) for v in x["terms"]][:8] if isinstance(x.get("terms"), list) else [], cat=COAWP_CAT.get(x.get("category"), ""))
+            except Exception:
+                bad[0] += 1
+    elif name == "wiks":
+        for x in json.loads(text)["jobs"][:MAX_ROWS]:
+            try:
+                if x.get("type") not in ("internship", "working-student"):
+                    continue                  # its other rows are jobs for graduates, theses and apprenticeships
+                place, country = str(x.get("location") or x.get("city") or ""), str(x.get("country_name") or "")
+                if country.lower() not in place.lower():
+                    place = (place + ", " + country).strip(", ")
+                add(x.get("company"), x.get("title"), [place] + (["Remote, " + country] if x.get("remote") is True else []), x.get("url"),
+                    day(x.get("posted")), name, cat=WIKS_CAT.get(x.get("field"), ""))
+            except Exception:
+                bad[0] += 1
+    elif name in ("tracker05", "thebargon", "sifter"):
         term, take = [], name != "sifter"
         for line in lines():
             if line.startswith("#"):
@@ -1645,16 +1972,9 @@ def parse_source(name, body):
                 else:                         # Company | Discipline | Position | Location | Status | Posted | First found | Last verified | Link
                     links = [x or y for x, y in LINK.findall(cells[8])] if len(cells) == 9 else []
                     if links and cells[4].lower() != "closed":
-                        try:
-                            ts = datetime.strptime(cells[5], "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()
-                        except ValueError:
-                            ts = None
-                        add(cells[0], cells[2], [x.strip() for x in cells[3].split(";")][:6], links[-1], ts, name, cat=clean_cell(cells[1]))
+                        add(cells[0], cells[2], [x.strip() for x in cells[3].split(";")][:6], links[-1], day(cells[5]), name, cat=clean_cell(cells[1]))
             except Exception:
                 bad[0] += 1
-        kept = [r for r in recs if form_type(r["url"])[0] != "Company site"]
-        LEFT_OUT[name] = len(recs) - len(kept)
-        recs = kept
     else:
         skip = False
         for line in lines():
@@ -1691,6 +2011,10 @@ def parse_source(name, body):
                 add(company, title, [re.sub(r"\s*\+\d+( more)?$", "", clean_cell(loc))], links[-1], parse_age(cells), name, terms=terms)
             except Exception:
                 bad[0] += 1
+    if name in SMALL_LISTS:
+        kept = [r for r in recs if form_type(r["url"])[0] != "Company site"]
+        LEFT_OUT[name] = len(recs) - len(kept)
+        recs = kept
     if bad[0]:
         BAD_ROWS[name] = bad[0]
     return recs, flags
@@ -1740,7 +2064,7 @@ def load_sources(data_dir, allow_net=True):
             all_flags.extend(data.get("flags") or [])
         if not ok:
             net_ok = False
-        if note == "fresh" or note.startswith("saved"):
+        elif note == "fresh" or note.startswith(("saved", "not there")):
             reached += 1
         if name in FLAG_ONLY:
             report.append("%s (flags only, %s)" % (name, note))
@@ -1749,7 +2073,233 @@ def load_sources(data_dir, allow_net=True):
             skipped = (data or {}).get("bad") or 0
             report.append("%s %d (%s%s%s)" % (name, n, note, (", %d links to other sites not used" % left) if left else "",
                                               (", %d rows that could not be read skipped" % skipped) if skipped else ""))
-    return all_recs, all_flags, report, net_ok
+    return all_recs, all_flags, report, net_ok or bool(reached)      # one list that did not answer is no missing network
+
+
+# ----------------------------------------------------------------------------- searches that return many employers at once
+# One fixed host each, asked from one thread with a pause between pages. The first refusal ends that search for the run, and
+# so does the cap. What comes back is kept with the lists (SOURCE_MAX_AGE), so a "RUN AGAIN" does not ask again.
+SEARCH_CAP = {"workable": 8, "amazon": 4, "tiktok": 1}       # requests a run, at most (Workable answers 429 after some twenty in an hour)
+SEARCH_HOST = {"workable": "jobs.workable.com", "amazon": "www.amazon.jobs", "tiktok": "api.lifeattiktok.com"}
+SEARCH_PAUSE = 1.0                    # seconds between two pages
+SEARCH_REST = 1800                    # seconds before a search that was refused half way is tried again
+SEARCH_NAME = {"workable": "Workable", "amazon": "Amazon", "tiktok": "TikTok"}
+SEARCH_NOTE = {}                      # search -> what to say about it in the head of the batch
+SEARCH_OLD = 270 * 86400              # an internship posted longer ago is not used, unless its title names a year that was asked for
+TEXT_KEPT = 20000                     # characters of a posting's text that are kept with a result
+ISO3 = {"spain": "ESP", "germany": "DEU", "france": "FRA", "ireland": "IRL", "netherlands": "NLD", "switzerland": "CHE", "sweden": "SWE", "denmark": "DNK",
+        "norway": "NOR", "finland": "FIN", "poland": "POL", "italy": "ITA", "portugal": "PRT", "austria": "AUT", "belgium": "BEL", "czechia": "CZE",
+        "luxembourg": "LUX", "estonia": "EST", "latvia": "LVA", "lithuania": "LTU", "romania": "ROU", "hungary": "HUN", "greece": "GRC", "bulgaria": "BGR",
+        "croatia": "HRV", "slovenia": "SVN", "slovakia": "SVK", "cyprus": "CYP", "malta": "MLT", "iceland": "ISL", "liechtenstein": "LIE",
+        "united states": "USA", "canada": "CAN", "united kingdom": "GBR"}
+ISO3_NAME = dict((code, name.title()) for name, code in ISO3.items())
+
+
+class Refused(Exception):
+    """A search that got no usable answer."""
+
+
+def search_places():
+    """The countries to search in, from the places the person typed. [] when they name none."""
+    sc = CFG.scope
+    regs = sc.listed
+    if regs is None:
+        return []
+    out = [name for reg, name in (("us", "United States"), ("ca", "Canada"), ("uk", "United Kingdom")) if reg in regs]
+    if "eu" in sc.regions or any(test is None and "eu" in rregs for _label, rregs, test in sc.remote_in):
+        out += ["Germany", "France", "Netherlands", "Spain", "Ireland"]
+    for label, regs in [(label, regs) for label, _test, regs in sc.terms] + [(label, regs) for label, regs, _test in sc.remote_in]:
+        if "eu" in regs:
+            out += [name.title() for name, (names, cities) in EU_COUNTRIES.items()
+                    if name.title() not in out and re.search(r"\b(%s)\b" % (names + ("|" + cities if cities else "")), label, re.I)]
+        elif "other" in regs and label not in out:
+            out.append(label)
+    return out
+
+
+def _ask(name, url, **how):
+    st, body = visit(url, **how)
+    if st != 200:
+        host = SEARCH_HOST[name]
+        raise Refused("this network does not allow %s" % host if host in BLOCKED else "not reached (%s)" % ("status %d" % st if st else "no answer"))
+    try:
+        got = json.loads(body.decode("utf-8", "replace"))
+    except (ValueError, RecursionError):
+        raise Refused("not reached (an answer that cannot be read)")
+    return got if isinstance(got, dict) else {}
+
+
+def _found(out, name, company, title, locs, url, posted, text):
+    """Keeps one result of a search: an internship by its title. Its text is kept only when the job fits, so that it is judged
+    without asking the site again."""
+    if not INTERN.search(title or "") or not company:
+        return
+    r = rec(company, title, locs[:6], url, posted, name)
+    if not r["url"]:
+        return
+    if role_score(r["title"], "") and place_regs(r["locs"]):
+        r["text"], r["text_at"] = text()[:TEXT_KEPT], time.time()
+    out.append(r)
+
+
+def _rows(v):
+    return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+
+
+def search_workable(out, until):
+    """jobs.workable.com, the job search over every employer that uses Workable. It sorts by how well a posting matches and goes on
+    into jobs that only mention the words, so a page with few internships in its titles is the last one read of that question."""
+    places = search_places() or ["United States", "Canada", "United Kingdom"]
+    asks = ([(w + " internship", place, 2) for place in places for w in CFG.search_words] + [("internship", place, 4) for place in places] +
+            [("intern", place, 2) for place in places])
+    seen, asked = set(), 0
+    for query, place, pages in asks:
+        token = ""
+        for _page in range(pages):
+            if asked >= SEARCH_CAP["workable"] or time.time() > until:
+                return
+            if asked:
+                time.sleep(SEARCH_PAUSE)
+            asked += 1
+            got = _ask("workable", "https://jobs.workable.com/api/v1/jobs?" + urllib.parse.urlencode(
+                [("query", query), ("location", place), ("limit", "20")] + ([("pageToken", token)] if token else [])), timeout=12, tries=1)
+            rows, hits = _rows(got.get("jobs")), 0
+            for x in rows:
+                try:
+                    title, url = x.get("title") or "", x.get("url") or ""
+                    hits += bool(INTERN.search(title))
+                    posted = _ts(x.get("created"))
+                    if x.get("id") in seen or x.get("state") not in (None, "published") or not re.match(r"https://jobs\.workable\.com/view/\w", url):
+                        continue
+                    seen.add(x.get("id"))
+                    if posted and NOW - posted > SEARCH_OLD and not CFG.term_years & set(re.findall(r"\b20\d\d\b", title)):
+                        continue
+                    spot = x.get("location") or {}
+                    locs = [str(v) for v in x.get("locations") or []] or [", ".join(str(spot[k]) for k in ("city", "subregion", "countryName") if spot.get(k))]
+                    if x.get("workplace") == "remote":
+                        locs = ["Remote, " + v for v in locs]
+                    _found(out, "workable", (x.get("company") or {}).get("title"), title, locs, url, posted,
+                           lambda: " ".join(plain(x.get(k)) for k in ("description", "requirementsSection", "benefitsSection")))
+                except Exception:
+                    continue
+            token = got.get("nextPageToken") or ""
+            if not isinstance(token, str) or not token or hits < 5:
+                break
+
+
+def search_amazon(out, until):
+    """www.amazon.jobs, the search on Amazon's own careers site."""
+    codes = [ISO3[p.lower()] for p in search_places() if p.lower() in ISO3]
+    if CFG.scope.listed is None or "other" in CFG.scope.listed:
+        codes = []                            # no country to name: everywhere
+    for page in range(SEARCH_CAP["amazon"]):
+        if time.time() > until:
+            return
+        if page:
+            time.sleep(SEARCH_PAUSE)
+        got = _ask("amazon", "https://www.amazon.jobs/en/search.json?base_query=intern&result_limit=100&offset=%d%s" % (
+            100 * page, "".join("&normalized_country_code[]=" + c for c in codes)), timeout=15, tries=1)
+        rows = _rows(got.get("jobs"))
+        for x in rows:
+            try:
+                path, maker = x.get("job_path") or "", re.sub(r"\s+-\s+\w{1,5}$", "", x.get("company_name") or "")
+                if not re.fullmatch(r"/[a-z-]{2,6}/jobs/\d+(/[\w-]*)?", path):
+                    continue
+                spot = re.sub(r"\b[A-Z]{3}$", lambda m: ISO3_NAME.get(m.group(), m.group()), x.get("normalized_location") or "")
+                _found(out, "amazon", "Amazon" if re.search(r"amazon|\baws\b|annapurna", maker, re.I) else maker, x.get("title"), [spot], "https://www.amazon.jobs" + path,
+                       day(x.get("posted_date"), "%B %d, %Y"),
+                       lambda: ". ".join(plain(x.get(k)) for k in ("description", "basic_qualifications", "preferred_qualifications")))
+            except Exception:
+                continue
+        if len(rows) < 100 or 100 * (page + 1) >= (got.get("hits") if isinstance(got.get("hits"), int) else 0):
+            return
+
+
+def search_tiktok(out, until):
+    """lifeattiktok.com, TikTok's own careers site. One request returns every internship (recruitment type 202), about 0.6 MB."""
+    got = _ask("tiktok", "https://api.lifeattiktok.com/api/v1/public/supplier/search/job/posts", timeout=20, tries=1,
+               data=json.dumps({"recruitment_id_list": ["202"], "limit": 1000, "offset": 0}).encode("ascii"),
+               headers={"website-path": "tiktok", "Content-Type": "application/json"})
+    for x in _rows((got.get("data") if isinstance(got.get("data"), dict) else {}).get("job_post_list")):
+        try:
+            if not _digits(x.get("id")):
+                continue
+            spot, names = x.get("city_info"), []
+            while isinstance(spot, dict) and len(names) < 4:
+                if spot.get("en_name") and spot["en_name"] not in names[-1:]:
+                    names.append(str(spot["en_name"]))
+                spot = spot.get("parent")
+            _found(out, "tiktok", "TikTok", x.get("title"), [", ".join(names)], "https://lifeattiktok.com/search/" + x["id"], None,
+                   lambda: lines_flat(x.get("description")) + ". " + lines_flat(x.get("requirement")))
+        except Exception:
+            continue
+
+
+SEARCHES = {"workable": search_workable, "amazon": search_amazon, "tiktok": search_tiktok}
+
+
+def search_key():
+    """What a saved search was made for: other roles, places or terms are another search."""
+    c = CFG
+    about = [c.search_words, sorted(map(str, c.want)), c.phrases, c.loose, c.scope.read, sorted(c.term_years)]
+    return hashlib.sha1(json.dumps(about, default=str).encode("utf-8")).hexdigest()[:12]
+
+
+def _search_file(data_dir, name):
+    return os.path.join(data_dir, "cache", "search_%s.json" % name)
+
+
+def start_searches(data_dir, until):
+    """Starts each search that has no recent copy, on a thread of its own while the lists and boards load."""
+    key, threads = search_key(), []
+
+    def one(name):
+        out, why = [], ""
+        try:
+            SEARCHES[name](out, until)
+        except Refused as e:
+            why = str(e)
+        except Exception as e:
+            why = "could not be read (%s)" % flat(e, 60)
+        SEARCH_NOTE[name] = why
+        if out or not why:
+            save_json(_search_file(data_dir, name), {"at": NOW, "tried": NOW, "key": key, "recs": out, "why": why})
+        elif SEARCH_HOST[name] not in BLOCKED:    # the site refused: not asked again for a while; an older copy is kept
+            old = load_json(_search_file(data_dir, name), None)
+            old = old if isinstance(old, dict) and old.get("key") == key else {"at": NOW, "key": key, "recs": []}
+            save_json(_search_file(data_dir, name), dict(old, tried=NOW, why=why))
+
+    for name in SEARCHES:
+        got = load_json(_search_file(data_dir, name), None)
+        if isinstance(got, dict) and got.get("key") == key and (NOW - (good_ts(got.get("tried")) or 0) < SEARCH_REST or
+                                                                (NOW - (good_ts(got.get("at")) or 0) < SOURCE_MAX_AGE and not got.get("why"))):
+            SEARCH_NOTE[name] = got.get("why") or ""
+            continue
+        SEARCH_NOTE[name] = "not finished in time"
+        t = threading.Thread(target=one, args=(name,), daemon=True)
+        t.start()
+        threads.append(t)
+    return threads
+
+
+def search_results(data_dir, threads=(), until=0):
+    """Waits for the searches (not past `until`). Returns (records, what to say about them)."""
+    for t in threads:
+        t.join(max(0.0, until - time.time()))
+    recs, said = [], []
+    COVER["searches"] = []
+    for name in SEARCHES:
+        got = load_json(_search_file(data_dir, name), None)
+        rows = got.get("recs") if isinstance(got, dict) and got.get("key") == search_key() and good_ts(got.get("at")) and NOW - got["at"] < OFFLINE_FRESH else None
+        why = SEARCH_NOTE.get(name, "")
+        if isinstance(rows, list) and (rows or not why):
+            recs += [r for r in rows if isinstance(r, dict)]
+            COVER["searches"].append(SEARCH_NAME[name])
+            age = int((NOW - got["at"]) // 3600)
+            said.append("%s %d (%s%s)" % (name, len(rows), "fresh" if not age else "saved %dh ago" % age, "; then " + why if why else ""))
+        elif why:
+            said.append("%s %s" % (name, why))
+    return recs, ("searched: " + ", ".join(said)) if said else ""
 
 
 # ----------------------------------------------------------------------------- the log
@@ -1806,6 +2356,8 @@ NO_SPONSOR = [re.compile(p) for p in (
     r"not eligible for[^.;]{0,60}?sponsorship",
     r"sponsorship[^.;]{0,60}?\b(unavailable|not\s+(be\s+)?(available|offered|provided|supported|possible))",
     r"\bno (visa |immigration |employment |work )?sponsorship",
+    r"\bnot a (position|role|job|posting)\b[^.;]{0,40}?sponsorship",
+    r"\b(visas?|sponsorship)\b[^.;]{0,160}?\bnot (be )?eligible (for hire|to apply|for (this|the) (role|position|internship|job))",
     r"\bno\s+(cpt|opt|f-?1|h-?1b)\b",
     r"\b(cpt|opt|f-?1)\b[^.;]{0,60}?(not (be )?(accepted|eligible|supported|considered)|ineligible)",
     r"(permanent(ly)?|unrestricted)\s+(work\s+)?(authori[sz]ation|authori[sz]ed|right to work)",
@@ -2042,7 +2594,40 @@ def seg(x):
 
 
 def read_posting(r):
-    """Fetches one posting. Returns dict(open, text, via, posted, q, link, guessed)."""
+    """Fetches one posting. Returns dict(open, text, via, posted, q, link, guessed, and blocked: the host this network refused)."""
+    _LOCAL.shut, _LOCAL.blocked = False, ""
+    out = _read_posting(r)
+    out["blocked"] = ""
+    if out["open"] is None:
+        if _LOCAL.blocked:
+            out.update(via="not reached", blocked=_LOCAL.blocked)
+        elif _LOCAL.shut:
+            out["via"] = SHUT_TEXT
+            with _sems_guard:
+                SHUT[url_host(url_parts(r["url"]))] += 1
+    return out
+
+
+def sr_posting(raw):
+    """Reads a posting on jobs.smartrecruiters.com. Returns (open, text, posted).
+    A closed posting there answers 200 with its whole text, so the text proves nothing. What tells them apart, in every
+    language: a closed one has an end date (validThrough) in the past and a disabled apply button."""
+    if "schema.org/JobPosting" not in raw:
+        return None, "", None
+    until = re.search(r'itemprop="validThrough"\s+content="([^"]{0,40})"', raw)
+    button = re.search(r'<[^<>]{0,400}\bid="st-apply"[^<>]{0,200}>', raw)
+    ends = _ts(until.group(1)) if until else None
+    posted = re.search(r'itemprop="datePosted"\s+content="([^"]{0,40})"', raw)
+    a, b = raw.find('itemprop="title"'), button.start() if button else -1
+    text = plain(raw[a + 17:b if b > a else None]) if a >= 0 else ""
+    if (ends and ends < time.time()) or (button and re.search(r"\bdisabled\b", button.group())):
+        state = False
+    else:
+        state = True if button and len(text) >= 200 else None
+    return state, text, _ts(posted.group(1)) if posted else None
+
+
+def _read_posting(r):
     url = r["url"]
     p = url_parts(url)
     host = url_host(p)
@@ -2119,7 +2704,8 @@ def read_posting(r):
     elif key.startswith("wd:") and host_is(host, "myworkdayjobs.com"):
         ps = [s for s in parts if not re.fullmatch(r"[a-z]{2}-[A-Za-z]{2}", s) and s.lower() != "apply"]
         if len(ps) >= 2:
-            st, b = fetch("https://%s/wday/cxs/%s/%s/%s" % (host, host.split(".")[0], seg(ps[0]), "/".join(seg(x) for x in ps[1:])))
+            public = "https://%s/%s" % (host, "/".join(seg(x) for x in parts))          # its data address and its public one must both be open to scripts
+            st, b = visit("https://%s/wday/cxs/%s/%s/%s" % (host, host.split(".")[0], seg(ps[0]), "/".join(seg(x) for x in ps[1:])), also=(public,))
             if st == 200:
                 try:
                     info = json.loads(b.decode("utf-8", "replace")).get("jobPostingInfo") or {}
@@ -2133,21 +2719,18 @@ def read_posting(r):
                 out.update(open=False, via="Workday API")
                 return out
     elif key.startswith("sr:") and len(parts) >= 2:
-        st, b = fetch("https://api.smartrecruiters.com/v1/companies/%s/postings/%s" % (urllib.parse.quote(parts[0]), key[3:]))
+        page = "https://jobs.smartrecruiters.com/%s/%s" % (seg(parts[0]), seg(parts[1]))
+        st, b = visit(page, accept="text/html,application/xhtml+xml", timeout=12, limit=PAGE_CAP)
         if st == 200:
-            try:
-                j = json.loads(b.decode("utf-8", "replace"))
-                secs = ((j.get("jobAd") or {}).get("sections") or {})
-                out.update(open=True, via="SmartRecruiters API", text=" ".join(plain(v.get("text")) for v in secs.values() if isinstance(v, dict)), posted=_ts(j.get("releasedDate")),
-                           link="https://jobs.smartrecruiters.com/%s/%s" % (seg(parts[0]), seg(parts[1])))
+            state, text, posted = sr_posting(b.decode("utf-8", "replace"))
+            if state is not None:
+                out.update(open=state, via="SmartRecruiters page", text=text if state else "", posted=posted, link=page)
                 return out
-            except Exception:
-                pass
         if st in (404, 410):
-            out.update(open=False, via="SmartRecruiters API")
+            out.update(open=False, via="SmartRecruiters page")
             return out
     elif key.startswith("wk:") and parts:
-        st, b = fetch("https://apply.workable.com/api/v2/accounts/%s/jobs/%s" % (urllib.parse.quote(parts[0]), key[3:].upper()))
+        st, b = visit("https://apply.workable.com/api/v2/accounts/%s/jobs/%s" % (urllib.parse.quote(parts[0]), key[3:].upper()))
         if st == 200:
             try:
                 j = json.loads(b.decode("utf-8", "replace"))
@@ -2163,7 +2746,7 @@ def read_posting(r):
     elif host_is(host, "oraclecloud.com") and "sites" in parts and "job" in parts:
         try:
             site, jid = parts[parts.index("sites") + 1], parts[parts.index("job") + 1]
-            st, b = fetch("https://%s/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder=ById;Id=%%22%s%%22,siteNumber=%s" % (host, seg(jid), seg(site)))
+            st, b = visit("https://%s/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder=ById;Id=%%22%s%%22,siteNumber=%s" % (host, seg(jid), seg(site)))
             if st == 200:
                 items = json.loads(b.decode("utf-8", "replace")).get("items") or []
                 if not items:
@@ -2177,7 +2760,7 @@ def read_posting(r):
         except Exception:
             pass
     if host_is(host, "bamboohr.com") and "careers" in parts and parts.index("careers") + 1 < len(parts):
-        st, b = fetch("https://%s/careers/%s/detail" % (host, seg(parts[parts.index("careers") + 1])))
+        st, b = visit("https://%s/careers/%s/detail" % (host, seg(parts[parts.index("careers") + 1])))
         if st == 200:
             try:
                 j = (json.loads(b.decode("utf-8", "replace")).get("result") or {}).get("jobOpening") or {}
@@ -2198,7 +2781,7 @@ def read_posting(r):
     page = url
     if host_is(host, "icims.com") and "in_iframe" not in url:
         page = url + ("&" if "?" in url else "?") + "in_iframe=1"
-    st, b = fetch(page, accept="text/html,application/xhtml+xml", timeout=12)
+    st, b = visit(page, accept="text/html,application/xhtml+xml", timeout=12)
     if st in (404, 410):
         out.update(open=False, via="page")
         return out
@@ -2232,8 +2815,11 @@ def read_posting(r):
 
 
 def screen(r, log):
-    got = read_posting(r)
-    res = {"at": NOW, "open": got["open"], "via": got["via"], "q": got["q"], "posted": got["posted"], "link": got.get("link") or "", "cfg": CFG.fp,
+    if r.get("text") and good_ts(r.get("text_at")) and time.time() - r["text_at"] < SOURCE_MAX_AGE:      # a search returned it with its text: it is open
+        got = {"open": True, "text": r["text"], "via": r.get("text_via") or "search", "posted": r.get("posted"), "q": False, "link": "", "guessed": False}
+    else:
+        got = read_posting(r)
+    res = {"at": NOW, "open": got["open"], "via": got["via"], "q": got["q"], "posted": got["posted"], "link": got.get("link") or "", "cfg": CFG.fp, "blocked": got.get("blocked") or "",
            "guessed": bool(got.get("guessed")), "verdict": "unread", "reason": "", "ev": [], "pos": False, "notes": [], "stated": "unknown"}
     if got["open"] and got["via"] == "Greenhouse API" and got.get("link"):
         res["form"] = "Greenhouse"            # the job board's own API confirmed it, whatever site the list linked to
@@ -2244,6 +2830,41 @@ def screen(r, log):
     elif got["open"] is None and not got["via"]:
         res["via"] = "not reached"
     return res
+
+
+def read_host(r):
+    """The host a posting is read from first."""
+    kind, host = r["key"].split(":")[0], url_host(url_parts(r["url"]))
+    if kind == "gh" and host_is(host, "greenhouse.io"):
+        return "boards-api.greenhouse.io"
+    if kind == "lever":
+        return "api.eu.lever.co" if host_is(host, "eu.lever.co") else "api.lever.co"
+    return {"ashby": "api.ashbyhq.com", "wk": "apply.workable.com", "sr": "jobs.smartrecruiters.com"}.get(kind, host)
+
+
+def sites_to_allow(queue, fresh, ask=0):
+    """{host: jobs that fit and could not be checked} for the hosts this network refused to connect to, the most jobs first.
+    {} when nothing at all opened: that is no network, not a rule about some sites. With `ask` (a time) the biggest hosts that
+    nothing was asked of yet are tried once first, when there are such rules: a refused connection is answered at once."""
+    waiting, shut, opened = [], set(BLOCKED), bool(OPENED)
+    for r in queue:
+        s = fresh(r)
+        if s and s.get("open") is not None:
+            opened = opened or not r.get("text")
+            continue
+        if s and s.get("blocked"):
+            shut.add(s["blocked"])                # said by a run some minutes ago
+        host = (s or {}).get("blocked") or read_host(r)
+        waiting.append("www.amazon.jobs" if host == "amazon.jobs" else host)      # its job pages lead to another site: only the search on www. helps
+    if not opened or not (shut - OPENED):
+        return {}
+    count = Counter(h for h in waiting if allowable(h))
+    if ask:
+        new = [h for h, _n in count.most_common() if h not in shut and h not in OPENED and not MISSED[h]][:12]
+        for _host, _got, _err in run_pool(lambda h: site_rules("https://" + h), new, 12, ask):
+            pass
+        shut |= BLOCKED
+    return dict([(h, n) for h, n in sorted(count.items(), key=lambda x: (-x[1], x[0])) if h in shut and h not in OPENED][:12])
 
 
 def sq(nc):
@@ -2462,10 +3083,12 @@ def coverage_lines(count, total):
         how = ("no open internship that fits your roles, places and dates" if not fits else
                "only %d open internship%s that fit%s your roles, places and dates (%d with no sign-in, %d behind a sign-in or on a company's own site)" % (
                    fits, "" if fits == 1 else "s", "s" if fits == 1 else "", easy, fits - easy))
-        out.append("- THIN COVERAGE: %s in the %d postings the scanner could look through (public lists and %s). "
+        names = COVER.get("searches") or []
+        lists = "public lists" + (", the job search%s of %s" % ("es" if len(names) > 1 else "", " and ".join([", ".join(names[:-1])] * (len(names) > 1) + names[-1:])) if names else "")
+        out.append("- THIN COVERAGE: %s in the %d postings the scanner could look through (%s and %s). "
                    "Many employers post only on Workday or their own sign-in sites, which a script cannot list. "
                    "To widen it: name employers in \"companies\" (their Greenhouse, Lever and Ashby boards are read whole), add role words in \"role_include\", or add places." % (
-                       how, total, ("%d company job boards" % COVER["boards"]) if COVER["boards"] else "company job boards"))
+                       how, total, lists, ("%d company job boards" % COVER["boards"]) if COVER["boards"] else "company job boards"))
     return out
 
 
@@ -2530,6 +3153,16 @@ def write_memory(state):
 
 
 # ----------------------------------------------------------------------------- queue
+def place_key(loc):
+    """The city of a place, so that "New York, NY" and "New York, New York, United States" are one. A place that starts with
+    a country or a state ("US, CA, San Diego") is kept whole."""
+    s = loc.lower().strip()
+    head = s.split(",")[0].strip()
+    if head in ("new york", "washington") or (len(head) >= 4 and head not in US_STATE_NAMES and not _COUNTRY_FIRST.fullmatch(head)):
+        return head
+    return s
+
+
 def fix_rec(r):
     """A record from a list or from a saved copy, made safe to use: plain one-line text, a link that can be read, a sane date.
     Raises when the record is not one."""
@@ -2543,6 +3176,8 @@ def fix_rec(r):
     d["posted"] = good_ts(r.get("posted"))
     d["src"] = list(r.get("src") or [])
     d["terms"] = [flat(x, 60) for x in r.get("terms") or [] if x]
+    if "text" in d:
+        d["text"], d["text_at"], d["text_via"] = flat(r["text"], TEXT_KEPT), good_ts(r.get("text_at")), SEARCH_NAME.get((d["src"] or [""])[0], "") + " search"
     return d
 
 
@@ -2552,8 +3187,9 @@ def build_queue(recs, flags, log, state):
     fl = defaultdict(list)
     for nc, toks, flag in flags:
         fl[nc].append((frozenset(toks), flag))
-    merged, by_role = {}, {}
-    order = {"simplify": 0, "tracker05": 1, "sifter": 1, "thebargon": 1, "boards": 2, "cooper": 3, "zshah": 4, "speedy": 5, "speedy_intl": 5, "applyguy": 6}
+    merged, by_role, at_place, same = {}, {}, defaultdict(list), {}      # same: a posting that went into another one -> that one
+    order = {"simplify": 0, "tracker05": 1, "sifter": 1, "thebargon": 1, "boards": 2, "amazon": 2, "tiktok": 2, "workable": 9, "cooper": 3, "zshah": 4, "speedy": 5, "speedy_intl": 5,
+             "speedy_ai": 5, "speedy_ai_intl": 5, "coawp": 5, "coawp_ca": 5, "wiks": 5, "applyguy": 6}
     COVER["fits"] = COVER["open"] = 0
 
     def rank(x):
@@ -2571,20 +3207,27 @@ def build_queue(recs, flags, log, state):
             key = jobkey(r["url"])
             nc = norm_company(r["company"])
             toks = title_tokens(r["title"])
-            role_key = (nc.replace(" ", ""), toks, (r["locs"][0].lower() if r["locs"] else ""))
+            spot = (nc.replace(" ", ""), place_key(r["locs"][0]) if r["locs"] else "")
+            role_key = (spot[0], toks, spot[1])
         except Exception:
             funnel["a row that could not be read"] += 1
             continue
-        hit = merged.get(key) or by_role.get(role_key)
+        hit = merged.get(key) or same.get(key) or by_role.get(role_key)
+        if not hit and r["src"] == ["workable"]:      # its links share no id with an employer's own Workable page: a title that differs by one word is the same job
+            hit = next((x for x in at_place[spot] if len(toks & x["toks"]) >= 2 and len(toks ^ x["toks"]) <= 1 and x["src"] != ["workable"]), None)
         if hit:
+            same[key] = hit
             hit["src"] = sorted(set(hit["src"]) | set(r["src"]))
             for field in ("posted", "classes"):
                 if not hit.get(field) and r.get(field):
                     hit[field] = r[field]
+            if hit["key"] == key and r.get("text") and not hit.get("text"):       # the very same posting: its text is known
+                hit.update((k, r[k]) for k in ("text", "text_at", "text_via"))
             continue
         r = dict(r, key=key, nc=nc, toks=toks)
         merged[key] = r
         by_role[role_key] = r
+        at_place[spot].append(r)
     queue = []
     shown = state.get("shown", {})
     mem = state.get("mem") or {}
@@ -2647,10 +3290,11 @@ def build_queue(recs, flags, log, state):
             funnel["already in your log"] += 1; return
         if any(co_match(dc, r["nc"]) and same_role(dt, r["toks"]) for dc, dt, _l in log["dislikes"]):
             funnel["you turned it down"] += 1; return
-        h = short_hash(r["key"])
-        if h in done:
+        names = [r["key"]] + ([jobkey(r["url"], plain_too=True)] if r["key"].startswith(("amzn:", "tt:", "wkv:")) else [])
+        hashes = [short_hash(k) for k in names]
+        if any(h in done for h in hashes):
             funnel["applied to or turned down before"] += 1; return
-        sh = shown.get(r["key"]) or ({"t": mem[h]} if h in mem else None)
+        sh = next((shown[k] for k in names if k in shown), None) or next(({"t": mem[h]} for h in hashes if h in mem), None)
         if sh and (NOW - sh.get("t", 0)) < SHOWN_DAYS * 86400:
             funnel["shown in the last %d days" % SHOWN_DAYS] += 1; return
         log_kind = next((k for co, k in log["kinds"].items() if co_match(co, r["nc"])), "")
@@ -2899,19 +3543,24 @@ def main(argv=None):
         if isinstance(s_, dict):
             s_["posted"] = good_ts(s_.get("posted"))          # a date that was saved out of range is not a date
     log = load_log(apps)
+    load_robots(a.data)
+    search_until = start + max(14, a.budget // 3)
+    searching = [] if a.status else start_searches(a.data, search_until)
     recs, flags, report, net_ok = load_sources(a.data)
-    if not recs:
+    found, search_note = ([], "") if recs else search_results(a.data, searching, search_until + 8)
+    if not recs and not found:
         print("NO NETWORK and no saved lists: nothing to scan. Lists tried: " + "; ".join(report))
         if NET["cert"]:
             print("This Python has no certificates to check secure sites with. On a Mac with Python from python.org, open the Python folder in Applications and run \"Install Certificates.command\", then run this again.")
         return 3
-    queue, funnel, total = build_queue(recs, flags, log, state)
     sweep_note = ""
     if net_ok and not a.status:
         sweep_note = sweep_boards(recs, apps, a.data, start + (900 if a.scan_all else max(6, a.budget // (2 if c.companies else 4))))
         if sweep_note:
             recs, flags, report, net_ok = load_sources(a.data)
-            queue, funnel, total = build_queue(recs, flags, log, state)
+    if not found:
+        found, search_note = search_results(a.data, searching, search_until + 8)
+    queue, funnel, total = build_queue(recs + found, flags, log, state)
 
     def adopt_forms():
         """A job on a company's own site that its Greenhouse board confirmed is a Greenhouse form, with no sign-in."""
@@ -2936,7 +3585,7 @@ def main(argv=None):
                                          # (a check saved before settings existed has no "cfg": it stands)
         ttl = DROP_FRESH if s.get("verdict") == "drop" else KEEP_FRESH
         if s.get("verdict") == "unread" and s.get("via") == "not reached":
-            ttl = 6 * 3600 if r["key"].startswith("wd:") else 1800
+            ttl = 6 * 3600 if r["key"].startswith("wd:") and not s.get("blocked") else 1800      # what this network refuses may be allowed any minute
         if offline[0] and s.get("verdict") in ("keep", "check"):
             ttl = OFFLINE_FRESH
         return s if NOW - s.get("at", 0) < ttl else None
@@ -2953,8 +3602,14 @@ def main(argv=None):
             out.append(r)
         return out
 
+    def readable(r):
+        """False for a posting that nothing could be read of, and at no cost: those never fill the batch while others are left to try."""
+        s = seen[r["key"]]
+        return s["verdict"] != "unread" or not (s.get("blocked") or s.get("via") == SHUT_TEXT)
+
     ran_out = False
     ok0, fail0, alone0 = NET["ok"], NET["fail"], NET["left alone"]
+    shut_waves = 0
     if not a.status:
         todo_a = [r for r in queue if r["login"] is False]
         todo_b = [r for r in queue if r["login"] is not False]
@@ -2963,7 +3618,7 @@ def main(argv=None):
             need_a = a.scan_all or have_a < a.count
             more_a = any(not fresh(r) and r["key"] not in tried for r in todo_a)
             # when the no-sign-in postings run out, sign-in ones fill the batch
-            need_b = a.scan_all or len(ready(True)) < a.extra + (0 if more_a else max(0, a.count - have_a))
+            need_b = a.scan_all or len([r for r in ready(True) if readable(r)]) < a.extra + (0 if more_a else max(0, a.count - have_a))
             wave = []
             if need_a:
                 wave += [r for r in todo_a if not fresh(r) and r["key"] not in tried][:40]
@@ -2991,6 +3646,13 @@ def main(argv=None):
             if NET["ok"] == ok0 and (NET["fail"] - fail0) + (NET["left alone"] - alone0) >= min(8, len(wave)):
                 offline[0] = True
                 break
+            if BLOCKED and not OPENED:        # refused by this network's own rules so far: the next postings may be on a site it allows
+                shut_waves += 1
+                if shut_waves >= 4:
+                    break
+        if BLOCKED and not OPENED and not any(fresh(r) and seen[r["key"]].get("open") is not None and not r.get("text") for r in queue):
+            offline[0] = True
+        save_robots(a.data)
 
     live = set(r["key"] for r in queue)
     checked = [seen[k] for k in live if k in seen]
@@ -2998,7 +3660,7 @@ def main(argv=None):
     drops = Counter(s["reason"] for s in checked if s["verdict"] == "drop")
     head = ["SCAN %s — log has %d applications" % (iso(NOW, "%Y-%m-%d %H:%MZ"), log["rows"]),
             "- Your settings%s, as read: %s" % ((" (%s)" % os.path.basename(settings_path)) if settings_path else " (no settings file: the defaults)", " | ".join(c.read)),
-            "- Lists: " + " | ".join(report) + (" | " + sweep_note if sweep_note else ""),
+            "- Lists: " + " | ".join(report) + (" | " + search_note if search_note else "") + (" | " + sweep_note if sweep_note else ""),
             "- Unique postings found: %d" % total,
             "- Removed before checking (%d): %s" % (sum(funnel.values()), "; ".join("%s %d" % (k, v) for k, v in funnel.most_common()) or "none"),
             "- Queue (fits you, not in your log, not shown yet): %d (%d close to the roles you typed, %d wider)" % (
@@ -3012,10 +3674,16 @@ def main(argv=None):
         head.append("- Sites that did not answer from this shell: " + ", ".join("%s x%d" % (h, n) for h, n in MISSED.most_common(8)))
     if BACKED_OFF:
         head.append("- Left alone for the rest of this run after they refused (their postings are marked for you to open): " + ", ".join(sorted(BACKED_OFF)[:8]))
+    if SHUT:
+        head.append("- Left for you to open because the site's robots.txt keeps scripts away from them: " + ", ".join("%s x%d" % (h, n) for h, n in SHUT.most_common(8)))
     if offline[0] or not lists_ok:
         head.append("- NO NETWORK from this shell for some or all job sites: the postings below could not be checked from here, or were checked earlier (each \"Open\" line says which). They come from lists of open internships. Someone has to open each one.")
         if NET["cert"]:
             head.append("- This Python has no certificates to check secure sites with. On a Mac with Python from python.org, run \"Install Certificates.command\" in the Python folder in Applications.")
+    elif not a.status:
+        sites = sites_to_allow(queue, fresh, time.time() + 5)
+        if sites:                                 # the routine copies this into its result and the page offers to allow them
+            head.append("- SITES TO ALLOW: " + json.dumps(sites))
     if a.status or a.scan_all:
         print("\n".join(head))
         print("- Ready to show now: %d no-sign-in, %d sign-in" % (len(ready(False)), len(ready(True))))
