@@ -135,15 +135,16 @@ function setKitNew(v){
   const next = v && v.version > KIT_VERSION ? v : null;
   if (JSON.stringify(next) !== JSON.stringify(kitNew)){ kitNew = next; render(); }
 }
+let toPick = ""; // the job shortlists with jobs to pick on screen: the note about job sites is short above them
 function renderUpdate(){
   const box = $("update"), later = kitNew ? Number(lsGet("kitlater:" + kitNew.version) || 0) : 0;
   const show = !!kitNew && setupMode() !== "wizard" && Date.now() - later > 3*864e5;
   const upg = lsGet("upgnote") === "1" && setupMode() !== "wizard";
-  const blocked = setupMode() !== "wizard" ? blockedShortlist() : null;
+  const blocked = setupMode() !== "wizard" ? blockedShortlist() : null, more = setupMode() !== "wizard" && !blocked ? suggestedShortlist() : null; // the suggestion takes the card's place, never beside it
   const oldNote = oldNoteHtml();
   const quick = canChat() && access === "granted" && updGot !== "failed"; // full access on: the app saves the new page in Downloads itself
-  box.hidden = !show && !upg && !blocked && !oldNote;
-  setHtml(box, oldNote + (blocked ? sitesNoteHtml(blocked) : "") + (upg ? `<div class="note"><p><b>Your job shortlist got better.</b> From its next run it lists jobs only from the companies' own job sites, and every job is checked to be still open. Your answers stay as they were.</p>
+  box.hidden = !show && !upg && !blocked && !more && !oldNote;
+  setHtml(box, oldNote + (blocked ? sitesNoteHtml(blocked, toPick.split(" ").includes(blocked.key)) : more ? sitesMoreHtml(more) : "") + (upg ? `<div class="note"><p><b>Your job shortlist got better.</b> From its next run it lists jobs only from the companies' own job sites, and every job is checked to be still open. Your answers stay as they were.</p>
     <div class="links"><button type="button" class="textbtn" data-act="upgnoteok">OK</button></div></div>` : "") + (show ? `<div class="note"><p><b>A new version of ${APP_NAME} is out.</b>${kitNew.what ? " " + esc(kitNew.what) : ""}</p>
     ${quick ? `<p>Updating takes about a minute and keeps everything you've set up: routines, answers, your Drive folder, Chrome.</p>
     <ol class="steps"><li>Press <b>Get the update</b>. It saves the new <b>workamigo.html</b> in your Downloads folder and copies the message for Claude.</li>
@@ -265,7 +266,11 @@ function render(){
   }
   for (const x of today){ // a job shortlist with jobs still open stays on screen; a newer result waits behind it
     const o = isShortlist(x.r) ? openList(x.r.key) : null;
-    if (!o) continue;
+    if (!o){ // the newest result is a stopped run: the list from before stays
+      const f = x.f && isShortlist(x.r) ? shownFor(x.r.key) : x.f, e = f && entries.get(f.id);
+      if (f !== x.f) Object.assign(x, {f, e, idle: false, older: !sameLocalDay(fileTime(f, e), now), status: x.status === "running" ? "running" : "worked"});
+      continue;
+    }
     const ne = o.newer ? entries.get(o.newer.id) : null, at = fileTime(o.f, o.e);
     x.open = {id: o.id, n: o.n, waits: skipWait.has(o.id) ? busyOn(o.id) : 0, newer: o.newer ? {at: fileTime(o.newer, ne && !ne.error ? ne : null), jobs: ne && !ne.error && Array.isArray(ne.items) ? ne.items.length : 0} : null};
     if (x.f !== o.f || ["missed", "failed", "idle"].includes(x.status)) Object.assign(x, {f: o.f, e: o.e, idle: false, older: !sameLocalDay(at, now), status: x.status === "running" ? "running" : "worked"});
@@ -283,7 +288,8 @@ function render(){
 
   lastStatus = lastFetch && today.length ? statusOf(today, nexts, (w => w ? w.items.length + (w.ready ? 1 : 0) : 0)(waitingItems())) : null;
   $("status").hidden = !lastStatus || !!lastStatus.ready; setHtml($("status"), statusHtml(lastStatus, ""));
-  const lists = today.filter(x => isShortlist(x.r)), waits = waitingOn(lists);
+  const lists = today.filter(x => isShortlist(x.r)), waits = waitingOn(lists), pick = lists.filter(x => openToPick(viewOf(x))).map(x => x.r.key).join(" ");
+  if (pick !== toPick){ toPick = pick; renderUpdate(); }
   for (const x of today){ const n = nexts.find(y => y.r === x.r); x.nextRun = n ? n.next : 0; }
   const others = today.filter(x => !isShortlist(x.r)).sort((a, b) => b.r.days.length - a.r.days.length || firstTime(a.r) - firstTime(b.r)); // in the menu: daily ones first, then by the hour
   if (!landed && lastFetch){ // the app opens on the jobs, or without a job shortlist on the first routine; with the setup steps still open, beside those

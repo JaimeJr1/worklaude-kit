@@ -1,10 +1,10 @@
 // --- the six setup screens: what they do (the app only) ----------------------------------------------------------------
-// welcome, sign in to Claude, connect Drive, CV, answers, first search. 21-six-look.js draws them (sixDraw). What a screen
+// welcome, sign in to Claude, connect Drive, CV, answers, first search (which waits until job sites are allowed). 21-six-look.js draws them (sixDraw). What a screen
 // needs lives in wiz.six and outlives closing the app; what is going on right now is in six. The folder, the CV and the
 // routine are made by the same code as in today's setup (createAll).
 const SIX = ["welcome", "signin", "drive", "cv", "answers", "search"];
 const SIX_LINKS = {plans: "https://claude.com/pricing", google: "https://accounts.google.com/signup"};
-const six = {run: 0, busy: "", say: "", err: "", links: [], fails: 0, email: "", signed: false, waits: 0, at: 0};
+const six = {run: 0, busy: "", say: "", err: "", links: [], fails: 0, email: "", signed: false, waits: 0, at: 0, sites: 0}; // sites: the page where job sites are allowed was opened
 const sixPause = ms => new Promise(r => setTimeout(r, ms));
 const sixWord = s => clean(String(s || "")).slice(0, 200);
 
@@ -13,6 +13,8 @@ function sixState(){ // starts it for somebody new; picks and auto are what the 
   return wiz.six;
 }
 const sixMade = () => (wiz.made["job-shortlist"] || {});
+const sixShortlist = () => routines.find(r => r.key === sixMade().key);
+const sixAsk = () => { const r = sixMade().cfg && sixShortlist(); return r ? sitesAsk(r) : ""; }; // job sites have to be allowed before the first search (04-job-links.js)
 const sixAnswers = () => { const f = wiz.f, app = f.app || (f.app = {}); return [f.roles, f.locations, app.authc, app.spons].map(v => String(v || "")); };
 function sixGot(){ // how much of each step is done. It never goes down, except the answers while they are being changed
   const s = sixState(), g = s.got, here = SIX[s.step], up = (i, v) => { g[i] = Math.max(g[i], v); };
@@ -20,7 +22,7 @@ function sixGot(){ // how much of each step is done. It never goes down, except 
   if (here === "drive" && six.busy) up(1, .5);
   if (here === "cv" && six.busy) up(2, .5);
   if (g[3] < 1) g[3] = s.step >= 4 ? sixAnswers().filter(v => v.trim()).length / 4 * .9 : 0;
-  if (here === "search"){ const parts = [folderId, ...(s.cv ? [(wizRows.get("cv") || {}).st === "ok" || sixMade().cfg] : []), sixMade().cfg]; up(4, parts.filter(Boolean).length / parts.length); }
+  if (here === "search"){ const parts = [folderId, ...(s.cv ? [(wizRows.get("cv") || {}).st === "ok" || sixMade().cfg] : []), sixMade().cfg, sixMade().cfg && !sixAsk()]; up(4, parts.filter(Boolean).length / parts.length); }
   return g.slice();
 }
 
@@ -70,6 +72,7 @@ function sixRender(){
 function sixSearchView(v, s){
   const st = id => (wizRows.get(id) || {}).st, m = sixMade(), set = !!m.cfg, bad = [...wizRows.values()].filter(r => r.st === "err"), row = (ok, on, title, text = "") => v.rows.push({st: ok ? "ok" : on ? "wait" : "idle", title, text});
   v.quiet = null;
+  if (set && !creating && sixAsk()) return sixSitesView(v);
   if (s.found){
     const r = routines.find(x => x.key === m.key), next = r && slots(r, Date.now(), 8).find(t => t > Date.now()), when = next ? " Next search: " + fmtWhen(next) + "." : "";
     v.pic = "found"; v.party = s.found > 0; v.title = s.found > 0 ? "Your first internships are here" : s.found === -1 ? "The first search is done" : "The first search had a problem";
@@ -86,6 +89,22 @@ function sixSearchView(v, s){
   if (v.err && !creating && !set){ v.main = {act: "make", label: "Try again", off: false}; v.quiet = {act: "back", label: "Back"}; if (m.trig) v.quiet = null; }
   else if (v.err && set) { v.main = {act: "finish", label: "Open " + APP_NAME, off: false}; v.links.push({act: "search", label: "Start the search again"}); }
   else v.main = {act: "finish", label: "Open " + APP_NAME, off: !set};
+}
+function sixSitesView(v){ // the last thing before the first search: nothing is started before this is done, or the person goes on without it
+  const r = sixShortlist(), n = SITES_ASK.length, again = sixAsk() === "again";
+  if (!sitesEnv.has(r.key)) setTimeout(() => findSitesEnv(r), 0);
+  const wait = sitesWait(r), url = sitesUrl(r);
+  v.title = again ? "Job sites are still blocked" : "Last step: let Claude open job sites";
+  v.sub = again ? "The search looked first and stopped, so it used very little. Allow them, then start it again." : "Claude's cloud blocks job sites until you allow them. A search without them finds mostly closed jobs.";
+  if (url || wait) v.rows.push({st: six.sites ? "ok" : "idle", title: "1. Press Allow job sites", text: "Claude opens in your browser with the message already written. Send it. If it asks for a repository, choose none."},
+    {st: "idle", title: "2. Accept the change Claude shows", text: `Check that it only adds the ${n} addresses listed below.`}, {st: "idle", title: "3. Come back here and press Done", text: "Then your first search starts."});
+  else v.rows.push({st: "idle", title: "Follow the steps below, then press Done", text: "Then your first search starts."});
+  v.moreTitle = url || wait ? `The ${n} addresses, and how to do it by hand` : "The steps"; v.more = url || wait ? `${sitesList()}<p>By hand also allows Workday and more:</p>${sitesByHand(r)}` : `${sitesList(sitesHand(r))}${sitesByHand(r)}`;
+  if (sitesErr) v.err = sitesErr;
+  const done = {act: "sitesdone", label: "Done, start the search", off: sitesBusy};
+  v.main = six.sites || !(url || wait) ? done : {act: "sites", label: "Allow job sites", off: !url || sitesBusy};
+  v.links = v.main === done ? (url ? [{act: "sites", label: "Open the page again"}] : []) : [{act: "sitesdone", label: "I already allowed them"}];
+  v.links.push({act: "siteswithout", label: "Search without them"}); v.quiet = {act: "finish", label: "Later"};
 }
 
 // ---- moving between the screens
@@ -253,6 +272,7 @@ async function sixFirst(again){ // starts the first search once, by itself. A cl
   if (!again && lsGet("sixFirst") === key) return pollSoonFor(3*36e5);
   for (let i = 0; i < 60 && !routines.some(r => r.key === key); i++) await sixPause(1000); // the app was just opened: the list isn't read yet
   if (!routines.some(r => r.key === key)) return;
+  if (sixAsk()) return void (sixOn() && sixRender()); // not before job sites are allowed, or the person said to search without them
   const before = Number(lsGet("sixStart") || 0); // it was being started when the app was closed: did it?
   if (before && await sixRan(key, before)) lsSet("runnow:" + key, String(before));
   else {
@@ -266,6 +286,7 @@ function sixWatch(){ // with every drawing of the page: has the first list arriv
   const key = lsGet("sixFirst"); if (!key) return;
   const f = latestFor(key), e = f && entries.get(f.id); if (!e || e.error || Date.parse(f.createdTime) < Number(lsGet("runnow:" + key) || 0) - 12e4) return; // a list from before this setup is not it
   const n = jobsFor(key, f, e).length; lsSet("sixFirst", null);
+  if (sixAsk()){ six.sites = 0; return; } // it was blocked and stopped: the screen asks again
   if (wiz && wiz.six && !wiz.done){ wiz.six.found = n || (e.status === "failed" ? -2 : -1); saveWiz(); }
   if (n) HOST.notify("found", Math.min(99, n)).catch(() => {});
 }
@@ -286,6 +307,8 @@ function sixAct(act, b){
   if (act === "answers") return sixCheckAnswers();
   if (act === "make") return sixMake();
   if (act === "search") return sixFirst(true);
+  if (act === "sites"){ const r = sixShortlist(), url = r && sitesUrl(r); if (url){ six.sites = 1; HOST.openLink(url).catch(() => { six.sites = 0; six.err = "The page didn't open. Press Allow job sites again."; sixRender(); }); six.err = ""; sixRender(); } return; }
+  if (act === "sitesdone" || act === "siteswithout"){ six.err = ""; return sitesSay(sixShortlist(), act === "sitesdone" ? "allowed" : "without").then(ok => ok ? sixFirst(true) : undefined); }
   if (act === "finish"){ wiz.done = true; saveWiz(); render(); window.scrollTo(0, 0); refresh(); }
 }
 document.addEventListener("click", ev => {

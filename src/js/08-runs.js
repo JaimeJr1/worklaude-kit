@@ -77,13 +77,13 @@ function runLock(r, now = Date.now()){
   const open = isShortlist(r) ? openList(r.key) : null;
   if (open) return {why:"open", n:open.n, newer:!!open.newer, waits: skipWait.has(open.id) ? busyOn(open.id) : 0}; // a new search would start a new list while jobs of this one are still open
   const last = Number(lsGet("runnow:" + r.key) || 0);
-  if (!last) return null;
   const f = latestFor(r.key), e = f ? entries.get(f.id) : null, rep = f ? fileTime(f, e && !e.error ? e : null) : 0;
-  if (now - last < 3*36e5 && !(rep > last)) return {why:"running", until:last + 3*36e5};
-  if (now - last < RUN_GAP) return {why:"gap", until:last + RUN_GAP};
+  if (last && now - last < 3*36e5 && !(rep > last)) return {why:"running", until:last + 3*36e5};
+  if (sitesAsk(r)) return {why:"sites"}; // it would only find out that job sites are blocked
+  if (last && now - last < RUN_GAP && !(rep > last && sitesNoWait(r))) return {why:"gap", until:last + RUN_GAP};
   return null;
 }
-const lockNote = l => l.why === "open" ? (l.waits ? `Got it. You can search again when Claude finishes the ${plural(l.waits, "job")} it is working on.` : `Finish the ${l.n} open job${l.n === 1 ? "" : "s"} first. A new search starts a new list.`) : l.why === "running" ? "It's already running. You can start it again once its results are in." : `You can start it again at ${fmtTime(l.until)}.`;
+const lockNote = l => l.why === "open" ? (l.waits ? `Got it. You can search again when Claude finishes the ${plural(l.waits, "job")} it is working on.` : `Finish the ${l.n} open job${l.n === 1 ? "" : "s"} first. A new search starts a new list.`) : l.why === "sites" ? "Let Claude open job sites first. The steps are at the top of this page." : l.why === "running" ? "It's already running. You can start it again once its results are in." : `You can start it again at ${fmtTime(l.until)}.`;
 function runNowHtml(r){
   const trig = trigOf(r), st = runNowState.get(r.key);
   if (!trig) return "";
@@ -109,7 +109,7 @@ function runBarHtml(v){ // always on screen: run it again whenever you like, but
 async function runNow(key){
   const r = routines.find(x => x.key === key), trig = trigOf(r);
   if (!r || !trig || runNowState.get(key) === "starting" || !canChat()) return;
-  if (runLock(r)){ render(); return; } // already running, or started less than 30 minutes ago
+  if (runLock(r)){ render(); return; } // already running, job sites are blocked, or started less than 30 minutes ago
   runNowState.set(key, "starting"); render();
   try {
     await alsoKeep(); // words typed in the box under the list a moment ago: this search should already look for them
@@ -183,9 +183,9 @@ function findRun(f){
       const res = await remoteTrigger(await findClaude(), {action:"list_runs", trigger_id:trig});
       const run = runForFile(res && res.data, f);
       lsSet(RUN_OF + f.id, run ? run.url : "-");
-      if (run){ e.run_url = run.url; if (latestFor(r.key) === f && Array.isArray(e.items)) loadHistory(r.key); render(); }
+      if (run){ e.run_url = run.url; if (shownFor(r.key) === f && Array.isArray(e.items)) loadHistory(r.key); render(); }
     } catch {} // no Claude Code or no answer: the copy-and-open fallback stays, and the next start tries again
     runLookups.delete(f.id);
   });
 }
-function findRuns(){ for (const r of routines){ const f = latestFor(r.key); if (f && entries.get(f.id)) findRun(f); } }
+function findRuns(){ for (const r of routines){ const f = shownFor(r.key); if (f && entries.get(f.id)) findRun(f); } }

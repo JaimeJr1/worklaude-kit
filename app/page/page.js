@@ -44,6 +44,8 @@ STEPS
 3. FIRST, before any web search, run the job scanner. It is one Python file that comes with Workamigo. It downloads the public lists of open internships, looks through company job boards, checks through its job board that every posting is still open, and reads each posting's sponsorship, citizenship and graduation wording against my answers. It looks for the roles I typed, in any field. Searching the web by hand finds only a small part of what is open, so the scanner always comes first.
    - The scanner lists internships, co-ops and student placements only. If the job I want is not one of those (a full-time or part-time job), skip steps 3 and 4 and find the jobs with step 5 alone.
    - Read my saved answers now (point 4 of the FINAL STEP says where).
+   - Then check that this cloud can open job sites, before you download or search anything (also when you skip the scanner). In Bash: curl -s -o /dev/null -m 20 -w "%{http_code} " https://boards-api.greenhouse.io/v1/boards/stripe; curl -s -o /dev/null -m 20 -w "%{http_code} " "https://api.lever.co/v0/postings/palantir?mode=json&limit=1"
+     If both numbers are 403 or 000, run it once more. If they still are, job sites are blocked here. Then stop, unless my saved answers hold "Search even when job sites are blocked (used by the job search)" with the answer yes: skip the rest of this step and steps 4 to 7, search nothing, reply "Job sites are blocked", and go straight to the FINAL STEP. Its feed result has "status": "nothing_new", "blocked": true, "headline": "Job sites are blocked", "items": [] and "details": "Nothing was searched, so this run used very little. Workamigo shows how to allow job sites." Copy the newest "scan" and the newest "careers" in the result files you read in step 2 into it unchanged, each only if there is one: later runs read them there. Leave out point 2 of the FINAL STEP (the clean-up), so my last list of jobs stays until a search brings a new one. With any other number, or with that answer, go on.
    - In Bash: mkdir -p scan && cd scan && curl -sSfL -o find_jobs.py https://raw.githubusercontent.com/Workamigo/workamigo.github.io/main/scanner/find_jobs.py
    - Write scan/settings.json: one JSON object holding my own words, copied, never guessed. From ABOUT ME: "roles", "locations", "avoid". If my saved answers hold "Other jobs the search should look for (used by the job search)", I typed it on my Workamigo page and it counts as my own words too: add the kinds of work it names to "roles" and the places it names to "locations". In the steps below, "my roles" includes those kinds of work. From my saved answers, each one only if I answered it: "sponsorship" (whether I need visa sponsorship, and where), "work_authorization" (where I'm allowed to work), "visa_status", "citizenship", "graduation" (when I graduate), "degree", "year_of_study", "languages" and "start" (when I can start). Leave out anything I never answered.
    - Add "companies" to settings.json: a list of employer names. Start with the employers in my saved answers "Employers I want to work for (used by the job search)" and "Other jobs the search should look for (used by the job search)", if there are any, then any other employer I named in ABOUT ME or my saved answers. If the roles I want are not software jobs, add well-known employers that hire interns for those roles in the places I want, until the list has 40. The scanner reads the whole job board of each one that has a public board (Greenhouse, Lever or Ashby) and names the ones that have none (the line that starts "- Companies you named"). Step 5 looks for my roles on those employers' own careers sites, so I never have to open them myself.
@@ -53,6 +55,7 @@ STEPS
    - The top of the batch says how it read my answers (the line that starts "Your settings"). If part of that is wrong (for example it says I need sponsorship and my answers say I don't), add the exact value to settings.json and run again with --redo added. Exact values win over my words: "needs_sponsorship" (true, false, or one per region, like {"us": true, "eu": false, "uk": true}), "us_citizen" (true or false), "grad_year" (a number), "terms" (like ["Summer 2027"]), "reads" (language codes, like ["en", "fr"]), "role_include" (words to look for in job titles, like ["propulsion", "flight test"]) and "role_exclude" (title words to leave out, like ["sales"]). Use the last two when the roles part shows it misread my field, or when the batch has jobs I don't mean.
    - If it prints a line that starts with "THIN COVERAGE", few internships in my field are posted where a script can read them, and that line gives the numbers. Start the feed result's "details" with exactly this sentence, filled in with the two numbers from that line: THIN COVERAGE: <how many internships fit> internships fit, of <how many postings the scanner looked through> postings looked through. My Workamigo page turns it into a note above the list. Say in "headline" how many postings you found. Then do both searches of step 5. Never fill the list with jobs outside the roles I asked for.
    - If it prints "NO NETWORK", this routine's cloud environment doesn't allow job sites yet, so the scanner could not check its postings. Still list its batch (the postings come from lists of open internships), and add "blocked": true to the feed result. My Workamigo page checks each link on my computer, hides closed ones and shows me how to allow job sites.
+   - If it prints a line that starts "- SITES TO ALLOW:", copy the {...} after it unchanged into the feed result as "sites" (it names the job sites this cloud refused, with how many of my jobs are on each; add nothing of your own to it). My Workamigo page offers to allow them.
    - If the scanner can't be downloaded or won't start, say so in the feed result's "details" and find the jobs with step 5 alone. If the download itself was refused (403, 000 or "host not allowed"), the cloud environment is blocking it: add "blocked": true as well.
 4. The scanner's batch IS the shortlist. List every posting in it, in its order: first the ones that need no sign-in, then the ones that need a sign-in or have an unknown form. Don't cut it down to a best few: 30 postings with no sign-in is the target on every run, and "the market is thin" is never a reason to stop early. When fewer than 30 need no sign-in, the scanner fills the batch with postings that need one: list those too.
    - Leave a posting out only if (a) it's on my avoid list or it's a kind of job I turned down before, (b) its page or the scanner's quote from it says I don't qualify (graduation year, location, work authorization), or (c) it's closed. The scanner already left out the closed ones and the ones whose wording rules me out; the file of dropped postings it names says why for each.
@@ -260,6 +263,16 @@ function lsSet(k, v){ try { v === null ? localStorage.removeItem(k) : localStora
 // When a result really arrived: the run's own finished_at, but never later than the file's Drive time (runs sometimes guess the clock wrong)
 function fileTime(f, e){ const made = Date.parse(f.createdTime) || 0, said = e && !e.error ? Date.parse(e.finished_at) : NaN; return said && said < made ? said : made; }
 function latestFor(key){ return files.find(f => keyOf(f.title) === key) || null; }
+// A job search that found job sites blocked stops before it searches, and saves a result without jobs (step 3 of its
+// instructions). That says something about job sites (sitesResult in 04-job-links.js) and that the routine ran, and nothing
+// about jobs: it never hides the list from before, waits behind it as a new one, or counts among a run's files.
+const stoppedRun = e => !!e && !e.error && e.blocked === true && !(Array.isArray(e.items) && e.items.length);
+const resultsOf = key => files.filter(f => keyOf(f.title) === key && !stoppedRun(entries.get(f.id))); // newest first
+function shownFor(key){ // the result to show: the newest, or when that one was stopped, the newest list with jobs (while it is being read, the file itself)
+  const newest = latestFor(key);
+  if (!newest || !stoppedRun(entries.get(newest.id))) return newest;
+  return resultsOf(key).slice(0, 7).find(f => { const e = entries.get(f.id); return e === null || (e && !e.error && jobsFor(key, f, e, runSidOf(e)).length); }) || newest;
+}
 
 // --- talking to a run -------------------------------------------------------
 // In the installed app a message is handed to this computer's `claude` command, which adds it to the routine's
@@ -502,7 +515,13 @@ async function checkLink(u, byPerson){ // byPerson: the person opened this job o
   if (m) return api(`https://${m[1]}.${m[2]}.myworkdayjobs.com/wday/cxs/${m[1]}/${m[3]}/job/${m[4]}`);
   if (/^https:\/\/[^\/?#]*\.myworkday(jobs|site)\.com\//i.test(u)) return null; // Workday's other pages are drawn by script: nothing to read
   m = /^https:\/\/(?:jobs|careers)\.smartrecruiters\.com\/([A-Za-z0-9_-]+)\/(\d{6,})/.exec(u);
-  if (m) return api(`https://api.smartrecruiters.com/v1/companies/${m[1]}/postings/${m[2]}`);
+  if (m){ // its data address is closed to scripts (robots.txt), so the job's own page is read. A closed job still shows all its text there: an end date in the past or a switched-off apply button gives it away
+    const r = await curlGet(`https://jobs.smartrecruiters.com/${m[1]}/${m[2]}`), end = (/itemprop="validThrough"\s+content="([^"]{0,40})"/.exec(r.text) || [])[1], btn = (/<[^<>]{0,400}\bid="st-apply"[^<>]{0,200}>/.exec(r.text) || [])[0];
+    if (r.code === 404 || r.code === 410) return "dead";
+    if (r.code !== 200 || !r.text.includes("schema.org/JobPosting")) return null;
+    if (Date.parse(end) < Date.now() || /\bdisabled\b/.test(btn || "")) return "dead";
+    return btn ? (keepFacts(u, r.text), "open") : null;
+  }
   m = /[?&]gh_jid=(\d+)/.exec(u); // a company's own page for a Greenhouse job: its Greenhouse board usually has the company's name
   const brand = m && (/^https:\/\/(?:[a-z0-9-]+\.)*?([a-z0-9-]+)\.(?:com|io|ai|co|org|net|dev|app|tech|co\.uk|de|fr|es|it|nl|eu)(?:[\/?#]|$)/i.exec(u) || [])[1];
   if (brand && (await api(`https://boards-api.greenhouse.io/v1/boards/${brand.toLowerCase()}/jobs/${m[1]}?pay_transparency=true`)) === "open") return "open";
@@ -521,22 +540,167 @@ async function checkLink(u, byPerson){ // byPerson: the person opened this job o
   keepFacts(u, r.text);
   return "open";
 }
-// Routines run in a Claude cloud environment, and the Default one blocks job sites. The shortlist says so in its result
-// ("blocked"), and the page shows how to allow them once: Limited network access plus these job-board domains.
+// Routines run in a Claude cloud environment, and the Default one blocks job sites. A search there finds little that is
+// still open, so none is started until the person allows these job-board domains or chooses to search without them:
+//   - the first search waits for it (sitesAsk "first"), and so does the next one after a result that says "blocked" ("again")
+//   - the routine looks for itself before it does anything (step 3 of its instructions) and stops right there when it is
+//     blocked. That costs next to nothing, so a "Done" that wasn't true is found out in a few minutes
+// Nothing Claude Code offers can change an environment from here. What Claude does offer: a link that opens a new cloud
+// session with a message written in it and the environment chosen, and in such a session Claude shows the change on a card
+// that the person accepts (code.claude.com/docs/en/web-quickstart "Pre-fill sessions", .../cloud-environments "Set up an
+// environment with Claude"). By hand, in the environment's settings, stays there as the other way.
 const JOB_SITES = ["*.greenhouse.io", "*.lever.co", "*.ashbyhq.com", "*.myworkdayjobs.com", "*.myworkdaysite.com", "*.smartrecruiters.com", "*.workable.com", "*.jobvite.com", "*.icims.com", "*.recruitee.com", "*.teamtailor.com", "*.personio.de", "*.personio.com", "*.bamboohr.com", "*.breezy.hr", "*.applytojob.com", "*.rippling.com", "*.successfactors.com", "*.successfactors.eu"];
 let sitesCopied = "";
-function blockedShortlist(){ // the shortlist whose newest result says job sites are blocked
-  return routines.find(r => { const f = latestFor(r.key), e = f && entries.get(f.id); return e && !e.error && e.blocked === true; }) || null;
+const SITES_Q = "Search even when job sites are blocked (used by the job search)"; // a saved answer, "Yes": the routine reads it (step 3) and searches without job sites
+const ENV_ID = /^env_[A-Za-z0-9]{6,64}$/;
+const sitesEnv = new Map(); // routine key -> "busy" | its cloud environment's id | "none"
+let sitesBusy = false, sitesErr = "";
+const sitesWithout = () => answers.some(x => normQ(x.q) === normQ(SITES_Q) && /^yes\b/i.test(String(x.a).trim()));
+function sitesResult(r){ // the newest result: null when there is none, else {at: when it said job sites are blocked (0: it didn't), none: it brought no jobs}
+  const f = latestFor(r.key), e = f && entries.get(f.id);
+  return !f ? null : {at: e && !e.error && e.blocked === true ? fileTime(f, e) : 0, none: !(e && Array.isArray(e.items) && e.items.length)};
 }
-function sitesNoteHtml(r){
-  return `<div class="note"><p><b>Let your job shortlist open job sites.</b> Claude's cloud blocks job sites until you allow them, so your shortlist can't check that its jobs are still open.${canChat() ? ` ${APP_NAME} hides the closed ones meanwhile.` : ""} Allowing them takes 2 minutes, once:</p>
-    <ol class="steps"><li>Press <b>Open the routine</b>. On its page, open the menu next to its name and choose <b>Edit</b>.</li>
+const sitesOkAt = r => Number(lsGet("sitesok:" + r.key) || 0); // when the person last said they allowed them
+function sitesAsk(r){ // must job sites be allowed before the next search? "" | "first" (made on this computer, nothing searched yet) | "again" (the last search was blocked)
+  if (!isShortlist(r) || sitesWithout()) return "";
+  const x = sitesResult(r);
+  if (!x) return lsGet("sitesask:" + r.key) && !sitesOkAt(r) ? "first" : "";
+  return x.at && sitesOkAt(r) <= x.at ? "again" : "";
+}
+function sitesNoWait(r){ // the last search was blocked and that is settled since, or it stopped before it searched: the next one needn't wait 30 minutes
+  const x = sitesResult(r);
+  return !!x && x.at > 0 && (x.none || sitesOkAt(r) > x.at);
+}
+const blockedShortlist = () => routines.find(r => sitesAsk(r) || (isShortlist(r) && sitesWithout() && (sitesResult(r) || {}).at)) || null; // the one the note on top of the page is about
+// What Claude is asked to add. Its card takes exact addresses only, no "*." (seen on a real account), so these are the ones the
+// scanner and the routine read most. Every Workday employer has an address of its own: the scanner names the ones that person's jobs are on (sitesMore below), or JOB_SITES by hand.
+const SITES_ASK = ["boards-api.greenhouse.io", "job-boards.greenhouse.io", "boards.greenhouse.io", "job-boards.eu.greenhouse.io", "api.lever.co", "api.eu.lever.co", "jobs.lever.co", "jobs.eu.lever.co", "api.ashbyhq.com", "jobs.ashbyhq.com", "jobs.smartrecruiters.com", "apply.workable.com", "jobs.workable.com", "ats.rippling.com", "www.amazon.jobs", "lifeattiktok.com", "api.lifeattiktok.com", "jobs.apple.com"];
+const SITES_MSG = `Please let my Workamigo job search open job sites from this cloud environment. Change this environment, not a new one, and show me one change with all of these so I can accept it:
+- Network access: Limited, with these ${SITES_ASK.length} exact addresses added to its Allowed domains: ${SITES_ASK.join(", ")}
+- Keep everything it already has: its other domains, package managers, variables, secrets and setup script.
+Never choose Full. If it already has Full access or already allows all of these (a wildcard such as *.lever.co counts), change nothing and tell me so.
+Then always test it, also when nothing had to change (if I accepted a change, wait a minute first). Run: for u in https://boards-api.greenhouse.io/v1/boards/stripe "https://api.lever.co/v0/postings/palantir?mode=json&limit=1" https://api.ashbyhq.com/posting-api/job-board/ashby; do curl -s -o /dev/null -w "%{http_code} " "$u"; done
+If it prints 200 three times, end with: Job sites are open. Go back to Workamigo and press Done. If not, tell me which address doesn't open yet. Do nothing else.`;
+function sitesUrl(r, msg = SITES_MSG){ // claude.ai with that message written, in the environment this routine runs in; "" while that isn't known (or the app would refuse a link this long)
+  const env = sitesEnv.get(r.key), u = `https://claude.ai/code?environment=${env}&prompt=${encodeURIComponent(msg).replace(/'/g, "%27")}`;
+  return ENV_ID.test(env || "") && u.length <= 4000 ? u : "";
+}
+async function findSitesEnv(r){ // asked in Claude each time: the person may have moved the routine to another environment
+  if (sitesEnv.has(r.key) || !canChat() || access !== "granted" || !trigOf(r)) return;
+  sitesEnv.set(r.key, "busy");
+  let env = "";
+  try { const g = await remoteTrigger(await findClaude(), {action:"get", trigger_id:trigOf(r)}), t = (g && (g.trigger || g)) || {}; env = ((t.job_config || {}).ccr || {}).environment_id || ""; } catch {}
+  sitesEnv.set(r.key, ENV_ID.test(env) ? env : "none"); render();
+}
+const sitesWait = r => sitesEnv.get(r.key) === "busy" || (!sitesEnv.has(r.key) && canChat() && (access === null || access === "granted")); // its environment is being looked up, or will be in a moment
+const grp = (id, name, html) => `<details class="grp" data-grp="${id}"${openGrp.has(id) ? " open" : ""}><summary><b>${name}</b></summary><div class="grpbody">${html}</div></details>`;
+const sitesList = (l = SITES_ASK) => `<p class="said">${l.join("<br>")}</p>`;
+function sitesHand(r){ // the list to copy: the job sites, and the addresses outside them that Claude would be asked for (Amazon, Apple...) or that are suggested now
+  const open = h => JOB_SITES.some(d => h.endsWith(d.slice(1)));
+  return [...JOB_SITES, ...new Set([...SITES_ASK, ...((sitesMore(r) || {}).list || []).map(x => x[0])].filter(h => !open(h)))];
+}
+function sitesByHand(r){
+  return `<ol class="steps"><li>Press <b>Open the routine</b>. On its page, open the menu next to its name and choose <b>Edit</b>.</li>
       <li>Under Trigger, click the cloud icon with your environment's name (for example Default). Not there? Look under Advanced settings, then General.</li>
       <li>Hover over that environment in the list and click the settings icon on its right.</li>
-      <li>Under Network access, choose <b>Limited</b> and keep <b>Allow package managers</b> ticked. Press <b>Copy the job sites</b> here and paste them into <b>Allowed domains</b>.</li>
-      <li>Press <b>Save changes</b>, then close the Edit box. Its next run can open job sites.</li></ol>
-    ${sitesCopied === "failed" ? `<p class="said">${JOB_SITES.join("<br>")}</p>` : ""}
-    <div class="links">${r.url ? claudeLink(r.url, "Open the routine", "btn primary") : ""}<button type="button" class="btn" data-act="copysites">${sitesCopied === "ok" ? "Copied" : "Copy the job sites"}</button></div></div>`;
+      <li>Under Network access, choose <b>Limited</b> and keep <b>Allow package managers</b> ticked. Press <b>Copy the job sites</b> here and add them to <b>Allowed domains</b>.</li>
+      <li>Press <b>Save changes</b>, then close the Edit box and come back here.</li></ol>
+    ${sitesCopied === "failed" ? sitesList(sitesHand(r)) : ""}
+    <div class="links">${r.url ? claudeLink(r.url, "Open the routine", "btn") : ""}<button type="button" class="btn" data-act="copysites" data-key="${esc(r.key)}">${sitesCopied === "ok" ? "Copied" : "Copy the job sites"}</button></div>`;
+}
+function sitesNoteHtml(r, brief){ // brief: there are jobs to pick under it, so it is one line and its buttons, and the rest opens on a press
+  const ask = sitesAsk(r), n = SITES_ASK.length, key = esc(r.key), said = sitesErr ? `<p class="err-msg">${esc(sitesErr)}</p>` : "", off = sitesBusy ? " disabled" : "";
+  if (!ask) return `<div class="note"><p><b>Your searches can't open job sites.</b> You chose to search without them, so they find fewer jobs and more of those are closed.</p>${said}
+    <div class="links"><button type="button" class="btn" data-act="sitesask" data-key="${key}"${off}>Allow job sites</button></div></div>`;
+  if (ask && !sitesEnv.has(r.key)) setTimeout(() => findSitesEnv(r), 0);
+  const url = sitesUrl(r), wait = sitesWait(r), go = canChat() ? "Done, find jobs" : "Done";
+  const top = ask === "first" ? `<b>One thing before the first search: let Claude open job sites.</b> Claude's cloud blocks them until you allow them, and a search without them finds mostly closed jobs.`
+    : sitesOkAt(r) ? `<b>Job sites are still blocked.</b> The search looked first and stopped, so it used very little. Allow them, then search again:`
+    : `<b>Let your job shortlist open job sites.</b> Claude's cloud blocks them until you allow them, so the last search ${(sitesResult(r) || {}).none ? "brought no new jobs" : "couldn't check its jobs"}. The next one waits until you do. It takes about a minute, once:`;
+  const steps = !url && !wait ? sitesByHand(r) : `<ol class="steps"><li>Press <b>Allow job sites</b>. Claude opens in your browser with the message already written. Send it. If it asks for a repository, choose none.</li>
+      <li>Claude shows a card with the change. Check that it only adds the ${n} addresses below, and accept it.</li>
+      <li>Come back here and press <b>${go}</b>.</li></ol>`;
+  const buttons = `<div class="links">${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">Allow job sites</a>` : wait ? `<button type="button" class="btn primary" disabled>Allow job sites</button>` : brief && r.url ? claudeLink(r.url, "Open the routine", "btn primary") : ""}<button type="button" class="btn" data-act="sitesdone" data-key="${key}"${off}>${go}</button><button type="button" class="textbtn" data-act="siteswithout" data-key="${key}"${off}>Search without them</button></div>`;
+  if (brief) return `<div class="note sites"><p><b>${sitesOkAt(r) ? "Job sites are still blocked." : "The last search couldn't open job sites."}</b> Allow them for the next one.</p>${said}
+    ${buttons}
+    ${grp("sites-how", "How to allow them", `${steps}${url || wait ? `<p><b>The ${n} addresses</b></p>${sitesList()}<p><b>Do it by hand instead</b> (this also allows Workday and more)</p>${sitesByHand(r)}` : `<p><b>The ${sitesHand(r).length} job sites</b></p>${sitesList(sitesHand(r))}`}`)}</div>`;
+  return `<div class="note sites"><p>${top}</p>
+    ${steps}${said}
+    ${buttons}
+    ${url || wait ? grp("sites-list", `The ${n} addresses`, sitesList()) + grp("sites-hand", "Do it by hand instead (this also allows Workday and more)", sitesByHand(r)) : grp("sites-list", `The ${sitesHand(r).length} job sites`, sitesList(sitesHand(r)))}</div>`;
+}
+// Job sites that THIS person's jobs were on and the cloud refused: the scanner names them (its line "- SITES TO ALLOW:") and the routine
+// copies them into the result as "sites": {host: how many jobs}. That is text from a run that read strangers' pages, so only a host that
+// is on SITES_BY or SITES_ONE (the same lists the scanner holds) and a whole number of jobs from 1 to 9999 are believed, at most 12 hosts.
+const SITES_BY = ["greenhouse.io", "lever.co", "ashbyhq.com", "myworkdayjobs.com", "myworkdaysite.com", "smartrecruiters.com", "workable.com", "jobvite.com", "icims.com", "recruitee.com", "teamtailor.com", "personio.de", "personio.com", "bamboohr.com", "breezy.hr", "applytojob.com", "rippling.com", "successfactors.com", "successfactors.eu", "oraclecloud.com", "eightfold.ai"];
+const SITES_ONE = ["www.amazon.jobs", "amazon.jobs", "jobs.apple.com", "lifeattiktok.com", "api.lifeattiktok.com", "jobs.bytedance.com", "recruiting.paylocity.com", "recruiting.ultipro.com", "recruiting2.ultipro.com", "workforcenow.adp.com", "app.dover.io", "apply.careers.microsoft.com", "careers.skyworksinc.com", "lucidmotors.com", "seagatecareers.com", "careers.nintendo.com", "ursamajor.com", "www.equipmentshare.com"];
+const SITES_NEVER = ["api.smartrecruiters.com", "www.metacareers.com", "careers.formlabs.com", "bmo.wd3.myworkdayjobs.com"]; // their robots.txt or a past test says no
+const sitesHostOk = h => typeof h === "string" && h.length <= 100 && !SITES_NEVER.includes(h) && /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(h) && !h.includes("..") && (SITES_ONE.includes(h) || SITES_BY.some(d => h.endsWith("." + d)));
+function sitesSeen(x){ // [[host, jobs]], most jobs first; anything that isn't believed is left out without an error
+  if (!x || typeof x !== "object" || Array.isArray(x)) return [];
+  const out = [];
+  for (const h of Object.keys(x).slice(0, 200)){ const n = x[h]; if (sitesHostOk(h) && typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 9999) out.push([h, n]); }
+  return out.sort((a, b) => b[1] - a[1]).slice(0, 12);
+}
+const sitesSet = k => { try { const v = JSON.parse(lsGet(k) || "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } }; // host -> when
+function sitesMore(r){ // the suggestion for this shortlist: null, or {list: [[host, jobs]], jobs, still: some of them were allowed already and the search still met them}
+  if (!isShortlist(r) || sitesAsk(r) || (sitesResult(r) || {}).at) return null; // the card for blocked job sites comes first; never both
+  const f = latestFor(r.key), e = f && entries.get(f.id);
+  if (!e || e.error || e.blocked === true) return null;
+  const at = fileTime(f, e), no = sitesSet("sitesno:" + r.key), asked = sitesSet("sitesasked:" + r.key);
+  const list = sitesSeen(e.sites).filter(([h]) => !Object.hasOwn(no, h) && !(Object.hasOwn(asked, h) && at <= Number(asked[h]))); // not now; asked for, and nothing newer yet
+  return list.length ? {list, jobs: list.reduce((s, x) => s + x[1], 0), still: list.some(([h]) => Object.hasOwn(asked, h))} : null;
+}
+const suggestedShortlist = () => (blockedShortlist() ? null : routines.find(r => sitesMore(r)) || null);
+function sitesMoreMsg(hosts){ // like SITES_MSG, for exactly these hosts; the test tells the cloud's own refusal (curl says "CONNECT tunnel failed") from a site's 403 or 429, which the site answers itself
+  return `Please let my Workamigo job search open more job sites from this cloud environment. Change this environment, not a new one, and show me one change with all of these so I can accept it:
+- Network access: Limited, with these ${hosts.length} exact addresses added to its Allowed domains: ${hosts.join(", ")}
+- Keep everything it already has: its other domains, package managers, variables, secrets and setup script.
+Never choose Full. If it already has Full access or already allows all of these (a wildcard such as *.lever.co counts), change nothing and tell me so.
+Then always test it, also when nothing had to change (if I accepted a change, wait a minute first). Run: for h in ${hosts.join(" ")}; do echo "$h $(curl -sS -o /dev/null -m 20 -w "%{http_connect}" "https://$h/" 2>/dev/null)"; done
+The number is the answer of this environment's network, not of the site: 200 means the address is open (the site itself may still answer 403 or 429 to a script, and that is fine), 403 (curl also says "CONNECT tunnel failed") means this environment still refuses it.
+If every line says 200, end with: Job sites are open. Go back to Workamigo. If some say 403, tell me which address doesn't open yet. Do nothing else.`;
+}
+function sitesMoreHtml(r){
+  const m = sitesMore(r); if (!m) return "";
+  const key = esc(r.key), n = m.list.length, hosts = m.list.map(x => x[0]), url = sitesUrl(r, sitesMoreMsg(hosts)), wait = sitesWait(r);
+  if (!sitesEnv.has(r.key)) setTimeout(() => findSitesEnv(r), 0);
+  const word = plural(n, "site"), jobs = plural(m.jobs, "job");
+  const go = url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener" data-act="sitesmore" data-key="${key}">Allow ${n === 1 ? "this site" : "these " + word}</a>` : wait ? `<button type="button" class="btn primary" disabled>Allow ${n === 1 ? "this site" : "these " + word}</button>` : r.url ? claudeLink(r.url, "Open the routine", "btn primary") : "";
+  return `<div class="note sites more"><p><b>${m.still ? `${jobs} that ${m.jobs === 1 ? "fits you is" : "fit you are"} still on ${word} Claude can't open.` : `${jobs} that ${m.jobs === 1 ? "fits you is" : "fit you are"} on ${word} Claude can't open yet.`}</b> Allow ${n === 1 ? "it" : "them"} and your next search can check ${m.jobs === 1 ? "it" : "them"}. Nothing changes for this list.</p>
+    <div class="links">${go}<button type="button" class="textbtn" data-act="sitesnot" data-key="${key}">Not now</button></div>
+    ${grp("sites-more", "The sites and how to allow them by hand", `<p class="said">${m.list.map(([h, c]) => `${esc(h)} · ${plural(c, "job")}`).join("<br>")}</p><p>${go ? "Press the button above, send the message in Claude and accept the change it shows. " : ""}By hand, the list you copy holds these and all the other job sites:</p>${sitesByHand(r)}`)}</div>`;
+}
+function sitesMoreSay(key, how){ // "go": they were sent to Claude; "not": not now. Both are remembered per host, so only a new host brings it back
+  const r = routines.find(x => x.key === key), m = r && sitesMore(r); if (!m) return;
+  const k = (how === "go" ? "sitesasked:" : "sitesno:") + key, f = latestFor(key), e = f && entries.get(f.id), was = sitesSet(k), now = Math.max(Date.now(), (f && e ? fileTime(f, e) : 0) + 1);
+  for (const [h] of m.list) was[h] = now;
+  lsSet(k, JSON.stringify(Object.fromEntries(Object.entries(was).sort((a, b) => b[1] - a[1]).slice(0, 100))));
+  render();
+}
+// What the person said about job sites. "allowed": they accepted the change. "without": search anyway; kept as a saved answer,
+// because the routine has to know it too. "ask": back to the question. true: it is kept.
+async function sitesSay(r, how){
+  if (sitesBusy) return false;
+  const n = normQ(SITES_Q), was = answers, x = sitesResult(r);
+  sitesBusy = true; sitesErr = ""; render();
+  try {
+    if (how === "without" || sitesWithout()){
+      await loadAnswersNow();
+      answers = answers.filter(y => normQ(y.q) !== n).concat(how === "without" ? {q:SITES_Q, a:"Yes", at:new Date().toISOString()} : []);
+      await saveAnswers();
+    }
+    if (how === "allowed") lsSet("sitesok:" + r.key, String(Math.max(Date.now(), ((x && x.at) || 0) + 1)));
+    if (how === "ask"){ lsSet("sitesok:" + r.key, null); sitesEnv.delete(r.key); }
+    return true;
+  } catch { answers = was; lsSet("answers", JSON.stringify(answers)); sitesErr = "That couldn't be saved in your Google Drive, so nothing was started. Try again."; return false; } // without it the routine would stop again
+  finally { sitesBusy = false; render(); }
+}
+async function sitesGo(key, how){ // the buttons of the note: say it, then search
+  const r = routines.find(x => x.key === key), first = r && sitesAsk(r) === "first";
+  if (!r || !(await sitesSay(r, how)) || how === "ask") return;
+  await runNow(key);
+  if (HOST && first && !runNowState.get(key)) lsSet("sixFirst", key); // the app says so when the first list arrives (sixWatch)
 }
 // Routines made by an older version get newer instructions in place, once: same routine, same answers, only the
 // steps that changed. Version 2: the job shortlist lists jobs only from company job sites and checks they're still open
@@ -550,7 +714,11 @@ function sitesNoteHtml(r){
 // work, places and employers to look for.
 // Version 25: a routine's text says Workamigo and the scanner comes from Workamigo's own repository (the old address forwards to
 // it). The older steps below are written with today's name and address; inToday() turns a routine's text into the same before they
-// are compared, so what versions 10 to 24 wrote is then today's text.
+// are compared, so what versions 10 to 24 wrote is then the same as version 25's.
+// After version 25: before anything else it checks that Claude's cloud can open job sites, and stops right there when it can't (unless
+// the person chose to search without them), so a blocked search costs next to nothing.
+// Version 11 (the text that was current before the "- SITES TO ALLOW:" line, never released but already in some routines): it also copies the scanner's
+// "- SITES TO ALLOW:" object into the feed result as "sites", so the page can suggest the job sites that person's jobs are on.
 // Version 7: it reads the employers the person typed in the setup form from their saved answers and it writes the "THIN COVERAGE" sentence in a fixed short form and lists the employers the scanner could not read in "no_board", which the page shows as a note above the list.
 const SHORTLIST_OLD_STEPS = `3. Search the web for postings that match, published in the last week. Run several searches (different wordings, and the local language if I'm not in an English-speaking country). Prefer the company's own careers page over job boards.
 4. Judge each posting from the search result itself (title, snippet, link). You may try opening a posting, but most websites are blocked here: if it won't open, don't retry and don't treat that as a failure, just rely on the search result. Skip anything that looks closed, old, or on my avoid list.
@@ -675,10 +843,68 @@ const SHORTLIST_V9_STEPS = `3. FIRST, before any web search, run the job scanner
    - Drop anything on my avoid list and anything the posting says I don't qualify for (graduation year, location, work authorization).
    - Number these jobs after the scanner's. The list may hold 50 jobs in all (if the FINAL STEP says "max 40" for "items", 50 is right).
 `;
-const SHORTLIST_STEPS_BEFORE = [SHORTLIST_V9_STEPS, SHORTLIST_V7_STEPS, SHORTLIST_V6_STEPS, SHORTLIST_V5_STEPS, SHORTLIST_V2_STEPS, SHORTLIST_OLD_STEPS]; // what versions 9, 7, 6 and 5, versions 2 to 4, and version 1 wrote
+const SHORTLIST_V10_STEPS = `3. FIRST, before any web search, run the job scanner. It is one Python file that comes with Workamigo. It downloads the public lists of open internships, looks through company job boards, checks through its job board that every posting is still open, and reads each posting's sponsorship, citizenship and graduation wording against my answers. It looks for the roles I typed, in any field. Searching the web by hand finds only a small part of what is open, so the scanner always comes first.
+   - The scanner lists internships, co-ops and student placements only. If the job I want is not one of those (a full-time or part-time job), skip steps 3 and 4 and find the jobs with step 5 alone.
+   - Read my saved answers now (point 4 of the FINAL STEP says where).
+   - In Bash: mkdir -p scan && cd scan && curl -sSfL -o find_jobs.py https://raw.githubusercontent.com/Workamigo/workamigo.github.io/main/scanner/find_jobs.py
+   - Write scan/settings.json: one JSON object holding my own words, copied, never guessed. From ABOUT ME: "roles", "locations", "avoid". If my saved answers hold "Other jobs the search should look for (used by the job search)", I typed it on my Workamigo page and it counts as my own words too: add the kinds of work it names to "roles" and the places it names to "locations". In the steps below, "my roles" includes those kinds of work. From my saved answers, each one only if I answered it: "sponsorship" (whether I need visa sponsorship, and where), "work_authorization" (where I'm allowed to work), "visa_status", "citizenship", "graduation" (when I graduate), "degree", "year_of_study", "languages" and "start" (when I can start). Leave out anything I never answered.
+   - Add "companies" to settings.json: a list of employer names. Start with the employers in my saved answers "Employers I want to work for (used by the job search)" and "Other jobs the search should look for (used by the job search)", if there are any, then any other employer I named in ABOUT ME or my saved answers. If the roles I want are not software jobs, add well-known employers that hire interns for those roles in the places I want, until the list has 40. The scanner reads the whole job board of each one that has a public board (Greenhouse, Lever or Ashby) and names the ones that have none (the line that starts "- Companies you named"). Step 5 looks for my roles on those employers' own careers sites, so I never have to open them myself.
+   - Write scan/memory.txt: the newest "scan" value in the result files you read in step 2. If none has one, write an empty file.
+   - Run: python3 find_jobs.py --settings settings.json --memory memory.txt
+   - If it prints "RUN AGAIN", run the same command again until it prints a batch: it continues where it stopped. If the command gets cut off, add --budget 20. Adding --again prints the last batch again, and --status prints only the counts.
+   - The top of the batch says how it read my answers (the line that starts "Your settings"). If part of that is wrong (for example it says I need sponsorship and my answers say I don't), add the exact value to settings.json and run again with --redo added. Exact values win over my words: "needs_sponsorship" (true, false, or one per region, like {"us": true, "eu": false, "uk": true}), "us_citizen" (true or false), "grad_year" (a number), "terms" (like ["Summer 2027"]), "reads" (language codes, like ["en", "fr"]), "role_include" (words to look for in job titles, like ["propulsion", "flight test"]) and "role_exclude" (title words to leave out, like ["sales"]). Use the last two when the roles part shows it misread my field, or when the batch has jobs I don't mean.
+   - If it prints a line that starts with "THIN COVERAGE", few internships in my field are posted where a script can read them, and that line gives the numbers. Start the feed result's "details" with exactly this sentence, filled in with the two numbers from that line: THIN COVERAGE: <how many internships fit> internships fit, of <how many postings the scanner looked through> postings looked through. My Workamigo page turns it into a note above the list. Say in "headline" how many postings you found. Then do both searches of step 5. Never fill the list with jobs outside the roles I asked for.
+   - If it prints "NO NETWORK", this routine's cloud environment doesn't allow job sites yet, so the scanner could not check its postings. Still list its batch (the postings come from lists of open internships), and add "blocked": true to the feed result. My Workamigo page checks each link on my computer, hides closed ones and shows me how to allow job sites.
+   - If the scanner can't be downloaded or won't start, say so in the feed result's "details" and find the jobs with step 5 alone. If the download itself was refused (403, 000 or "host not allowed"), the cloud environment is blocking it: add "blocked": true as well.
+4. The scanner's batch IS the shortlist. List every posting in it, in its order: first the ones that need no sign-in, then the ones that need a sign-in or have an unknown form. Don't cut it down to a best few: 30 postings with no sign-in is the target on every run, and "the market is thin" is never a reason to stop early. When fewer than 30 need no sign-in, the scanner fills the batch with postings that need one: list those too.
+   - Leave a posting out only if (a) it's on my avoid list or it's a kind of job I turned down before, (b) its page or the scanner's quote from it says I don't qualify (graduation year, location, work authorization), or (c) it's closed. The scanner already left out the closed ones and the ones whose wording rules me out; the file of dropped postings it names says why for each.
+   - For every posting you leave out, get a replacement: python3 find_jobs.py --settings settings.json --memory memory.txt --count <how many> --extra 0
+   - A posting marked "NOT CHECKED" or "COULD NOT READ" is one its job board would not show to a script. Workday does this at random. Never try to get past a bot check or a sign-in. List it with "Not checked: open it" as its note; my Workamigo page checks it on my computer.
+   - Give each job the exact link the scanner printed. Never guess, shorten or change a link, and never list an API address (boards-api..., api.lever.co...).
+   - For the feed result, take "items" from scan/last_batch_items.json (the scanner writes it, replacements included), without the postings you left out. Keep its numbers and add a short "fit" to each. Add "scan": the whole last "SCAN MEMORY" line the scanner printed, copied exactly (the next run reads it, so no job is listed twice). End "details" with the scanner's counts: how many postings it found, checked and dropped, and the main reasons.
+5. Then look yourself where the scanner cannot. This step has two searches; the rules after them are for both.
+   - Careers sites, on every run: the scanner names the employers that have no job board it can read (the line that starts "- Companies you named"). Look for my roles on each of those employers' own careers sites, so I never have to open them myself. Take at most 10 employers a run: first the ones in my saved answers "Employers I want to work for (used by the job search)" and "Other jobs the search should look for (used by the job search)", then the ones that are not in "careers" in the result files you read in step 2, then the others. List at most 10 jobs from them a run, the closest to my roles. A job that needs a sign-in to apply is fine: list it like any other. Add "careers": ["<name>", ...] to the feed result: the employers whose careers sites you looked at in this run. If the scanner named no such employer, or could not run, skip this search.
+   - The wider web, only when the scanner's batch has fewer than 30 postings with no sign-in and it says nothing is left in its queue, when it printed "THIN COVERAGE", or when it could not run or you skipped it. Search the web with at least 8 different wordings, for example "<role> site:job-boards.greenhouse.io", "<role> site:jobs.lever.co", "<role> site:jobs.ashbyhq.com", "<role> site:myworkdayjobs.com" and "<role> <city> careers". Search in the local language too if I'm not in an English-speaking country.
+   - Every job must come from the hiring company's own careers site or the job board it uses itself (Greenhouse, Lever, Ashby, Workday, SmartRecruiters and the like). Never list a link from LinkedIn, Indeed, Glassdoor, ZipRecruiter, Handshake, Simplify, Built In, Wellfound or any other site that copies job ads, or from an article or list of jobs. Find that job on the company's own site, or leave it out.
+   - A company's whole list of open jobs can be read straight from its job board: https://boards-api.greenhouse.io/v1/boards/<company>/jobs, https://api.lever.co/v0/postings/<company>?mode=json and https://api.ashbyhq.com/posting-api/job-board/<company>, where <company> is the name in its job links. List a job from there by its link for people: https://job-boards.greenhouse.io/<company>/jobs/<id> for Greenhouse, hostedUrl on Lever, jobUrl on Ashby.
+   - Open every posting found this way before you list it, with curl in Bash (or WebFetch; a "stored copy" from WebFetch doesn't prove the job is still open). Keep it only if the page shows that job and nothing on it says it's closed. Drop it if it gives an error (404, "page not found"), says the job is closed, filled, expired or no longer accepting applications, or sends you to a general jobs page. If a page shows almost nothing without a browser, check its job board instead: a Greenhouse job is open if https://boards-api.greenhouse.io/v1/boards/<company>/jobs/<id> answers, a Lever job if https://api.lever.co/v0/postings/<company>/<id> answers, an Ashby job if https://jobs.ashbyhq.com/<company>/<id> answers. If you can't check a job either way, leave it out, with one exception: a job on one of the careers sites of the first search that will not open for a script (Workday does this at random), but that the employer's own site lists as open, may be listed with "Not checked: open it" as its note. My Workamigo page checks it on my computer. Only when job sites are blocked (step 3) may you list jobs you could not open: the 10 to 15 best matches on company job boards.
+   - Drop anything on my avoid list and anything the posting says I don't qualify for (graduation year, location, work authorization).
+   - Number these jobs after the scanner's. The list may hold 50 jobs in all (if the FINAL STEP says "max 40" for "items", 50 is right).
+`;
+const SHORTLIST_V11_STEPS = `3. FIRST, before any web search, run the job scanner. It is one Python file that comes with Workamigo. It downloads the public lists of open internships, looks through company job boards, checks through its job board that every posting is still open, and reads each posting's sponsorship, citizenship and graduation wording against my answers. It looks for the roles I typed, in any field. Searching the web by hand finds only a small part of what is open, so the scanner always comes first.
+   - The scanner lists internships, co-ops and student placements only. If the job I want is not one of those (a full-time or part-time job), skip steps 3 and 4 and find the jobs with step 5 alone.
+   - Read my saved answers now (point 4 of the FINAL STEP says where).
+   - Then check that this cloud can open job sites, before you download or search anything (also when you skip the scanner). In Bash: curl -s -o /dev/null -m 20 -w "%{http_code} " https://boards-api.greenhouse.io/v1/boards/stripe; curl -s -o /dev/null -m 20 -w "%{http_code} " "https://api.lever.co/v0/postings/palantir?mode=json&limit=1"
+     If both numbers are 403 or 000, run it once more. If they still are, job sites are blocked here. Then stop, unless my saved answers hold "Search even when job sites are blocked (used by the job search)" with the answer yes: skip the rest of this step and steps 4 to 7, search nothing, reply "Job sites are blocked", and go straight to the FINAL STEP. Its feed result has "status": "nothing_new", "blocked": true, "headline": "Job sites are blocked", "items": [] and "details": "Nothing was searched, so this run used very little. Workamigo shows how to allow job sites." Copy the newest "scan" and the newest "careers" in the result files you read in step 2 into it unchanged, each only if there is one: later runs read them there. Leave out point 2 of the FINAL STEP (the clean-up), so my last list of jobs stays until a search brings a new one. With any other number, or with that answer, go on.
+   - In Bash: mkdir -p scan && cd scan && curl -sSfL -o find_jobs.py https://raw.githubusercontent.com/Workamigo/workamigo.github.io/main/scanner/find_jobs.py
+   - Write scan/settings.json: one JSON object holding my own words, copied, never guessed. From ABOUT ME: "roles", "locations", "avoid". If my saved answers hold "Other jobs the search should look for (used by the job search)", I typed it on my Workamigo page and it counts as my own words too: add the kinds of work it names to "roles" and the places it names to "locations". In the steps below, "my roles" includes those kinds of work. From my saved answers, each one only if I answered it: "sponsorship" (whether I need visa sponsorship, and where), "work_authorization" (where I'm allowed to work), "visa_status", "citizenship", "graduation" (when I graduate), "degree", "year_of_study", "languages" and "start" (when I can start). Leave out anything I never answered.
+   - Add "companies" to settings.json: a list of employer names. Start with the employers in my saved answers "Employers I want to work for (used by the job search)" and "Other jobs the search should look for (used by the job search)", if there are any, then any other employer I named in ABOUT ME or my saved answers. If the roles I want are not software jobs, add well-known employers that hire interns for those roles in the places I want, until the list has 40. The scanner reads the whole job board of each one that has a public board (Greenhouse, Lever or Ashby) and names the ones that have none (the line that starts "- Companies you named"). Step 5 looks for my roles on those employers' own careers sites, so I never have to open them myself.
+   - Write scan/memory.txt: the newest "scan" value in the result files you read in step 2. If none has one, write an empty file.
+   - Run: python3 find_jobs.py --settings settings.json --memory memory.txt
+   - If it prints "RUN AGAIN", run the same command again until it prints a batch: it continues where it stopped. If the command gets cut off, add --budget 20. Adding --again prints the last batch again, and --status prints only the counts.
+   - The top of the batch says how it read my answers (the line that starts "Your settings"). If part of that is wrong (for example it says I need sponsorship and my answers say I don't), add the exact value to settings.json and run again with --redo added. Exact values win over my words: "needs_sponsorship" (true, false, or one per region, like {"us": true, "eu": false, "uk": true}), "us_citizen" (true or false), "grad_year" (a number), "terms" (like ["Summer 2027"]), "reads" (language codes, like ["en", "fr"]), "role_include" (words to look for in job titles, like ["propulsion", "flight test"]) and "role_exclude" (title words to leave out, like ["sales"]). Use the last two when the roles part shows it misread my field, or when the batch has jobs I don't mean.
+   - If it prints a line that starts with "THIN COVERAGE", few internships in my field are posted where a script can read them, and that line gives the numbers. Start the feed result's "details" with exactly this sentence, filled in with the two numbers from that line: THIN COVERAGE: <how many internships fit> internships fit, of <how many postings the scanner looked through> postings looked through. My Workamigo page turns it into a note above the list. Say in "headline" how many postings you found. Then do both searches of step 5. Never fill the list with jobs outside the roles I asked for.
+   - If it prints "NO NETWORK", this routine's cloud environment doesn't allow job sites yet, so the scanner could not check its postings. Still list its batch (the postings come from lists of open internships), and add "blocked": true to the feed result. My Workamigo page checks each link on my computer, hides closed ones and shows me how to allow job sites.
+   - If the scanner can't be downloaded or won't start, say so in the feed result's "details" and find the jobs with step 5 alone. If the download itself was refused (403, 000 or "host not allowed"), the cloud environment is blocking it: add "blocked": true as well.
+4. The scanner's batch IS the shortlist. List every posting in it, in its order: first the ones that need no sign-in, then the ones that need a sign-in or have an unknown form. Don't cut it down to a best few: 30 postings with no sign-in is the target on every run, and "the market is thin" is never a reason to stop early. When fewer than 30 need no sign-in, the scanner fills the batch with postings that need one: list those too.
+   - Leave a posting out only if (a) it's on my avoid list or it's a kind of job I turned down before, (b) its page or the scanner's quote from it says I don't qualify (graduation year, location, work authorization), or (c) it's closed. The scanner already left out the closed ones and the ones whose wording rules me out; the file of dropped postings it names says why for each.
+   - For every posting you leave out, get a replacement: python3 find_jobs.py --settings settings.json --memory memory.txt --count <how many> --extra 0
+   - A posting marked "NOT CHECKED" or "COULD NOT READ" is one its job board would not show to a script. Workday does this at random. Never try to get past a bot check or a sign-in. List it with "Not checked: open it" as its note; my Workamigo page checks it on my computer.
+   - Give each job the exact link the scanner printed. Never guess, shorten or change a link, and never list an API address (boards-api..., api.lever.co...).
+   - For the feed result, take "items" from scan/last_batch_items.json (the scanner writes it, replacements included), without the postings you left out. Keep its numbers and add a short "fit" to each. Add "scan": the whole last "SCAN MEMORY" line the scanner printed, copied exactly (the next run reads it, so no job is listed twice). End "details" with the scanner's counts: how many postings it found, checked and dropped, and the main reasons.
+5. Then look yourself where the scanner cannot. This step has two searches; the rules after them are for both.
+   - Careers sites, on every run: the scanner names the employers that have no job board it can read (the line that starts "- Companies you named"). Look for my roles on each of those employers' own careers sites, so I never have to open them myself. Take at most 10 employers a run: first the ones in my saved answers "Employers I want to work for (used by the job search)" and "Other jobs the search should look for (used by the job search)", then the ones that are not in "careers" in the result files you read in step 2, then the others. List at most 10 jobs from them a run, the closest to my roles. A job that needs a sign-in to apply is fine: list it like any other. Add "careers": ["<name>", ...] to the feed result: the employers whose careers sites you looked at in this run. If the scanner named no such employer, or could not run, skip this search.
+   - The wider web, only when the scanner's batch has fewer than 30 postings with no sign-in and it says nothing is left in its queue, when it printed "THIN COVERAGE", or when it could not run or you skipped it. Search the web with at least 8 different wordings, for example "<role> site:job-boards.greenhouse.io", "<role> site:jobs.lever.co", "<role> site:jobs.ashbyhq.com", "<role> site:myworkdayjobs.com" and "<role> <city> careers". Search in the local language too if I'm not in an English-speaking country.
+   - Every job must come from the hiring company's own careers site or the job board it uses itself (Greenhouse, Lever, Ashby, Workday, SmartRecruiters and the like). Never list a link from LinkedIn, Indeed, Glassdoor, ZipRecruiter, Handshake, Simplify, Built In, Wellfound or any other site that copies job ads, or from an article or list of jobs. Find that job on the company's own site, or leave it out.
+   - A company's whole list of open jobs can be read straight from its job board: https://boards-api.greenhouse.io/v1/boards/<company>/jobs, https://api.lever.co/v0/postings/<company>?mode=json and https://api.ashbyhq.com/posting-api/job-board/<company>, where <company> is the name in its job links. List a job from there by its link for people: https://job-boards.greenhouse.io/<company>/jobs/<id> for Greenhouse, hostedUrl on Lever, jobUrl on Ashby.
+   - Open every posting found this way before you list it, with curl in Bash (or WebFetch; a "stored copy" from WebFetch doesn't prove the job is still open). Keep it only if the page shows that job and nothing on it says it's closed. Drop it if it gives an error (404, "page not found"), says the job is closed, filled, expired or no longer accepting applications, or sends you to a general jobs page. If a page shows almost nothing without a browser, check its job board instead: a Greenhouse job is open if https://boards-api.greenhouse.io/v1/boards/<company>/jobs/<id> answers, a Lever job if https://api.lever.co/v0/postings/<company>/<id> answers, an Ashby job if https://jobs.ashbyhq.com/<company>/<id> answers. If you can't check a job either way, leave it out, with one exception: a job on one of the careers sites of the first search that will not open for a script (Workday does this at random), but that the employer's own site lists as open, may be listed with "Not checked: open it" as its note. My Workamigo page checks it on my computer. Only when job sites are blocked (step 3) may you list jobs you could not open: the 10 to 15 best matches on company job boards.
+   - Drop anything on my avoid list and anything the posting says I don't qualify for (graduation year, location, work authorization).
+   - Number these jobs after the scanner's. The list may hold 50 jobs in all (if the FINAL STEP says "max 40" for "items", 50 is right).
+`;
+const SHORTLIST_STEPS_BEFORE = [SHORTLIST_V11_STEPS, SHORTLIST_V10_STEPS].concat([SHORTLIST_V9_STEPS, SHORTLIST_V7_STEPS, SHORTLIST_V6_STEPS, SHORTLIST_V5_STEPS, SHORTLIST_V2_STEPS, SHORTLIST_OLD_STEPS]); // what versions 10 to 25, versions 9, 7, 6 and 5, versions 2 to 4, and version 1 wrote
 const stepsBefore = c => typeof c === "string" ? SHORTLIST_STEPS_BEFORE.find(o => c.includes(o)) : undefined;
 const inToday = c => String(c).split("JaimeJr1/" + OLD_NAME.toLowerCase() + "-kit").join(KIT_REPO).split(OLD_NAME).join("Workamigo").split(OLD_NAME.toUpperCase()).join("WORKAMIGO");
-const UPGRADE_ID = "one-name";
+const UPGRADE_ID = "sites-named";
 let upgrading = false;
 const upgTried = new Set(); // tried since the app opened: Drive refreshes every few minutes and must not retry each time
 async function upgradeShortlists(){
@@ -1490,13 +1716,13 @@ function runLock(r, now = Date.now()){
   const open = isShortlist(r) ? openList(r.key) : null;
   if (open) return {why:"open", n:open.n, newer:!!open.newer, waits: skipWait.has(open.id) ? busyOn(open.id) : 0}; // a new search would start a new list while jobs of this one are still open
   const last = Number(lsGet("runnow:" + r.key) || 0);
-  if (!last) return null;
   const f = latestFor(r.key), e = f ? entries.get(f.id) : null, rep = f ? fileTime(f, e && !e.error ? e : null) : 0;
-  if (now - last < 3*36e5 && !(rep > last)) return {why:"running", until:last + 3*36e5};
-  if (now - last < RUN_GAP) return {why:"gap", until:last + RUN_GAP};
+  if (last && now - last < 3*36e5 && !(rep > last)) return {why:"running", until:last + 3*36e5};
+  if (sitesAsk(r)) return {why:"sites"}; // it would only find out that job sites are blocked
+  if (last && now - last < RUN_GAP && !(rep > last && sitesNoWait(r))) return {why:"gap", until:last + RUN_GAP};
   return null;
 }
-const lockNote = l => l.why === "open" ? (l.waits ? `Got it. You can search again when Claude finishes the ${plural(l.waits, "job")} it is working on.` : `Finish the ${l.n} open job${l.n === 1 ? "" : "s"} first. A new search starts a new list.`) : l.why === "running" ? "It's already running. You can start it again once its results are in." : `You can start it again at ${fmtTime(l.until)}.`;
+const lockNote = l => l.why === "open" ? (l.waits ? `Got it. You can search again when Claude finishes the ${plural(l.waits, "job")} it is working on.` : `Finish the ${l.n} open job${l.n === 1 ? "" : "s"} first. A new search starts a new list.`) : l.why === "sites" ? "Let Claude open job sites first. The steps are at the top of this page." : l.why === "running" ? "It's already running. You can start it again once its results are in." : `You can start it again at ${fmtTime(l.until)}.`;
 function runNowHtml(r){
   const trig = trigOf(r), st = runNowState.get(r.key);
   if (!trig) return "";
@@ -1522,7 +1748,7 @@ function runBarHtml(v){ // always on screen: run it again whenever you like, but
 async function runNow(key){
   const r = routines.find(x => x.key === key), trig = trigOf(r);
   if (!r || !trig || runNowState.get(key) === "starting" || !canChat()) return;
-  if (runLock(r)){ render(); return; } // already running, or started less than 30 minutes ago
+  if (runLock(r)){ render(); return; } // already running, job sites are blocked, or started less than 30 minutes ago
   runNowState.set(key, "starting"); render();
   try {
     await alsoKeep(); // words typed in the box under the list a moment ago: this search should already look for them
@@ -1596,17 +1822,17 @@ function findRun(f){
       const res = await remoteTrigger(await findClaude(), {action:"list_runs", trigger_id:trig});
       const run = runForFile(res && res.data, f);
       lsSet(RUN_OF + f.id, run ? run.url : "-");
-      if (run){ e.run_url = run.url; if (latestFor(r.key) === f && Array.isArray(e.items)) loadHistory(r.key); render(); }
+      if (run){ e.run_url = run.url; if (shownFor(r.key) === f && Array.isArray(e.items)) loadHistory(r.key); render(); }
     } catch {} // no Claude Code or no answer: the copy-and-open fallback stays, and the next start tries again
     runLookups.delete(f.id);
   });
 }
-function findRuns(){ for (const r of routines){ const f = latestFor(r.key); if (f && entries.get(f.id)) findRun(f); } }
+function findRuns(){ for (const r of routines){ const f = shownFor(r.key); if (f && entries.get(f.id)) findRun(f); } }
 const jobKey = it => it.url ? String(it.url).toLowerCase().replace(/[?#].*$/, "").replace(/\/+$/, "") : (String(it.company) + "|" + String(it.role)).toLowerCase().replace(/\s+/g, " ").trim();
 const DONE_STATUS = ["applied", "submitted", "filled"];
 function jobsFor(key, f, e, sid){
   const out = new Map();
-  const mine = files.filter(g => keyOf(g.title) === key), top = f ? Date.parse(f.createdTime) : 0;
+  const mine = resultsOf(key), top = f ? Date.parse(f.createdTime) : 0;
   const list = sid ? mine.filter(g => top - Date.parse(g.createdTime) < 4*864e5).slice(0, 7).reverse() : [f];
   for (const g of list){
     const ge = g === f ? e : entries.get(g.id);
@@ -2264,12 +2490,12 @@ function openJobs(id, items){ // job numbers of a list that are still open here.
   return out;
 }
 function openList(key){ // the list to keep on screen: the routine's oldest result (of its last 7) with open jobs. null: show the newest
-  const mine = files.filter(f => keyOf(f.title) === key).slice(0, 7).map(f => { const e = entries.get(f.id); return e && !e.error ? {f, e, id: runSidOf(e) || f.id} : null; }).filter(Boolean);
+  const mine = resultsOf(key).slice(0, 7).map(f => { const e = entries.get(f.id); return e && !e.error ? {f, e, id: runSidOf(e) || f.id} : null; }).filter(Boolean);
   const count = new Map(); // list -> how many of its jobs are open. A run's later files (swapped jobs) belong to the same list
   for (const x of mine) if (!count.has(x.id)) count.set(x.id, openJobs(x.id, jobsFor(key, x.f, x.e, runSidOf(x.e))).size);
   const old = [...mine].reverse().find(x => count.get(x.id));
   if (!old) return null;
-  const top = mine.find(x => x.id === old.id), newest = latestFor(key);
+  const top = mine.find(x => x.id === old.id), newest = resultsOf(key)[0]; // a stopped run is no newer list
   return {f: top.f, e: top.e, id: old.id, n: count.get(old.id), newer: newest && newest.id !== top.f.id ? newest : null};
 }
 // Versions 15 to 17 switched the routine off in Claude while a list was open, and only the open app switched it back on.
@@ -3496,15 +3722,16 @@ function setKitNew(v){
   const next = v && v.version > KIT_VERSION ? v : null;
   if (JSON.stringify(next) !== JSON.stringify(kitNew)){ kitNew = next; render(); }
 }
+let toPick = ""; // the job shortlists with jobs to pick on screen: the note about job sites is short above them
 function renderUpdate(){
   const box = $("update"), later = kitNew ? Number(lsGet("kitlater:" + kitNew.version) || 0) : 0;
   const show = !!kitNew && setupMode() !== "wizard" && Date.now() - later > 3*864e5;
   const upg = lsGet("upgnote") === "1" && setupMode() !== "wizard";
-  const blocked = setupMode() !== "wizard" ? blockedShortlist() : null;
+  const blocked = setupMode() !== "wizard" ? blockedShortlist() : null, more = setupMode() !== "wizard" && !blocked ? suggestedShortlist() : null; // the suggestion takes the card's place, never beside it
   const oldNote = oldNoteHtml();
   const quick = canChat() && access === "granted" && updGot !== "failed"; // full access on: the app saves the new page in Downloads itself
-  box.hidden = !show && !upg && !blocked && !oldNote;
-  setHtml(box, oldNote + (blocked ? sitesNoteHtml(blocked) : "") + (upg ? `<div class="note"><p><b>Your job shortlist got better.</b> From its next run it lists jobs only from the companies' own job sites, and every job is checked to be still open. Your answers stay as they were.</p>
+  box.hidden = !show && !upg && !blocked && !more && !oldNote;
+  setHtml(box, oldNote + (blocked ? sitesNoteHtml(blocked, toPick.split(" ").includes(blocked.key)) : more ? sitesMoreHtml(more) : "") + (upg ? `<div class="note"><p><b>Your job shortlist got better.</b> From its next run it lists jobs only from the companies' own job sites, and every job is checked to be still open. Your answers stay as they were.</p>
     <div class="links"><button type="button" class="textbtn" data-act="upgnoteok">OK</button></div></div>` : "") + (show ? `<div class="note"><p><b>A new version of ${APP_NAME} is out.</b>${kitNew.what ? " " + esc(kitNew.what) : ""}</p>
     ${quick ? `<p>Updating takes about a minute and keeps everything you've set up: routines, answers, your Drive folder, Chrome.</p>
     <ol class="steps"><li>Press <b>Get the update</b>. It saves the new <b>workamigo.html</b> in your Downloads folder and copies the message for Claude.</li>
@@ -3626,7 +3853,11 @@ function render(){
   }
   for (const x of today){ // a job shortlist with jobs still open stays on screen; a newer result waits behind it
     const o = isShortlist(x.r) ? openList(x.r.key) : null;
-    if (!o) continue;
+    if (!o){ // the newest result is a stopped run: the list from before stays
+      const f = x.f && isShortlist(x.r) ? shownFor(x.r.key) : x.f, e = f && entries.get(f.id);
+      if (f !== x.f) Object.assign(x, {f, e, idle: false, older: !sameLocalDay(fileTime(f, e), now), status: x.status === "running" ? "running" : "worked"});
+      continue;
+    }
     const ne = o.newer ? entries.get(o.newer.id) : null, at = fileTime(o.f, o.e);
     x.open = {id: o.id, n: o.n, waits: skipWait.has(o.id) ? busyOn(o.id) : 0, newer: o.newer ? {at: fileTime(o.newer, ne && !ne.error ? ne : null), jobs: ne && !ne.error && Array.isArray(ne.items) ? ne.items.length : 0} : null};
     if (x.f !== o.f || ["missed", "failed", "idle"].includes(x.status)) Object.assign(x, {f: o.f, e: o.e, idle: false, older: !sameLocalDay(at, now), status: x.status === "running" ? "running" : "worked"});
@@ -3644,7 +3875,8 @@ function render(){
 
   lastStatus = lastFetch && today.length ? statusOf(today, nexts, (w => w ? w.items.length + (w.ready ? 1 : 0) : 0)(waitingItems())) : null;
   $("status").hidden = !lastStatus || !!lastStatus.ready; setHtml($("status"), statusHtml(lastStatus, ""));
-  const lists = today.filter(x => isShortlist(x.r)), waits = waitingOn(lists);
+  const lists = today.filter(x => isShortlist(x.r)), waits = waitingOn(lists), pick = lists.filter(x => openToPick(viewOf(x))).map(x => x.r.key).join(" ");
+  if (pick !== toPick){ toPick = pick; renderUpdate(); }
   for (const x of today){ const n = nexts.find(y => y.r === x.r); x.nextRun = n ? n.next : 0; }
   const others = today.filter(x => !isShortlist(x.r)).sort((a, b) => b.r.days.length - a.r.days.length || firstTime(a.r) - firstTime(b.r)); // in the menu: daily ones first, then by the hour
   if (!landed && lastFetch){ // the app opens on the jobs, or without a job shortlist on the first routine; with the setup steps still open, beside those
@@ -4073,6 +4305,7 @@ async function makeRoutine(bin, s){
     }
     if (!t || !/^trig_[A-Za-z0-9]+$/.test(t.id || "")) throw new Error("no routine came back");
     m.trig = t.id; m.tight = false; m.conns = (t.mcp_connections || []).map(c => c && c.name); m.on = !!t.enabled; m.tried = null; saveWiz();
+    if (s.id === "job-shortlist") lsSet("sitesask:" + m.key, "1"); // its first search waits until job sites are allowed (04-job-links.js)
   }
   if (!m.tight) await tighten(bin, s, m);
   const missing = needsOf(s.id).filter(n => !(m.conns || []).some(c => normName(c) === normName(n)));
@@ -4586,14 +4819,15 @@ const SCREENS = [
   function done(){
     const now = Date.now(), list = picked().map(s => routines.find(r => r.key === (wiz.made[s.id] || {}).key)).filter(Boolean);
     const nexts = list.map(r => slots(r, now, 8).find(t => t > now)).filter(Boolean).sort((a,b) => a-b);
+    const sites = list.find(r => (runLock(r) || {}).why === "sites"); // its steps stand under the list, with the button that starts it
     const rows = list.map(r => {
-      const next = slots(r, now, 8).find(t => t > now), st = runNowState.get(r.key), started = Number(lsGet("runnow:" + r.key) || 0) > now - 3*36e5;
-      const btn = started ? `<span class="wok">Started ✓</span>` : `<button type="button" class="btn runbtn" data-act="runnow" data-key="${esc(r.key)}" ${st === "starting" ? "disabled" : ""}>${st === "starting" ? "Starting…" : "Run it now"}</button>`;
+      const next = slots(r, now, 8).find(t => t > now), st = runNowState.get(r.key), ask = r === sites, started = !ask && Number(lsGet("runnow:" + r.key) || 0) > now - 3*36e5;
+      const btn = ask ? "" : started ? `<span class="wok">Started ✓</span>` : `<button type="button" class="btn runbtn" data-act="runnow" data-key="${esc(r.key)}" ${st === "starting" ? "disabled" : ""}>${st === "starting" ? "Starting…" : "Run it now"}</button>`;
       return `<div class="wrow ok"><span class="sico" aria-hidden="true">${CHECK_ICON}</span><div class="txt"><b>${esc(r.name)}</b><p>${next ? "Next run " + esc(fmtWhen(next)) : esc(describeSchedule(r))}${st && st !== "starting" ? " · " + esc(st) : ""}</p></div>${btn}</div>`;
     }).join("");
     const unused = (wiz.unused || []).length ? `<p class="sm">A switched-off copy made before a connector was ready is still in your routines list. Delete it at <a href="https://claude.ai/code/routines" target="_blank" rel="noopener">claude.ai/code/routines</a> (it's named "unused copy, delete me").</p>` : "";
     return {title:"You're set up", sub: (nexts.length ? `Next run: ${esc(fmtWhen(nexts[0]))}. ` : "") + "Results show here after each run.",
-      body:`<div class="wrows">${rows}</div><p class="sm">Want to see one now? Run it now starts it right away; its result shows up here in a few minutes.</p>${unused}`, main:["Open my feed", "finish"], back:false};
+      body:`<div class="wrows">${rows}</div>${sites ? sitesNoteHtml(sites) : ""}${sites && list.length < 2 ? "" : `<p class="sm">Want to see ${sites ? "another" : "one"} now? Run it now starts it right away; its result shows up here in a few minutes.</p>`}${unused}`, main:["Open my feed", "finish"], back:false};
   }
 ];
 const sixOn = () => !!HOST && !!wiz && !wiz.manual && !wiz.done; // the app's own setup (22-six-flow.js); Add a routine keeps these screens
@@ -4893,12 +5127,12 @@ function sixEnd(box){
 return {sixDraw, sixEnd, sixMark: `<svg viewBox="100 100 824 824" aria-hidden="true">${TILE("six-gn")}</svg>`};
 })();
 // --- the six setup screens: what they do (the app only) ----------------------------------------------------------------
-// welcome, sign in to Claude, connect Drive, CV, answers, first search. 21-six-look.js draws them (sixDraw). What a screen
+// welcome, sign in to Claude, connect Drive, CV, answers, first search (which waits until job sites are allowed). 21-six-look.js draws them (sixDraw). What a screen
 // needs lives in wiz.six and outlives closing the app; what is going on right now is in six. The folder, the CV and the
 // routine are made by the same code as in today's setup (createAll).
 const SIX = ["welcome", "signin", "drive", "cv", "answers", "search"];
 const SIX_LINKS = {plans: "https://claude.com/pricing", google: "https://accounts.google.com/signup"};
-const six = {run: 0, busy: "", say: "", err: "", links: [], fails: 0, email: "", signed: false, waits: 0, at: 0};
+const six = {run: 0, busy: "", say: "", err: "", links: [], fails: 0, email: "", signed: false, waits: 0, at: 0, sites: 0}; // sites: the page where job sites are allowed was opened
 const sixPause = ms => new Promise(r => setTimeout(r, ms));
 const sixWord = s => clean(String(s || "")).slice(0, 200);
 
@@ -4907,6 +5141,8 @@ function sixState(){ // starts it for somebody new; picks and auto are what the 
   return wiz.six;
 }
 const sixMade = () => (wiz.made["job-shortlist"] || {});
+const sixShortlist = () => routines.find(r => r.key === sixMade().key);
+const sixAsk = () => { const r = sixMade().cfg && sixShortlist(); return r ? sitesAsk(r) : ""; }; // job sites have to be allowed before the first search (04-job-links.js)
 const sixAnswers = () => { const f = wiz.f, app = f.app || (f.app = {}); return [f.roles, f.locations, app.authc, app.spons].map(v => String(v || "")); };
 function sixGot(){ // how much of each step is done. It never goes down, except the answers while they are being changed
   const s = sixState(), g = s.got, here = SIX[s.step], up = (i, v) => { g[i] = Math.max(g[i], v); };
@@ -4914,7 +5150,7 @@ function sixGot(){ // how much of each step is done. It never goes down, except 
   if (here === "drive" && six.busy) up(1, .5);
   if (here === "cv" && six.busy) up(2, .5);
   if (g[3] < 1) g[3] = s.step >= 4 ? sixAnswers().filter(v => v.trim()).length / 4 * .9 : 0;
-  if (here === "search"){ const parts = [folderId, ...(s.cv ? [(wizRows.get("cv") || {}).st === "ok" || sixMade().cfg] : []), sixMade().cfg]; up(4, parts.filter(Boolean).length / parts.length); }
+  if (here === "search"){ const parts = [folderId, ...(s.cv ? [(wizRows.get("cv") || {}).st === "ok" || sixMade().cfg] : []), sixMade().cfg, sixMade().cfg && !sixAsk()]; up(4, parts.filter(Boolean).length / parts.length); }
   return g.slice();
 }
 
@@ -4964,6 +5200,7 @@ function sixRender(){
 function sixSearchView(v, s){
   const st = id => (wizRows.get(id) || {}).st, m = sixMade(), set = !!m.cfg, bad = [...wizRows.values()].filter(r => r.st === "err"), row = (ok, on, title, text = "") => v.rows.push({st: ok ? "ok" : on ? "wait" : "idle", title, text});
   v.quiet = null;
+  if (set && !creating && sixAsk()) return sixSitesView(v);
   if (s.found){
     const r = routines.find(x => x.key === m.key), next = r && slots(r, Date.now(), 8).find(t => t > Date.now()), when = next ? " Next search: " + fmtWhen(next) + "." : "";
     v.pic = "found"; v.party = s.found > 0; v.title = s.found > 0 ? "Your first internships are here" : s.found === -1 ? "The first search is done" : "The first search had a problem";
@@ -4980,6 +5217,22 @@ function sixSearchView(v, s){
   if (v.err && !creating && !set){ v.main = {act: "make", label: "Try again", off: false}; v.quiet = {act: "back", label: "Back"}; if (m.trig) v.quiet = null; }
   else if (v.err && set) { v.main = {act: "finish", label: "Open " + APP_NAME, off: false}; v.links.push({act: "search", label: "Start the search again"}); }
   else v.main = {act: "finish", label: "Open " + APP_NAME, off: !set};
+}
+function sixSitesView(v){ // the last thing before the first search: nothing is started before this is done, or the person goes on without it
+  const r = sixShortlist(), n = SITES_ASK.length, again = sixAsk() === "again";
+  if (!sitesEnv.has(r.key)) setTimeout(() => findSitesEnv(r), 0);
+  const wait = sitesWait(r), url = sitesUrl(r);
+  v.title = again ? "Job sites are still blocked" : "Last step: let Claude open job sites";
+  v.sub = again ? "The search looked first and stopped, so it used very little. Allow them, then start it again." : "Claude's cloud blocks job sites until you allow them. A search without them finds mostly closed jobs.";
+  if (url || wait) v.rows.push({st: six.sites ? "ok" : "idle", title: "1. Press Allow job sites", text: "Claude opens in your browser with the message already written. Send it. If it asks for a repository, choose none."},
+    {st: "idle", title: "2. Accept the change Claude shows", text: `Check that it only adds the ${n} addresses listed below.`}, {st: "idle", title: "3. Come back here and press Done", text: "Then your first search starts."});
+  else v.rows.push({st: "idle", title: "Follow the steps below, then press Done", text: "Then your first search starts."});
+  v.moreTitle = url || wait ? `The ${n} addresses, and how to do it by hand` : "The steps"; v.more = url || wait ? `${sitesList()}<p>By hand also allows Workday and more:</p>${sitesByHand(r)}` : `${sitesList(sitesHand(r))}${sitesByHand(r)}`;
+  if (sitesErr) v.err = sitesErr;
+  const done = {act: "sitesdone", label: "Done, start the search", off: sitesBusy};
+  v.main = six.sites || !(url || wait) ? done : {act: "sites", label: "Allow job sites", off: !url || sitesBusy};
+  v.links = v.main === done ? (url ? [{act: "sites", label: "Open the page again"}] : []) : [{act: "sitesdone", label: "I already allowed them"}];
+  v.links.push({act: "siteswithout", label: "Search without them"}); v.quiet = {act: "finish", label: "Later"};
 }
 
 // ---- moving between the screens
@@ -5147,6 +5400,7 @@ async function sixFirst(again){ // starts the first search once, by itself. A cl
   if (!again && lsGet("sixFirst") === key) return pollSoonFor(3*36e5);
   for (let i = 0; i < 60 && !routines.some(r => r.key === key); i++) await sixPause(1000); // the app was just opened: the list isn't read yet
   if (!routines.some(r => r.key === key)) return;
+  if (sixAsk()) return void (sixOn() && sixRender()); // not before job sites are allowed, or the person said to search without them
   const before = Number(lsGet("sixStart") || 0); // it was being started when the app was closed: did it?
   if (before && await sixRan(key, before)) lsSet("runnow:" + key, String(before));
   else {
@@ -5160,6 +5414,7 @@ function sixWatch(){ // with every drawing of the page: has the first list arriv
   const key = lsGet("sixFirst"); if (!key) return;
   const f = latestFor(key), e = f && entries.get(f.id); if (!e || e.error || Date.parse(f.createdTime) < Number(lsGet("runnow:" + key) || 0) - 12e4) return; // a list from before this setup is not it
   const n = jobsFor(key, f, e).length; lsSet("sixFirst", null);
+  if (sixAsk()){ six.sites = 0; return; } // it was blocked and stopped: the screen asks again
   if (wiz && wiz.six && !wiz.done){ wiz.six.found = n || (e.status === "failed" ? -2 : -1); saveWiz(); }
   if (n) HOST.notify("found", Math.min(99, n)).catch(() => {});
 }
@@ -5180,6 +5435,8 @@ function sixAct(act, b){
   if (act === "answers") return sixCheckAnswers();
   if (act === "make") return sixMake();
   if (act === "search") return sixFirst(true);
+  if (act === "sites"){ const r = sixShortlist(), url = r && sitesUrl(r); if (url){ six.sites = 1; HOST.openLink(url).catch(() => { six.sites = 0; six.err = "The page didn't open. Press Allow job sites again."; sixRender(); }); six.err = ""; sixRender(); } return; }
+  if (act === "sitesdone" || act === "siteswithout"){ six.err = ""; return sitesSay(sixShortlist(), act === "sitesdone" ? "allowed" : "without").then(ok => ok ? sixFirst(true) : undefined); }
   if (act === "finish"){ wiz.done = true; saveWiz(); render(); window.scrollTo(0, 0); refresh(); }
 }
 document.addEventListener("click", ev => {
@@ -5610,7 +5867,7 @@ function jobsHtml(v){
     const arrived = v.items.filter(it => !w.known.includes(it.key)).length, left = Math.max(0, w.k - arrived);
     const old = Date.now() - w.t > 3*36e5;
     if (left && !old) wait = Array.from({length: left}, () => `<div class="job loading"><span class="spin" aria-hidden="true"></span><span class="txt"><span class="pt">Finding a new job…</span><span class="pm">It shows up here for you to check first</span></span></div>`).join("");
-    else if (left) wait = `<div class="job loading"><span class="txt"><span class="pt">No new jobs yet</span><span class="pm">Press Find more jobs below for a fresh list.</span></span></div>`;
+    else if (left) wait = `<div class="job loading"><span class="txt"><span class="pt">No new jobs yet</span><span class="pm">${sitesAsk(v.r) ? "Let Claude open job sites first (the steps are at the top), then search again." : "Press Find more jobs below for a fresh list."}</span></span></div>`;
   }
   const folded = isFolded("appliedjobs");
   openJob((open.length ? open : folded ? [] : shut).map(it => [v, it]).concat(open.length && !folded ? shut.map(it => [v, it]) : []));
@@ -5647,7 +5904,7 @@ function picksHtml(v){ // right under the jobs: one big button, and what it does
   if (!v.items.length) return "";
   const id = v.listId, done = doneFor(id, v.items), total = v.items.length;
   const left = v.items.filter(it => !done.has(it.n) && !goneHere(v, it, done, askedFor(id, v.sid, v.r))).map(it => it.n);
-  if (!left.length) return v.items.some(it => !done.has(it.n)) ? `<p class="sm">${done.size ? "The rest have" : "These jobs have all"} closed. Press Find more jobs for a fresh list.</p>${logHtml(v)}` : `<p class="sm">All ${total} marked applied ✓</p>${logHtml(v)}`;
+  if (!left.length) return v.items.some(it => !done.has(it.n)) ? `<p class="sm">${done.size ? "The rest have" : "These jobs have all"} closed. ${sitesAsk(v.r) ? "Let Claude open job sites first (the steps are at the top), then search again." : "Press Find more jobs for a fresh list."}</p>${logHtml(v)}` : `<p class="sm">All ${total} marked applied ✓</p>${logHtml(v)}`;
   const plan = planOf(v), busy = (!!v.sid && sending.has(v.sid)) || filling.has(id) || prechecking.has(id), g = plan.go.length, k = plan.swap.length, fill = fillsHere(v.r);
   const letters = !fill && v.r.action === "cover_letters", doG = letters ? `Draft ${g} cover letter${g === 1 ? "" : "s"}` : `Apply to ${plural(g, "job")}`;
   const label = g && k ? `${doG}, find ${k} more` : g ? doG : `Find ${k} other job${k === 1 ? "" : "s"}`;
@@ -5703,7 +5960,7 @@ function thinOf(details){
 function coverOf(v){
   if (!v.ok || !v.f || !isShortlist(v.r) || !["worked", "nothing_new", "running"].includes(v.status)) return null;
   const top = Date.parse(v.f.createdTime);
-  const list = v.sid ? files.filter(g => keyOf(g.title) === v.r.key && top - Date.parse(g.createdTime) < 4*864e5).slice(0, 7) : [v.f];
+  const list = v.sid ? resultsOf(v.r.key).filter(g => top - Date.parse(g.createdTime) < 4*864e5).slice(0, 7) : [v.f];
   for (const g of list){ // newest first
     const ge = g === v.f ? v.e : entries.get(g.id);
     if (!ge || ge.error || (v.sid && runSidOf(ge) !== v.sid)) continue;
@@ -6119,8 +6376,13 @@ document.addEventListener("click", async ev => {
       if (part) desk.fs.rm(part, {force:true}).catch(() => {});
       return render();
     }
+    if (act === "sitesdone") return sitesGo(key, "allowed");
+    if (act === "siteswithout") return sitesGo(key, "without");
+    if (act === "sitesask") return sitesGo(key, "ask");
+    if (act === "sitesmore") return void setTimeout(() => sitesMoreSay(key, "go"), 0); // after the link has opened: a page drawn again in the click would lose it
+    if (act === "sitesnot") return sitesMoreSay(key, "not");
     if (act === "copysites"){ // the list is shown instead when the clipboard isn't allowed
-      try { await navigator.clipboard.writeText(JOB_SITES.join("\n")); sitesCopied = "ok"; setTimeout(() => { if (sitesCopied === "ok"){ sitesCopied = ""; render(); } }, 2500); }
+      try { await navigator.clipboard.writeText(sitesHand(routines.find(x => x.key === key) || {}).join("\n")); sitesCopied = "ok"; setTimeout(() => { if (sitesCopied === "ok"){ sitesCopied = ""; render(); } }, 2500); }
       catch { sitesCopied = "failed"; }
       return render();
     }
@@ -6426,7 +6688,8 @@ async function readEntry(f){
     entries.set(f.id, got);
     const k = keyOf(f.title);
     if (k && latestFor(k) === f && Array.isArray(got.items) && runSidOf(got)) loadHistory(k);
-    if (k && latestFor(k) === f) findRun(f);
+    if (k && stoppedRun(got)) loadHistory(k); // the list from before is what is shown
+    if (k && shownFor(k) === f) findRun(f);
     if (chromeHere === null) checkChromeHere();
   } catch (err){
     entries.delete(f.id);
@@ -6434,7 +6697,7 @@ async function readEntry(f){
   }
   render();
 }
-function loadHistory(key){ files.filter(g => keyOf(g.title) === key).slice(0,7).forEach(readEntry); }
+function loadHistory(key){ resultsOf(key).slice(0,7).forEach(readEntry); } // stopped runs come on top of the 7
 
 let unwatch = null;
 function startWatch(){

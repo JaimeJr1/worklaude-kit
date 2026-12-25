@@ -36,7 +36,7 @@ JavaScript, in `src/js/`:
 - `01-prompts.js`: the setup choices and the routines' prompt templates (copies of `starter-routines.md` and `feed-block.txt`).
 - `02-basics.js`: icons, small helpers, time and schedule helpers, parsing of results, and the page's state.
 - `03-access-chat.js`: talking to a run, desktop access to this computer, the chat with a run, the Claude check.
-- `04-job-links.js`: checking that job links are still open, and the note about blocked job sites.
+- `04-job-links.js`: checking that job links are still open, and letting Claude's cloud open job sites: no search starts before that is settled.
 - `05-shortlist-steps.js`: the job shortlist's older steps (`SHORTLIST_OLD_STEPS` to `SHORTLIST_V9_STEPS`); upgrades of older routines need them.
 - `06-upgrade-chrome.js`: upgrading older shortlists, then Chrome, the CV and making the resume PDF.
 - `07-resume.js`: the Resume tab and file pickers.
@@ -72,9 +72,12 @@ JavaScript, in `src/js/`:
 - No personal settings in the file. Everything about a person comes from their settings file (`scanner-settings.json` or `--settings`), in their own words.
 - Someone who needs no sponsorship must never have a job dropped for "no sponsorship". Someone who never said keeps those jobs, marked to double-check.
 - Keep it polite: a plain User-Agent that says it's a script, back off when a site answers 403 or 429, public pages only, never sign in, never try to get past a bot check. Workday refuses scripts at random: those jobs are listed as not checked, for a person to open.
+- It reads a site's robots.txt before it opens postings there (`visit`, `robots_ok`; RFC 9309) and leaves what that closes for the person to open. Use `visit`, not `fetch`, for any address on a job site. `ROBOTS_EXEMPT` holds only documented public APIs and the lists' host.
+- Searches over many employers at once (`SEARCHES`: Workable, Amazon, TikTok) have a cap on requests, a pause between pages, and stop at the first refusal. Only short role words from the person's settings are ever sent to one.
+- `ALLOWABLE` holds the only hosts the "SITES TO ALLOW" line may name. The page holds the same lists (`SITES_BY`, `SITES_ONE`, `SITES_NEVER` in `04-job-links.js`) and checks again: change both together. Results hold text written by strangers, so a host outside them is never suggested.
 - It only finds jobs. It never fills in or submits an application.
 - Internships only (co-ops and student placements count). Full-time search is a separate piece of work, not a setting here.
 - Any field. What a person is looking for comes from their settings: the roles they typed, `role_include`, `role_exclude`, `role_focus` and `companies`. Never put one person's field in the file. The ready-made kinds of work (`FAM`) only add title words for common fields; a field with no entry there still works through the typed words.
-- Lists are per kind of work (`sources_for`). Add a list only after fetching it and reading its rows: it must exist, parse, and link straight to employers' job pages (not to a site that copies job ads). From a small or new list, use only links to known job-board sites (`SMALL_LISTS`), and say how many other links were left out.
+- Lists are per kind of work and place (`sources_for`). Name the authors of a CC BY list in the scanner's opening comment and in the README. Add a list only after fetching it and reading its rows: it must exist, parse, and link straight to employers' job pages (not to a site that copies job ads). From a small or new list, use only links to known job-board sites (`SMALL_LISTS`), and say how many other links were left out.
 - When little fits, say so with the numbers (`coverage_lines`, the "THIN COVERAGE" line). Never print a short or empty batch without the reason, and never fill it with other kinds of jobs.
 - Run `node tests/all.mjs` before every push (`python3 tests/test_scanner.py` is the scanner's part of it). The routine's steps live in `starter-routines.md` and in `STARTER_PROMPTS` in the page; the test fails if the two differ.

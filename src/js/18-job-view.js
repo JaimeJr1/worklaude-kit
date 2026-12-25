@@ -353,7 +353,7 @@ function jobsHtml(v){
     const arrived = v.items.filter(it => !w.known.includes(it.key)).length, left = Math.max(0, w.k - arrived);
     const old = Date.now() - w.t > 3*36e5;
     if (left && !old) wait = Array.from({length: left}, () => `<div class="job loading"><span class="spin" aria-hidden="true"></span><span class="txt"><span class="pt">Finding a new job…</span><span class="pm">It shows up here for you to check first</span></span></div>`).join("");
-    else if (left) wait = `<div class="job loading"><span class="txt"><span class="pt">No new jobs yet</span><span class="pm">Press Find more jobs below for a fresh list.</span></span></div>`;
+    else if (left) wait = `<div class="job loading"><span class="txt"><span class="pt">No new jobs yet</span><span class="pm">${sitesAsk(v.r) ? "Let Claude open job sites first (the steps are at the top), then search again." : "Press Find more jobs below for a fresh list."}</span></span></div>`;
   }
   const folded = isFolded("appliedjobs");
   openJob((open.length ? open : folded ? [] : shut).map(it => [v, it]).concat(open.length && !folded ? shut.map(it => [v, it]) : []));
@@ -390,7 +390,7 @@ function picksHtml(v){ // right under the jobs: one big button, and what it does
   if (!v.items.length) return "";
   const id = v.listId, done = doneFor(id, v.items), total = v.items.length;
   const left = v.items.filter(it => !done.has(it.n) && !goneHere(v, it, done, askedFor(id, v.sid, v.r))).map(it => it.n);
-  if (!left.length) return v.items.some(it => !done.has(it.n)) ? `<p class="sm">${done.size ? "The rest have" : "These jobs have all"} closed. Press Find more jobs for a fresh list.</p>${logHtml(v)}` : `<p class="sm">All ${total} marked applied ✓</p>${logHtml(v)}`;
+  if (!left.length) return v.items.some(it => !done.has(it.n)) ? `<p class="sm">${done.size ? "The rest have" : "These jobs have all"} closed. ${sitesAsk(v.r) ? "Let Claude open job sites first (the steps are at the top), then search again." : "Press Find more jobs for a fresh list."}</p>${logHtml(v)}` : `<p class="sm">All ${total} marked applied ✓</p>${logHtml(v)}`;
   const plan = planOf(v), busy = (!!v.sid && sending.has(v.sid)) || filling.has(id) || prechecking.has(id), g = plan.go.length, k = plan.swap.length, fill = fillsHere(v.r);
   const letters = !fill && v.r.action === "cover_letters", doG = letters ? `Draft ${g} cover letter${g === 1 ? "" : "s"}` : `Apply to ${plural(g, "job")}`;
   const label = g && k ? `${doG}, find ${k} more` : g ? doG : `Find ${k} other job${k === 1 ? "" : "s"}`;
@@ -446,7 +446,7 @@ function thinOf(details){
 function coverOf(v){
   if (!v.ok || !v.f || !isShortlist(v.r) || !["worked", "nothing_new", "running"].includes(v.status)) return null;
   const top = Date.parse(v.f.createdTime);
-  const list = v.sid ? files.filter(g => keyOf(g.title) === v.r.key && top - Date.parse(g.createdTime) < 4*864e5).slice(0, 7) : [v.f];
+  const list = v.sid ? resultsOf(v.r.key).filter(g => top - Date.parse(g.createdTime) < 4*864e5).slice(0, 7) : [v.f];
   for (const g of list){ // newest first
     const ge = g === v.f ? v.e : entries.get(g.id);
     if (!ge || ge.error || (v.sid && runSidOf(ge) !== v.sid)) continue;

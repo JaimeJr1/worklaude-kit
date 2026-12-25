@@ -77,7 +77,7 @@ const used = () => ({
   drive: [{id: "folder", title: "Workamigo", mimeType: "application/vnd.google-apps.folder", createdTime: at(900)},
     config("job-shortlist", "Daily job shortlist", "bag", EVERY, [[12, 0]], {action: "fill"}), config("morning-brief", "Morning brief", "calendar", EVERY, [[8, 0]]),
     result("job-shortlist", 1, {headline: "3 new jobs to look at", chips: ["3 jobs"], details: "Found 3.", items: JOBS}), result("morning-brief", 3, {headline: HOSTILE, details: "Weather: sunny."})],
-  triggers: ["job-shortlist", "morning-brief"].map(k => ({id: "trig_" + k.replace(/-/g, ""), name: k, enabled: true, cron_expression: "old", created_at: at(500), mcp_connections: [], job_config: {ccr: {environment_id: "env_test", events: [{data: {message: {content: "my own prompt"}}}]}}})),
+  triggers: ["job-shortlist", "morning-brief"].map(k => ({id: "trig_" + k.replace(/-/g, ""), name: k, enabled: true, cron_expression: "old", created_at: at(500), mcp_connections: [], job_config: {ccr: {environment_id: "env_test01", events: [{data: {message: {content: "my own prompt"}}}]}}})),
 });
 const TABS = `[...new Set([...document.querySelectorAll("#nav [data-act=page]")].map(b => b.dataset.key))]`;
 const loaded = a => a.until("the results", `${TABS}.length >= 3 && !/Loading/.test(document.querySelector("#summary").textContent) && document.body.innerText.includes("Company 1")`, 30000);
@@ -116,7 +116,8 @@ await check("a change in Settings reaches the routine and Drive", used(), async 
   const c = pc.drive().filter(f => !f.trashed && f.title.startsWith("config__job-shortlist__")); await a.until("one settings file", async () => pc.drive().filter(f => !f.trashed && f.title.startsWith("config__job-shortlist__")).length === 1);
   must(String(JSON.parse(c.pop().text).times) === "7,30", "Drive has another time");
 });
-const OTHER = [{id: "trig_Other", name: "Another routine", enabled: true, cron_expression: "0 1 * * *", created_at: at(500), mcp_connections: [], job_config: {ccr: {environment_id: "env_test"}}}];
+const OTHER = [{id: "trig_Other", name: "Another routine", enabled: true, cron_expression: "0 1 * * *", created_at: at(500), mcp_connections: [], job_config: {ccr: {environment_id: "env_test01"}}}];
+const allowSites = async a => { await a.press('.six-go[data-six="sites"]'); await a.press('.six-go[data-six="sitesdone"]'); }; // the last step before the first search
 const screen = (a, name, ms) => a.until("the screen " + name, `wiz && SIX[wiz.six.step] === "${name}"`, ms);
 await check("a new person goes through the six screens to a running search and the first list", {triggers: OTHER, mode: {signedOut: true, loginMs: 300, connectors: {"Google Drive": "missing"}}}, async (a, pc) => {
   await a.press('[data-six="next"]'); await screen(a, "signin"); must(await a.run(`(r => r.width === innerWidth && r.height === innerHeight)(document.querySelector("#setup").getBoundingClientRect())`), "it doesn't fill the window"); must(await a.run(`[...document.querySelectorAll("button, a[href], input, summary")].filter(e => e.getClientRects().length && !e.closest("#setup") && !e.closest("[inert]")).length === 0`), "the page behind can be reached");
@@ -128,7 +129,10 @@ await check("a new person goes through the six screens to a running search and t
   await a.until("the end of the reading", `!six.busy`, 40000); if (await a.run(`SIX[wiz.six.step] === "cv"`)) await a.press('[data-six="next"]'); await screen(a, "answers");
   await a.press('[data-six="answers"]'); must(await a.run(`!!six.err && SIX[wiz.six.step] === "answers"`), "it goes on without a role");
   await a.type("#six-roles", "software engineering internship"); await a.type("#six-locations", "München or remote"); await a.type("#six-authc", "EU (citizen)"); await a.type("#six-spons", "No");
-  await a.press('[data-six="answers"]'); await screen(a, "search"); await a.until("the search to start", `lsGet("sixFirst") === "job-shortlist"`, 60000);
+  await a.press('[data-six="answers"]'); await screen(a, "search"); await a.until("the step for job sites", `/let Claude open job sites/.test(document.querySelector("#setup").innerText) && !document.querySelector(".six-go").disabled`, 60000); await sleep(800);
+  must(!pc.calls().some(c => c.kind === "run") && !(await a.run(`lsGet("sixFirst")`)), "a search was started before job sites were allowed"); if (process.env.WL_SITES_SHOT) await a.shot(process.env.WL_SITES_SHOT);
+  await a.press('.six-go[data-six="sites"]'); await a.until("the page of Claude", async () => pc.log().some(l => String(l.openExternal).startsWith("https://claude.ai/code?environment=env_test01&prompt=")));
+  await sleep(300); must(!pc.calls().some(c => c.kind === "run"), "opening the page started the search"); await a.run(`document.querySelector("#setup details summary").click()`); await a.press('#setup details [data-act="copysites"]'); await sleep(400); must(await a.run(`document.querySelector("#setup details").open && /Copied|greenhouse/.test(document.querySelector("#setup details").innerText)`), "the steps by hand don't work here"); await a.press('.six-go[data-six="sitesdone"]'); await a.until("the search to start", `lsGet("sixFirst") === "job-shortlist"`, 60000); must(pc.calls().filter(c => c.kind === "run").length === 1, "not one search");
   const t = pc.triggers(); must(t.length === 2 && t[1].enabled, "routines: " + t.length); const words = t[1].job_config.ccr.events[0].data.message.content; must(words.includes("München") && words.includes("CV - Sam Müller"), "the letters changed on the way");
   must(pc.drive().filter(f => f.title === "Workamigo" && !f.trashed).length === 1, "not exactly one folder"); must(pc.drive().some(f => f.title.startsWith("answers__") && f.text.includes("EU (citizen)")), "the answers aren't in Drive");
   const folder = pc.drive().find(f => f.title === "Workamigo").id; await sleep(500);
@@ -146,7 +150,7 @@ await check("the setup goes on where it was closed, and makes nothing twice", {t
   await a.press('[data-six="next"]'); await a.until("signed in", `/Signed in/.test(document.querySelector("#setup").innerText)`); await a.press('[data-six="next"]'); await a.until("Drive", `/connected/.test(document.querySelector("#setup").innerText)`, 40000);
   await a.press('[data-six="next"]'); await a.press('[data-six="skipcv"]'); await a.type("#six-roles", "nurse"); await a.type("#six-locations", "Berlin"); await sleep(600); await a.end();
   let b = await start(pc); await screen(b, "answers"); must(await b.run(`document.querySelector("#six-roles").value`) === "nurse", "what was typed is gone");
-  await b.press('[data-six="answers"]'); await b.until("the search to start", `lsGet("sixFirst") === "job-shortlist"`, 60000); await sleep(600); await b.end();
+  await b.press('[data-six="answers"]'); await allowSites(b); await b.until("the search to start", `lsGet("sixFirst") === "job-shortlist"`, 60000); await sleep(600); await b.end();
   b = await start(pc); await screen(b, "search"); await b.until("100%", `/Searching job sites/.test(document.querySelector("#setup").innerText)`); await sleep(2500);
   must(pc.triggers().length === 2 && pc.drive().filter(f => f.title === "Workamigo").length === 1, "made twice"); must(!b.errors.length, b.errors.join(" | ")); await b.end();
 });
@@ -161,7 +165,7 @@ const runs = pc => pc.calls().filter(c => c.kind === "run").length;
 await check("a double-click goes one screen on; closed while the CV is read it still reaches 100%, and no copy stays", {triggers: OTHER, mode: {fillMs: 6000, fill: {roles: "software", locations: "Berlin"}}}, async (a, pc) => {
   await toCv(a); await chooseCv(a, pc, "Sam O'Brien's.pdf"); await a.until("reading", `/^Reading/.test(six.busy)`, 40000); await sleep(800); await a.end(); must(!fs.readdirSync(pc.p("tmp")).length, "a copy of the CV is left");
   pc.put("fake/mode.json", {}); const b = await start(pc); await screen(b, "cv"); await sleep(700); await realClicks(b, '[data-six="next"]', 2); await sleep(600); must(await b.run("SIX[wiz.six.step]") === "answers" && !pc.calls().some(c => c.kind === "run"), "the second click counted");
-  await b.type("#six-roles", "nurse"); await b.type("#six-locations", "Berlin"); await b.press('[data-six="answers"]'); await b.until("the search", `lsGet("sixFirst")`, 60000); must((await b.run("sixGot().join()")) === "1,1,1,1,1", "not 100%");
+  await b.type("#six-roles", "nurse"); await b.type("#six-locations", "Berlin"); await b.press('[data-six="answers"]'); await allowSites(b); await b.until("the search", `lsGet("sixFirst")`, 60000); must((await b.run("sixGot().join()")) === "1,1,1,1,1", "not 100%");
   const cv = pc.drive().find(f => f.title.startsWith("CV - ")).title; must(pc.triggers()[1].job_config.ccr.events[0].data.message.content.includes(cv), "the search looks for another name than " + cv); must(!b.errors.length, b.errors.join(" | ")); await b.end();
 });
 await check("another CV takes the first one's details away, and a CV of 5 MB is saved", {triggers: OTHER, mode: {fill: {roles: "chef", legal: "Wrong Person", email: "wrong@example.com"}}}, async (a, pc) => {
@@ -174,7 +178,7 @@ await check("Drive or the sign-in lost on the way: back to the screen that bring
   await a.press('[data-six="connect"]'); pc.put("fake/mode.json", {}); await screen(a, "cv", 60000); await a.press('[data-six="skipcv"]'); await a.type("#six-roles", "nurse"); await a.type("#six-locations", "Berlin");
   pc.put("fake/mode.json", {signedOut: true, loginMs: 100}); await a.press('[data-six="answers"]'); await screen(a, "signin", 60000); await a.press('[data-six="signin"]'); await screen(a, "drive", 40000);
   for (const s of ["cv", "answers"]){ await a.until("Continue", `!document.querySelector(".six-go").disabled`); await a.press('[data-six="next"]'); await screen(a, s).catch(e => { if (s !== "answers") throw e; }); if (s === "cv") await a.press('[data-six="skipcv"]'); if (await a.run(`SIX[wiz.six.step] === "answers"`)) break; }
-  await a.press('[data-six="answers"]'); await a.until("the search", `lsGet("sixFirst")`, 60000); must(pc.triggers().length === 2 && pc.drive().filter(f => f.title === "Workamigo").length === 1, "made twice");
+  await a.press('[data-six="answers"]'); await allowSites(a); await a.until("the search", `lsGet("sixFirst")`, 60000); must(pc.triggers().length === 2 && pc.drive().filter(f => f.title === "Workamigo").length === 1, "made twice");
 });
 await check("another Claude account starts again at its own Drive", {triggers: OTHER}, async (a, pc) => {
   await toCv(a); await chooseCv(a, pc, "Sam.pdf"); await a.until("the end of the reading", `!six.busy && wiz.six.cv`, 40000); await sleep(1500); await a.press('[data-six="go"][data-key="0"]'); await screen(a, "signin");
@@ -182,7 +186,7 @@ await check("another Claude account starts again at its own Drive", {triggers: O
   must(await a.run("folderId === null && !wiz.cv && !wiz.six.cv && wiz.six.got[2] === 0"), "something of the first account is left"); await a.press('[data-six="next"]'); await screen(a, "cv"); await chooseCv(a, pc, "Sam.pdf"); await a.until("the CV in the new Drive", async () => pc.drive().some(f => f.title === "CV - Sam"));
   const d = pc.drive(); must(d.find(f => f.title === "CV - Sam").parentId === d.find(f => f.title === "Workamigo").id, "the CV is in another folder"); await a.until("the end", `!six.busy`, 40000);
 });
-await check("closed while the first search starts: one run; an old list isn't announced; the setup stays away afterwards", {triggers: OTHER, drive: [DRIVE, result("job-shortlist", 300, {headline: "old", chips: [], details: "x", items: JOBS})]}, async (a, pc) => {
+await check("closed while the first search starts: one run; a list from before opened job sites, so nothing is asked; an old list isn't announced; the setup stays away afterwards", {triggers: OTHER, drive: [DRIVE, result("job-shortlist", 300, {headline: "old", chips: [], details: "x", items: JOBS})]}, async (a, pc) => {
   await toCv(a); await a.press('[data-six="skipcv"]'); await a.type("#six-roles", "software"); await a.type("#six-locations", "Berlin"); await a.press('[data-six="answers"]'); await a.until("the run", async () => runs(pc) === 1, 60000); await a.end();
   const b = await start(pc); await b.until("the search", `lsGet("sixFirst") && !lsGet("sixStart")`, 60000); await sleep(1500); must(runs(pc) === 1, "runs: " + runs(pc)); must(!pc.log().some(l => l.notify) && !(await b.run("wiz.six.found")), "the old list counts as the first");
   await b.press('[data-six="finish"]'); await b.run("renderWizard(true); render(); 1"); must(!(await b.run(`!!document.querySelector(".six, [inert]")`)), "the setup came back"); must(!b.errors.length, b.errors.join(" | ")); await b.end();
@@ -205,6 +209,20 @@ await check("a CV given in the setup counts as newer than any copy in Drive", {t
 await check("Add a routine in Settings keeps its own screens, also when the page draws itself again", used(), async (a, pc) => {
   await loaded(a); await go(a, "manage"); await a.press('[data-act="add"]'); await a.until("its first screen", `document.querySelector("#setup").innerText.length > 80`);
   const t = await a.run(`document.querySelector("#setup").innerText`); await a.run("render(); render()"); must(await a.run(`document.querySelector("#setup").innerText`) === t, "the screen is wiped"); must(!(await a.run(`!!document.querySelector("[inert], .six")`)), "it is the wrong setup");
+});
+await check("job sites were blocked: one press after allowing them starts a search, within the 30 minutes; without them only by choice", {...used(), drive: used().drive.filter(f => f.id !== "r-job-shortlist1").concat({...result("job-shortlist", .1, {headline: "3 new jobs to look at", chips: [], details: "Found 3.", items: JOBS, blocked: true}), id: "r-blocked"})}, async (a, pc) => {
+  await loaded(a); await go(a, "jobs:job-shortlist"); await a.run(`lsSet("runnow:job-shortlist", fileTime(latestFor("job-shortlist"), entries.get(latestFor("job-shortlist").id)) - 6e5); render(); 1`);
+  await a.until("the steps", `document.querySelector("#update a.btn.primary[href*='environment=env_test01']")`, 30000); must(await a.run(`document.querySelector('[data-act="runnow"][data-key="job-shortlist"]').disabled`), "a blocked search can be started"); must(!(await a.run(`document.querySelector("#update details[open]")?.dataset.grp || ""`)), "the steps by hand opened by themselves"); must(!pc.calls().some(c => c.kind === "run"), "it ran");
+  if (process.env.WL_CARD_SHOT) await a.shot(process.env.WL_CARD_SHOT);
+  await a.press("#update a.btn.primary"); await a.until("the page of Claude", async () => pc.log().some(l => String(l.openExternal).startsWith("https://claude.ai/code?environment=env_test01&prompt=")));
+  await a.press('#update [data-act="sitesdone"]'); await a.until("one search", async () => pc.calls().filter(c => c.kind === "run").length === 1); await a.until("the steps are gone", `!document.querySelector('#update [data-act="sitesdone"]')`);
+});
+await check("job sites that its jobs are on: one small note, Allow these opens Claude with exactly those hosts, nothing else is opened or started", {...used(), drive: used().drive.map(f => f.id === "r-job-shortlist1" ? {...f, text: JSON.stringify({...JSON.parse(f.text), sites: {"nvidia.wd5.myworkdayjobs.com": 7, "www.amazon.jobs": 4, "evil.com": 9}})} : f)}, async (a, pc) => {
+  await loaded(a); await go(a, "jobs:job-shortlist"); await a.until("the note", `document.querySelector("#update .sites.more a.btn.primary[href*='environment=env_test01']")`, 30000);
+  must(await a.run(`!document.querySelector('#update [data-act="sitesdone"]') && /11 jobs that fit you are on 2 sites/.test(document.querySelector("#update .sites.more").innerText)`), "the note: " + await a.run(`document.querySelector("#update").innerText`));
+  if (process.env.WL_MORE_SHOT) await a.shot(process.env.WL_MORE_SHOT);
+  await a.press("#update .sites.more a.btn.primary"); await a.until("the page of Claude", async () => pc.log().some(l => { const u = String(l.openExternal); return u.startsWith("https://claude.ai/code?environment=env_test01&prompt=") && decodeURIComponent(u).includes("nvidia.wd5.myworkdayjobs.com, www.amazon.jobs") && !u.includes("evil"); }));
+  await a.until("the note rests", `!document.querySelector("#update .sites")`); must(pc.log().filter(l => l.openExternal).length === 1 && !pc.calls().some(c => c.kind === "run"), "something else was opened or started");
 });
 await check("refuses what the page never needs", used(), async (a, pc) => {
   await loaded(a); fs.writeFileSync(pc.p("home/secret.txt"), "x"); const H = JSON.stringify(pc.p("home")), sep = win ? "\\\\" : "/";

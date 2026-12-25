@@ -273,6 +273,7 @@ async function makeRoutine(bin, s){
     }
     if (!t || !/^trig_[A-Za-z0-9]+$/.test(t.id || "")) throw new Error("no routine came back");
     m.trig = t.id; m.tight = false; m.conns = (t.mcp_connections || []).map(c => c && c.name); m.on = !!t.enabled; m.tried = null; saveWiz();
+    if (s.id === "job-shortlist") lsSet("sitesask:" + m.key, "1"); // its first search waits until job sites are allowed (04-job-links.js)
   }
   if (!m.tight) await tighten(bin, s, m);
   const missing = needsOf(s.id).filter(n => !(m.conns || []).some(c => normName(c) === normName(n)));

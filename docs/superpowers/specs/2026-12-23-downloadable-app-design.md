@@ -111,7 +111,7 @@ If the Drive already has a Workamigo folder with routines in it, setup ends here
 |---|---|
 | First press of Apply | Chrome, Claude's Chrome extension, and checking the resume copy, as one short checklist. Today it sits on top of the job list from the start |
 | After the extension is added | An offer to fill in more answers from your LinkedIn page |
-| After the first list, if job sites were blocked | "Let your job shortlist open job sites", 5 clicks on claude.ai, once. I found no way to do this for people. Until then the app checks each job itself, as today |
+| Changed on 25 December: now the last step of setup, before the first search | "Let Claude open job sites". Nothing Claude Code offers can change a cloud environment for people, but a link opens Claude with the request written in the right environment; they send it and accept the change Claude shows. The first search waits for it, or for "Search without them" |
 | Settings, whenever you like | Morning brief, Inbox watch, Weekly review. Gmail and Calendar are only asked for there |
 
 After setup, the app looks and works like today's version, minus everything about full access, installing the page and publishing updates.

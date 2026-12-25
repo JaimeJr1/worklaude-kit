@@ -84,7 +84,8 @@ async function open(world, {width = 1300, height = 900} = {}){ // a page of its 
     await send("Input.insertText", {text});
   };
   const close = async () => { await send("Target.closeTarget", {targetId}).catch(() => {}); ws.close(); };
-  return {run, until, press, type, size, errors, close};
+  const shot = async f => fs.writeFileSync(f, Buffer.from((await send("Page.captureScreenshot", {format: "png"})).data, "base64")); // WL_SHOTS: a picture of what a check shows
+  return {run, until, press, type, size, errors, close, shot};
 }
 
 // --- the stand-in, run inside the page before its own script --------------------------------------------------------------
@@ -204,9 +205,14 @@ async function setup(p, picks){ // the setup screens, from the first to the last
   await p.press('[data-wiz="create"]');
   await p.until("the routines to be ready", `/Your routines are ready/.test(document.querySelector("#setup").innerText)`);
   await p.press('[data-wiz="next"]');
+  if (picks.includes("job-shortlist")){ // its first search waits until job sites are allowed
+    await p.until("the steps for job sites", `document.querySelector("#setup .sites a.btn.primary")`);
+    const h = await p.run(`({link: document.querySelector("#setup .sites a.btn.primary").href, run: !!document.querySelector('#setup [data-act="runnow"][data-key="job-shortlist"]')})`);
+    must(h.link.startsWith("https://claude.ai/code?environment=env_test01&prompt=") && !h.run, "the first search can start before job sites are allowed: " + JSON.stringify(h).slice(0, 200));
+  }
   await p.press('[data-wiz="finish"]');
 }
-const ENV = [{id: "trig_Other", name: "Another routine", enabled: true, cron_expression: "0 1 * * *", created_at: "2026-01-01T00:00:00Z", mcp_connections: [], job_config: {ccr: {environment_id: "env_test"}}}];
+const ENV = [{id: "trig_Other", name: "Another routine", enabled: true, cron_expression: "0 1 * * *", created_at: "2026-01-01T00:00:00Z", mcp_connections: [], job_config: {ccr: {environment_id: "env_test01"}}}];
 const CRONS = {"job-shortlist": "0 12 * * *", "inbox-watch": "0 9,18 * * *", "morning-brief": "0 8 * * *", "weekly-review": "0 19 * * 0"};
 
 for (const picks of [ALL, ...ALL.map(id => [id])]){
@@ -220,7 +226,7 @@ for (const picks of [ALL, ...ALL.map(id => [id])]){
       must(made[i].cron === "CRON_TZ=Europe/Berlin " + CRONS[id], id + " runs at " + made[i].cron);
       const want = {"job-shortlist": ["Google_Drive"], "inbox-watch": ["Gmail", "Google_Drive"], "morning-brief": ["Google_Drive"], "weekly-review": ["Google_Drive"]}[id], cal = made[i].conns.filter(c => c !== "Google_Calendar"); must(JSON.stringify(cal.filter(c => want.includes(c))) === JSON.stringify(want) && !made[i].conns.includes("Slack"), id + " has the connectors " + made[i].conns);
       must(made[i].no.includes("mcp__Google_Drive__share_file") && made[i].no.includes("Bash") === (id !== "job-shortlist"), id + " isn't limited: " + made[i].no);
-      must(made[i].env === "env_test", id + " runs in " + made[i].env);
+      must(made[i].env === "env_test01", id + " runs in " + made[i].env);
       must(made[i].prompt.includes(`"routine":"${id}"`) && !/\{\{|\}\}/.test(made[i].prompt), id + ": the feed step isn't filled in");
       const left = made[i].prompt.match(/<<[^>]*>>/); must(!left, id + ": not filled in: " + left);
       const c = configs.find(x => x.key === id); must(c && c.feed_block === true, id + ": no config, or without the feed block");
@@ -246,7 +252,7 @@ const used = () => ({
     result("morning-brief", 27, {headline: "Yesterday", details: "Calendar: busy."}),
     result("weekly-review", 40, {status: "failed", headline: "Could not finish", details: "Failed: calendar was not connected."}),
     {id: "ans", parentId: "folder", title: "answers__1.json", createdTime: at(100), text: JSON.stringify({answers: [{q: "Phone", a: "+1 555 0100"}]})}],
-  triggers: ["job-shortlist", "inbox-watch", "morning-brief", "weekly-review"].map(k => ({id: "trig_" + k.replace(/-/g, ""), name: k, enabled: true, cron_expression: "old", created_at: at(500), mcp_connections: [], job_config: {ccr: {environment_id: "env_test", events: [{data: {message: {content: "my own prompt"}}}]}}})),
+  triggers: ["job-shortlist", "inbox-watch", "morning-brief", "weekly-review"].map(k => ({id: "trig_" + k.replace(/-/g, ""), name: k, enabled: true, cron_expression: "old", created_at: at(500), mcp_connections: [], job_config: {ccr: {environment_id: "env_test01", events: [{data: {message: {content: "my own prompt"}}}]}}})),
 });
 const TABS = `[...new Set([...document.querySelectorAll("#nav [data-act=page]")].map(b => b.dataset.key))]`;
 const loaded = p => p.until("the menu with the results", `${TABS}.length >= 4 && !/Loading/.test(document.querySelector("#summary").textContent)`);
@@ -280,6 +286,60 @@ await check("the heading's line under Settings never makes the narrow window wid
     must(over <= 1, `the heading is ${over} pixels too wide with: ${s}`);
   }
 }, {width: 420, height: 800});
+
+// A run that found job sites blocked stops and saves a result without jobs. It never hides the jobs from before.
+const stopped = (h, n = 0) => ({...result("job-shortlist", h, {status: "nothing_new", blocked: true, headline: "Job sites are blocked", details: "Nothing was searched, so this run used very little.", items: []}), id: "r-stopped" + n});
+const behind = (h, more = [], keep = f => f) => { const u = used(); return {...u, drive: u.drive.filter(f => f.id !== "r-job-shortlist1").concat(more, keep(result("job-shortlist", h, {headline: "7 new jobs to look at", chips: ["7 jobs"], details: "Found 7.", items: JOBS})))}; };
+const seeJobs = async p => { await p.until("the jobs from before", `document.querySelector("#detail").innerText.includes("Company 1")`); await p.run(`refresh()`); await sleep(400); return p.run(`document.querySelector("main").innerText`); };
+await check("a blocked run that stopped leaves the list from before on screen, and it can be used", behind(26, [stopped(1)]), async p => {
+  const t = await seeJobs(p); must(/7 jobs for you/.test(t) && !/No new jobs|Job sites are blocked|newer list is waiting/.test(t), "the page says: " + t.slice(0, 500));
+  must(/The last search couldn't open job sites\. Allow them for the next one/.test(t), "it doesn't say that the last search was blocked");
+  must(await p.run(`document.querySelectorAll("#detail .joblist .job").length`) === 7 && await p.run(`!!document.querySelector('#detail .applybar button:not([disabled])')`), "the list can't be used");
+  must(await p.run(`!!document.querySelector('[data-act="sitesdone"]') && document.querySelector('[data-act="runnow"][data-key="job-shortlist"]').disabled && runLock(routines.find(r => r.key === "job-shortlist")).why === "sites"`), "the next search isn't held back");
+  must(await p.run(`!document.querySelector("#update .sites details").open && document.querySelector("#update .sites").getBoundingClientRect().height < 190`), "the card is still tall: " + await p.run(`document.querySelector("#update .sites").getBoundingClientRect().height`));
+  await p.press("#update .sites summary"); await p.run(`render(); render()`); must(await p.run(`document.querySelector("#update .sites details").open && /accept it/.test(document.querySelector("#update .sites").innerText)`), "the steps don't stay open");
+  must(await p.run(`lastStatus && lastStatus.ready === true`), "the line on top says: " + await p.run(`lastStatus && lastStatus.text`)); must(await p.run(`[...document.querySelectorAll("#nav [data-act=page]")].some(b => /^Jobs/.test(b.innerText) && /7/.test(b.innerText))`), "the menu doesn't count them");
+});
+await check("the same after nine stopped runs in a row, and with its jobs held open here", behind(160, Array.from({length: 9}, (_, i) => stopped(1 + i * 16, i))), async p => {
+  must(/7 jobs for you/.test(await seeJobs(p)), "the list is gone");
+  await p.run(`(id => lsSet("fill:" + id, JSON.stringify({2: {status: "signin", at: Date.now()}})))(latestFor("job-shortlist") && files.find(f => f.id === "r-job-shortlist160").id); render()`);
+  const o = await p.run(`(o => o && {id: o.id, newer: !!o.newer})(openList("job-shortlist"))`); must(o && o.id === "r-job-shortlist160" && !o.newer, "held: " + JSON.stringify(o)); must(!/newer list is waiting/.test(await p.run(`document.querySelector("main").innerText`)), "a stopped run counts as a new list");
+});
+await check("a run that brought jobs in several files keeps them all behind stopped runs", behind(26, [...Array.from({length: 8}, (_, i) => stopped(1 + i, i)), result("job-shortlist", 25, {links: [{label: "Run", url: "https://claude.ai/code/session_Abc"}], items: [{n: 8, company: "Company 8", role: "Extra", url: "https://job-boards.greenhouse.io/company8/jobs/8"}]})],
+  f => ({...f, text: JSON.stringify({...JSON.parse(f.text), links: [{label: "Run", url: "https://claude.ai/code/session_Abc"}]})})), async p => { must(/8 jobs for you/.test(await seeJobs(p)), "jobs are missing: " + (await p.run(`document.querySelector("#detail").innerText`)).slice(0, 200)); });
+await check("the list from before is finished: the page says so and points at job sites", behind(26, [stopped(1)]), async p => {
+  await seeJobs(p); await p.run(`saveNums("applied", "r-job-shortlist26", new Set([1, 2, 3, 4, 5, 6, 7])); render()`); let t = await p.run(`document.querySelector("main").innerText`);
+  must(await p.run(`!!document.querySelector("#update .sites > ol.steps")`), "no jobs left: the steps should be in view"); must(/No new jobs right now/.test(t) && /Applied \(7\)|All 7 marked applied/.test(t) && !/Press Find more jobs/.test(t), "all applied: " + t.slice(0, 900));
+  await p.run(`saveNums("applied", "r-job-shortlist26", new Set([1])); for (const it of entries.get("r-job-shortlist26").items) linksMap()[it.url] = {s: "dead", t: Date.now()}; render()`); t = await p.run(`document.querySelector("main").innerText`);
+  must(/No new jobs right now/.test(t) && /The rest have closed\. Let Claude open job sites first/.test(t) && !/Press Find more jobs/.test(t), "all closed: " + t.slice(0, 900));
+});
+await check("blocked and nothing from before: it says that job sites are blocked", behind(26, [stopped(1)], f => ({...f, trashed: true})), async p => {
+  await p.until("the reason", `/Job sites are blocked/.test(document.querySelector("#detail").innerText)`); must(await p.run(`!!document.querySelector('[data-act="sitesdone"]')`), "no steps");
+});
+
+// The suggestion for job sites that this person's own jobs were on (the result's "sites"): one small note in the place of the card
+const withSites = sites => { const u = used(); return {...u, drive: u.drive.map(f => f.id === "r-job-shortlist1" ? {...f, text: JSON.stringify({...JSON.parse(f.text), sites})} : f)}; };
+const SITES3 = {"nvidia.wd5.myworkdayjobs.com": 7, "www.amazon.jobs": 4, "jobs.apple.com": 1};
+for (const [name, size] of [["a wide window", {width: 1300, height: 900}], ["a narrow window", {width: 380, height: 800}]]){
+  await check("job sites that its jobs are on: a small note with the numbers, Not now is kept, and nothing is started, in " + name, withSites({...SITES3, "evil.com": 9, "greenhouse.io.evil.com": 3}), async p => {
+    await p.until("the note", `document.querySelector("#update .sites.more")`);
+    const t = await p.run(`document.querySelector("#update .sites.more").innerText`); must(/12 jobs that fit you are on 3 sites Claude can't open yet/.test(t) && !/evil/.test(t.split("\n").slice(0, 4).join(" ")), "the note says: " + t.slice(0, 300));
+    must(await p.run(`(n => !n.querySelector("details").open && n.getBoundingClientRect().height < 230 && n.scrollWidth <= n.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth)(document.querySelector("#update .sites.more"))`), "the note is tall, open by itself, or wider than the window");
+    must(await p.run(`!document.querySelector('#update [data-act="sitesdone"]') && !document.querySelector('#update .sites:not(.more)')`), "the card for blocked sites is beside it");
+    await p.until("the link", `document.querySelector('#update a[data-act="sitesmore"][href*="environment=env_test01"]')`); must(await p.run(`decodeURIComponent(document.querySelector('#update a[data-act="sitesmore"]').href).includes("nvidia.wd5.myworkdayjobs.com, www.amazon.jobs, jobs.apple.com") && !decodeURIComponent(document.querySelector('#update a[data-act="sitesmore"]').href).includes("evil")`), "the message lists other hosts");
+    if (process.env.WL_SHOTS) for (const th of ["light", "dark"]){ await p.run(`(w => { if ((isDark() ? "dark" : "light") !== w) switchTheme(); })(${JSON.stringify(th)})`); await sleep(200); await p.shot(path.join(process.env.WL_SHOTS, `note-${size.width}-${th}.png`)); await p.press("#update .sites.more summary"); await sleep(150); await p.shot(path.join(process.env.WL_SHOTS, `note-${size.width}-${th}-open.png`)); await p.press("#update .sites.more summary"); }
+    await p.press('#update [data-act="sitesnot"]'); await p.until("the note gone", `!document.querySelector("#update .sites")`); await p.run(`render(); render()`); must(await p.run(`!document.querySelector("#update .sites")`), "it came back");
+    must(await p.run(`!__t.calls.some(c => c[0] === "routine" && c[1] === "run")`), "a search was started");
+  }, size);
+}
+await check("job sites that its jobs are on: Allow these opens Claude with those hosts, then the note rests", withSites(SITES3), async p => {
+  await p.until("the link", `document.querySelector('#update a[data-act="sitesmore"][href*="environment=env_test01"]')`); await p.run(`document.addEventListener("click", e => { if (e.target.closest("a[data-act=sitesmore]")){ window.__opened = e.target.closest("a").href; e.preventDefault(); } }, true)`);
+  await p.press('#update a[data-act="sitesmore"]'); await p.until("the note gone", `!document.querySelector("#update .sites")`); must(await p.run(`window.__opened.startsWith("https://claude.ai/code?environment=env_test01&prompt=")`), "no page for Claude");
+  await p.run(`render(); render()`); must(await p.run(`!document.querySelector("#update .sites")`), "it nags after Allow"); must(await p.run(`!__t.calls.some(c => c[0] === "routine" && c[1] === "run")`), "a search was started");
+});
+await check("job sites that its jobs are on: a result without a believable host shows nothing", withSites({"evil.com": 4, "__proto__": 3, "jobs.lever.co": 100000}), async p => {
+  await loaded(p); await sleep(500); must(await p.run(`!document.querySelector("#update .sites")`), "a note from nothing: " + await p.run(`document.querySelector("#update").innerText`));
+});
 
 const openEdit = async (p, key) => { // Settings, then Edit next to the routine
   await loaded(p);
