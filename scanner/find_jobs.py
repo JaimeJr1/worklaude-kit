@@ -57,6 +57,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout, as_completed
 from datetime import datetime, timezone
@@ -332,6 +333,32 @@ def _cut(socks, gone):
             pass
 
 
+def read_body(r, limit, end):
+    """The answer's bytes, unpacked if the site compressed them. `limit` counts what comes out, so a small answer that
+    unpacks to a huge one stops there too. A compressed answer that is broken or cut short is an error, never half a list."""
+    packed = (r.headers.get("Content-Encoding") or "").strip().lower() in ("gzip", "x-gzip")
+    body, unpack = bytearray(), None
+    while len(body) < limit:
+        chunk = r.read(65536 if packed else min(262144, limit - len(body)))
+        if time.monotonic() > end:
+            raise socket.timeout("the answer took too long")
+        if not chunk:
+            if unpack and not unpack.eof:
+                raise ValueError("the compressed answer was cut short")
+            break
+        if not packed:
+            body += chunk
+            continue
+        while chunk and len(body) < limit:
+            if unpack is None or unpack.eof:          # the start, or one more part after a finished one
+                if unpack and not chunk.strip(b"\0"):
+                    break                             # only padding is left
+                unpack = zlib.decompressobj(31)       # 31: gzip, with its own check of the content
+            body += unpack.decompress(chunk, limit - len(body))
+            chunk = unpack.unused_data if unpack.eof else unpack.unconsumed_tail
+    return bytes(body)
+
+
 def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000):
     """Returns (status, bytes). status 0 means the network call itself failed (or the link was not allowed)."""
     p = url_parts(url)
@@ -351,7 +378,8 @@ def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000)
     total = REQUEST_TOTAL * max(1.0, timeout / 12.0)
     last = (0, b"")
     for i in range(tries):
-        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept, "Accept-Language": "en-US,en;q=0.8"})
+        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept, "Accept-Language": "en-US,en;q=0.8",
+                                                   "Accept-Encoding": "gzip"})      # job boards then send about a tenth as much
         socks, gone = [], threading.Event()
         timer = None
         try:
@@ -362,20 +390,13 @@ def fetch(url, accept="application/json", timeout=10, tries=2, limit=16_000_000)
                 timer.start()
                 end = time.monotonic() + total
                 with opener().open(req, timeout=timeout) as r:
-                    status, body = r.status, bytearray()
-                    while len(body) < limit:
-                        chunk = r.read(min(262144, limit - len(body)))
-                        if not chunk:
-                            break
-                        body += chunk
-                        if time.monotonic() > end:
-                            raise socket.timeout("the answer took too long")
+                    status, body = r.status, read_body(r, limit, end)
                     if gone.is_set():
                         raise socket.timeout("the answer took too long")
                     FINAL_URL[url] = r.geturl()
                     NET["ok"] += 1
                     STRIKES[host] = 0
-                    return status, bytes(body)
+                    return status, body
         except urllib.error.HTTPError as e:
             e.close()
             last = (e.code, b"")

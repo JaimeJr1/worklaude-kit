@@ -6,6 +6,7 @@ stand-ins, and the "polite" checks talk to a tiny server started on this compute
 
     python3 tests/test_scanner.py        (on Windows:  py -3 tests\\test_scanner.py)
 """
+import gzip
 import io
 import json
 import os
@@ -14,7 +15,9 @@ import sys
 import tempfile
 import threading
 import time
+import tracemalloc
 import unittest
+import zlib
 from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
@@ -818,6 +821,122 @@ class Polite(unittest.TestCase):
         self.assertIn("job-scan", F.UA)
         self.assertNotIn("Chrome", F.UA)
         self.assertNotIn("Safari", F.UA)
+
+
+class Squeezer(BaseHTTPRequestHandler):
+    """Sends what the test put in `answers`: path -> (Content-Encoding or None, bytes)."""
+    answers, asked = {}, []
+
+    def do_GET(self):
+        Squeezer.asked.append(self.headers.get_all("Accept-Encoding"))
+        if self.path == "/moved":
+            self.send_response(302)
+            self.send_header("Location", "/packed")
+            self.end_headers()
+            return
+        how, body = Squeezer.answers[self.path]
+        self.send_response(200)
+        if how:
+            self.send_header("Content-Encoding", how)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except OSError:                          # the scanner stopped reading: that is allowed
+            pass
+
+    def log_message(self, *a):
+        pass
+
+
+class Compressed(unittest.TestCase):
+    """Job boards send many times less data when they may compress it. What comes out is the same, within the same limits."""
+    TEXT = json.dumps({"jobs": [{"id": i, "title": "Software Engineering Intern é"} for i in range(9000)]}, ensure_ascii=False).encode("utf-8")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.server = HTTPServer(("127.0.0.1", 0), Squeezer)
+        cls.base = "http://127.0.0.1:%d" % cls.server.server_address[1]
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        Squeezer.answers.clear()
+        Squeezer.asked[:] = []
+        F.ALLOW_TEST_HOST = "127.0.0.1"
+        for name in ("NET", "MISSED", "STRIKES"):
+            getattr(F, name).clear()
+        self.addCleanup(F.MISSED.clear)
+        no_proxy = mock.patch.dict(os.environ, {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"})
+        no_proxy.start()
+        self.addCleanup(no_proxy.stop)
+        F._OPENER[:] = []
+        self.addCleanup(F._OPENER.clear)
+
+    def tearDown(self):
+        F.ALLOW_TEST_HOST = None
+
+    def get(self, how, body, **k):
+        Squeezer.answers["/x"] = (how, body)
+        return F.fetch(self.base + "/x", tries=1, **k)
+
+    def test_it_asks_for_gzip_and_unpacks_it(self):
+        self.assertEqual(self.get("gzip", gzip.compress(self.TEXT)), (200, self.TEXT))
+        self.assertEqual(Squeezer.asked, [["gzip"]])                 # said once, and nothing it can't unpack
+        self.assertEqual(self.get("X-GZip", gzip.compress(self.TEXT)), (200, self.TEXT))
+
+    def test_a_site_that_does_not_compress_reads_as_before(self):
+        self.assertEqual(self.get(None, self.TEXT), (200, self.TEXT))
+        self.assertEqual(self.get("identity", self.TEXT), (200, self.TEXT))
+        self.assertEqual(self.get(None, gzip.compress(b"a file")), (200, gzip.compress(b"a file")))   # not said to be compressed: left as it is
+
+    def test_after_a_redirect(self):
+        Squeezer.answers["/packed"] = ("gzip", gzip.compress(self.TEXT))
+        self.assertEqual(F.fetch(self.base + "/moved", tries=1), (200, self.TEXT))
+        self.assertEqual(Squeezer.asked, [["gzip"], ["gzip"]])
+
+    def test_empty_and_in_parts(self):
+        self.assertEqual(self.get("gzip", b""), (200, b""))
+        self.assertEqual(self.get("gzip", gzip.compress(b"")), (200, b""))
+        self.assertEqual(self.get("gzip", gzip.compress(b"one ") + gzip.compress(b"two")), (200, b"one two"))
+        self.assertEqual(self.get("gzip", gzip.compress(b"one") + b"\0" * 8), (200, b"one"))        # padding after the end
+
+    def test_a_broken_answer_is_no_answer(self):
+        packed = gzip.compress(self.TEXT)
+        for bad in (packed[:len(packed) // 2], packed[:-4], b"<html>not gzip</html>", packed[:200] + b"\xff" * 200 + packed[400:]):
+            F.MISSED.clear()
+            self.assertEqual(self.get("gzip", bad)[0], 0)             # never half a list that looks whole
+            self.assertEqual(F.MISSED["127.0.0.1"], 1)
+
+    def test_the_size_limit_counts_what_comes_out(self):
+        bomb = gzip.compress(b"0" * 60_000_000)                      # about 60 KB that unpacks to 60 MB
+        self.assertLess(len(bomb), 100_000)
+        tracemalloc.start()
+        try:
+            status, body = self.get("gzip", bomb, limit=1_000_000)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual((status, len(body)), (200, 1_000_000))       # cut at the limit, like an answer that isn't compressed
+        self.assertLess(peak, 8_000_000)                              # and never unpacked whole
+        self.assertEqual(self.get("gzip", gzip.compress(self.TEXT), limit=len(self.TEXT)), (200, self.TEXT))
+        self.assertEqual(self.get(None, self.TEXT, limit=1000), (200, self.TEXT[:1000]))
+
+    def test_the_time_limit_holds_when_nothing_comes_out(self):
+        class Endless(object):                                       # empty blocks for ever: data arrives, no text does
+            headers = {"Content-Encoding": "gzip"}
+            pack = zlib.compressobj(wbits=31)
+            def read(self, n):
+                time.sleep(0.01)
+                return self.pack.compress(b"") + self.pack.flush(zlib.Z_FULL_FLUSH)
+        started = time.time()
+        with self.assertRaises(socket.timeout):
+            F.read_body(Endless(), 1000, time.monotonic() + 0.3)
+        self.assertLess(time.time() - started, 3.0)
 
 
 class Small(unittest.TestCase):
