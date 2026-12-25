@@ -292,9 +292,11 @@ const behind = (h, more = [], keep = f => f) => { const u = used(); return {...u
 const seeJobs = async p => { await p.until("the jobs from before", `document.querySelector("#detail").innerText.includes("Company 1")`); await p.run(`refresh()`); await sleep(400); return p.run(`document.querySelector("main").innerText`); };
 await check("a blocked run that stopped leaves the list from before on screen, and it can be used", behind(26, [stopped(1)]), async p => {
   const t = await seeJobs(p); must(/7 jobs for you/.test(t) && !/No new jobs|Job sites are blocked|newer list is waiting/.test(t), "the page says: " + t.slice(0, 500));
-  must(/Let your job shortlist open job sites/.test(t) && /so the last search brought no new jobs/.test(t), "it doesn't say that the last search was blocked");
+  must(/The last search couldn't open job sites\. Allow them for the next one/.test(t), "it doesn't say that the last search was blocked");
   must(await p.run(`document.querySelectorAll("#detail .joblist .job").length`) === 7 && await p.run(`!!document.querySelector('#detail .applybar button:not([disabled])')`), "the list can't be used");
   must(await p.run(`!!document.querySelector('[data-act="sitesdone"]') && document.querySelector('[data-act="runnow"][data-key="job-shortlist"]').disabled && runLock(routines.find(r => r.key === "job-shortlist")).why === "sites"`), "the next search isn't held back");
+  must(await p.run(`!document.querySelector("#update .sites details").open && document.querySelector("#update .sites").getBoundingClientRect().height < 190`), "the card is still tall: " + await p.run(`document.querySelector("#update .sites").getBoundingClientRect().height`));
+  await p.press("#update .sites summary"); await p.run(`render(); render()`); must(await p.run(`document.querySelector("#update .sites details").open && /accept it/.test(document.querySelector("#update .sites").innerText)`), "the steps don't stay open");
   must(await p.run(`lastStatus && lastStatus.ready === true`), "the line on top says: " + await p.run(`lastStatus && lastStatus.text`)); must(await p.run(`[...document.querySelectorAll("#nav [data-act=page]")].some(b => /^Jobs/.test(b.innerText) && /7/.test(b.innerText))`), "the menu doesn't count them");
 });
 await check("the same after nine stopped runs in a row, and with its jobs held open here", behind(160, Array.from({length: 9}, (_, i) => stopped(1 + i * 16, i))), async p => {
@@ -306,7 +308,7 @@ await check("a run that brought jobs in several files keeps them all behind stop
   f => ({...f, text: JSON.stringify({...JSON.parse(f.text), links: [{label: "Run", url: "https://claude.ai/code/session_Abc"}]})})), async p => { must(/8 jobs for you/.test(await seeJobs(p)), "jobs are missing: " + (await p.run(`document.querySelector("#detail").innerText`)).slice(0, 200)); });
 await check("the list from before is finished: the page says so and points at job sites", behind(26, [stopped(1)]), async p => {
   await seeJobs(p); await p.run(`saveNums("applied", "r-job-shortlist26", new Set([1, 2, 3, 4, 5, 6, 7])); render()`); let t = await p.run(`document.querySelector("main").innerText`);
-  must(/No new jobs right now/.test(t) && /Applied \(7\)|All 7 marked applied/.test(t) && !/Press Find more jobs/.test(t), "all applied: " + t.slice(0, 900));
+  must(await p.run(`!!document.querySelector("#update .sites > ol.steps")`), "no jobs left: the steps should be in view"); must(/No new jobs right now/.test(t) && /Applied \(7\)|All 7 marked applied/.test(t) && !/Press Find more jobs/.test(t), "all applied: " + t.slice(0, 900));
   await p.run(`saveNums("applied", "r-job-shortlist26", new Set([1])); for (const it of entries.get("r-job-shortlist26").items) linksMap()[it.url] = {s: "dead", t: Date.now()}; render()`); t = await p.run(`document.querySelector("main").innerText`);
   must(/No new jobs right now/.test(t) && /The rest have closed\. Let Claude open job sites first/.test(t) && !/Press Find more jobs/.test(t), "all closed: " + t.slice(0, 900));
 });

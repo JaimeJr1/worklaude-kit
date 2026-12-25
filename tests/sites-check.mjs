@@ -88,6 +88,18 @@ await check("The page that opens: this routine's environment, the listed job sit
   same(link(u.href), u.href, "the app opens it as it is"); let no = 0; try { link(u.href.replace("https:", "claude:")); } catch { no = 1; } must(no, "another kind of address is let through");
   const html = w.P.sitesNoteHtml(R); for (const d of w.P.JOB_SITES) must(html.includes(d), "not shown before the press: " + d); must(/Do it by hand/.test(html) && /data-act="siteswithout"/.test(html), "a way out is missing");
 });
+await check("Claude tests the connection every time, also when nothing had to change, and says to go back", async () => {
+  const m = world().P.SITES_MSG, at = s => { const i = m.indexOf(s); must(i > 0, "missing: " + s); return i; };
+  must(at("change nothing and tell me so") < at("also when nothing had to change") && at("also when nothing had to change") < at("curl -s"), "the test only follows a change"); must(!/Do nothing else/.test(m.slice(0, at("curl -s"))), "it is told to stop before the test");
+  must(at("Job sites are open. Go back to Workamigo and press Done.") > at("curl -s"), "it doesn't say what comes next");
+});
+await check("With jobs on screen the card is one line and its buttons; everything else opens on a press", async () => {
+  const w = world({results: [{ago: 5, blocked: true, items: JOB}]}); await w.P.findSitesEnv(R); await new Promise(r => setTimeout(r, 5)); const h = w.P.sitesNoteHtml(R, true), out = h.replace(/<details[\s\S]*<\/details>/, "");
+  must(!/<li>|<ol/.test(out) && out.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").length < 140, "still long: " + out.replace(/<[^>]*>/g, "")); same((h.match(/<details/g) || []).length, 1, "folds");
+  for (const s of ["Allow job sites</a>", 'data-act="sitesdone"', 'data-act="siteswithout"']) must(out.includes(s), "not in reach: " + s); must(!/<details[^>]* open/.test(h), "it is open by itself");
+  must(/accept it/.test(h) && /Open the routine/.test(h) && w.P.JOB_SITES.every(d => h.includes(d)), "the steps, the sites or the way by hand are gone");
+  const no = world({results: [{ago: 5, blocked: true, items: JOB}], env: ""}); await no.P.findSitesEnv(R); await new Promise(r => setTimeout(r, 5)); const b = no.P.sitesNoteHtml(R, true); must(/Open the routine/.test(b.replace(/<details[\s\S]*<\/details>/, "")) && /How to allow them/.test(b) && !/Allow job sites<\/a>/.test(b) && (b.match(/<details/g) || []).length === 1, "without a known environment");
+});
 await check("Without a known environment there is no link to a wrong one: the steps by hand are open", async () => {
   for (const o of [{env: ""}, {env: "ccpool_123456789"}, {env: `env_"><b>x`}, {chat: false}]){ const w = world({made: true, ...o}); await w.P.findSitesEnv(R); await new Promise(r => setTimeout(r, 5)); same(w.P.sitesUrl(R), "", "link for " + JSON.stringify(o)); const h = w.P.sitesNoteHtml(R); must(/Open the routine/.test(h) && !/<details class="grp" data-grp="sites-hand"/.test(h) && !/code\?environment/.test(h), "steps for " + JSON.stringify(o)); }
 });

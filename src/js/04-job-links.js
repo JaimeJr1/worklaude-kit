@@ -184,9 +184,9 @@ const blockedShortlist = () => routines.find(r => sitesAsk(r) || (isShortlist(r)
 const SITES_MSG = `Please let my Workamigo job search open job sites from this cloud environment. Change this environment, not a new one, and show me the change so I can accept it:
 - Network access: Limited, with these added to its Allowed domains: ${JOB_SITES.join(", ")}
 - Keep everything it already has: its other domains, package managers, variables, secrets and setup script.
-Never choose Full. If it already has Full access or already allows all of these, change nothing and tell me so. Do nothing else.
-After I accept, wait a minute, then run: curl -s -o /dev/null -w "%{http_code}" https://boards-api.greenhouse.io/v1/boards/stripe
-If it prints 200, tell me: Job sites are open. Go back to Workamigo. If not, tell me that it isn't working yet.`;
+Never choose Full. If it already has Full access or already allows all of these, change nothing and tell me so.
+Then always test it, also when nothing had to change (if I accepted a change, wait a minute first). Run: curl -s -o /dev/null -w "%{http_code}" https://boards-api.greenhouse.io/v1/boards/stripe
+If it prints 200, end with: Job sites are open. Go back to Workamigo and press Done. If not, tell me that job sites don't open yet. Do nothing else.`;
 function sitesUrl(r){ // claude.ai with that message written, in the environment this routine runs in; "" while that isn't known
   const env = sitesEnv.get(r.key);
   return ENV_ID.test(env || "") ? `https://claude.ai/code?environment=${env}&prompt=${encodeURIComponent(SITES_MSG).replace(/'/g, "%27")}` : "";
@@ -209,7 +209,7 @@ function sitesByHand(r){
     ${sitesCopied === "failed" ? sitesList() : ""}
     <div class="links">${r.url ? claudeLink(r.url, "Open the routine", "btn") : ""}<button type="button" class="btn" data-act="copysites">${sitesCopied === "ok" ? "Copied" : "Copy the job sites"}</button></div>`;
 }
-function sitesNoteHtml(r){
+function sitesNoteHtml(r, brief){ // brief: there are jobs to pick under it, so it is one line and its buttons, and the rest opens on a press
   const ask = sitesAsk(r), n = JOB_SITES.length, key = esc(r.key), said = sitesErr ? `<p class="err-msg">${esc(sitesErr)}</p>` : "", off = sitesBusy ? " disabled" : "";
   if (!ask) return `<div class="note"><p><b>Your searches can't open job sites.</b> You chose to search without them, so they find fewer jobs and more of those are closed.</p>${said}
     <div class="links"><button type="button" class="btn" data-act="sitesask" data-key="${key}"${off}>Allow job sites</button></div></div>`;
@@ -218,11 +218,16 @@ function sitesNoteHtml(r){
   const top = ask === "first" ? `<b>One thing before the first search: let Claude open job sites.</b> Claude's cloud blocks them until you allow them, and a search without them finds mostly closed jobs.`
     : sitesOkAt(r) ? `<b>Job sites are still blocked.</b> The search looked first and stopped, so it used very little. Allow them, then search again:`
     : `<b>Let your job shortlist open job sites.</b> Claude's cloud blocks them until you allow them, so the last search ${(sitesResult(r) || {}).none ? "brought no new jobs" : "couldn't check its jobs"}. The next one waits until you do. It takes about a minute, once:`;
-  return `<div class="note sites"><p>${top}</p>
-    ${!url && !wait ? sitesByHand(r) : `<ol class="steps"><li>Press <b>Allow job sites</b>. Claude opens in your browser with the message already written. Send it. If it asks for a repository, choose none.</li>
+  const steps = !url && !wait ? sitesByHand(r) : `<ol class="steps"><li>Press <b>Allow job sites</b>. Claude opens in your browser with the message already written. Send it. If it asks for a repository, choose none.</li>
       <li>Claude shows a card with the change. Check that it only adds the ${n} job sites below, and accept it.</li>
-      <li>Come back here and press <b>${go}</b>.</li></ol>`}${said}
-    <div class="links">${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">Allow job sites</a>` : wait ? `<button type="button" class="btn primary" disabled>Allow job sites</button>` : ""}<button type="button" class="btn" data-act="sitesdone" data-key="${key}"${off}>${go}</button><button type="button" class="textbtn" data-act="siteswithout" data-key="${key}"${off}>Search without them</button></div>
+      <li>Come back here and press <b>${go}</b>.</li></ol>`;
+  const buttons = `<div class="links">${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">Allow job sites</a>` : wait ? `<button type="button" class="btn primary" disabled>Allow job sites</button>` : brief && r.url ? claudeLink(r.url, "Open the routine", "btn primary") : ""}<button type="button" class="btn" data-act="sitesdone" data-key="${key}"${off}>${go}</button><button type="button" class="textbtn" data-act="siteswithout" data-key="${key}"${off}>Search without them</button></div>`;
+  if (brief) return `<div class="note sites"><p><b>${sitesOkAt(r) ? "Job sites are still blocked." : "The last search couldn't open job sites."}</b> Allow them for the next one.</p>${said}
+    ${buttons}
+    ${grp("sites-how", "How to allow them", `${steps}<p><b>The ${n} job sites</b></p>${sitesList()}${url || wait ? `<p><b>Do it by hand instead</b></p>${sitesByHand(r)}` : ""}`)}</div>`;
+  return `<div class="note sites"><p>${top}</p>
+    ${steps}${said}
+    ${buttons}
     ${grp("sites-list", `The ${n} job sites`, sitesList())}${url || wait ? grp("sites-hand", "Do it by hand instead", sitesByHand(r)) : ""}</div>`;
 }
 // What the person said about job sites. "allowed": they accepted the change. "without": search anyway; kept as a saved answer,
