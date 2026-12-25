@@ -84,7 +84,8 @@ async function open(world, {width = 1300, height = 900} = {}){ // a page of its 
     await send("Input.insertText", {text});
   };
   const close = async () => { await send("Target.closeTarget", {targetId}).catch(() => {}); ws.close(); };
-  return {run, until, press, type, size, errors, close};
+  const shot = async f => fs.writeFileSync(f, Buffer.from((await send("Page.captureScreenshot", {format: "png"})).data, "base64")); // WL_SHOTS: a picture of what a check shows
+  return {run, until, press, type, size, errors, close, shot};
 }
 
 // --- the stand-in, run inside the page before its own script --------------------------------------------------------------
@@ -314,6 +315,30 @@ await check("the list from before is finished: the page says so and points at jo
 });
 await check("blocked and nothing from before: it says that job sites are blocked", behind(26, [stopped(1)], f => ({...f, trashed: true})), async p => {
   await p.until("the reason", `/Job sites are blocked/.test(document.querySelector("#detail").innerText)`); must(await p.run(`!!document.querySelector('[data-act="sitesdone"]')`), "no steps");
+});
+
+// The suggestion for job sites that this person's own jobs were on (the result's "sites"): one small note in the place of the card
+const withSites = sites => { const u = used(); return {...u, drive: u.drive.map(f => f.id === "r-job-shortlist1" ? {...f, text: JSON.stringify({...JSON.parse(f.text), sites})} : f)}; };
+const SITES3 = {"nvidia.wd5.myworkdayjobs.com": 7, "www.amazon.jobs": 4, "jobs.apple.com": 1};
+for (const [name, size] of [["a wide window", {width: 1300, height: 900}], ["a narrow window", {width: 380, height: 800}]]){
+  await check("job sites that its jobs are on: a small note with the numbers, Not now is kept, and nothing is started, in " + name, withSites({...SITES3, "evil.com": 9, "greenhouse.io.evil.com": 3}), async p => {
+    await p.until("the note", `document.querySelector("#update .sites.more")`);
+    const t = await p.run(`document.querySelector("#update .sites.more").innerText`); must(/12 jobs are on 3 sites Claude can't open yet/.test(t) && !/evil/.test(t.split("\n").slice(0, 4).join(" ")), "the note says: " + t.slice(0, 300));
+    must(await p.run(`(n => !n.querySelector("details").open && n.getBoundingClientRect().height < 230 && n.scrollWidth <= n.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth)(document.querySelector("#update .sites.more"))`), "the note is tall, open by itself, or wider than the window");
+    must(await p.run(`!document.querySelector('#update [data-act="sitesdone"]') && !document.querySelector('#update .sites:not(.more)')`), "the card for blocked sites is beside it");
+    await p.until("the link", `document.querySelector('#update a[data-act="sitesmore"][href*="environment=env_test01"]')`); must(await p.run(`decodeURIComponent(document.querySelector('#update a[data-act="sitesmore"]').href).includes("nvidia.wd5.myworkdayjobs.com, www.amazon.jobs, jobs.apple.com") && !decodeURIComponent(document.querySelector('#update a[data-act="sitesmore"]').href).includes("evil")`), "the message lists other hosts");
+    if (process.env.WL_SHOTS) for (const th of ["light", "dark"]){ await p.run(`(w => { if ((isDark() ? "dark" : "light") !== w) switchTheme(); })(${JSON.stringify(th)})`); await sleep(200); await p.shot(path.join(process.env.WL_SHOTS, `note-${size.width}-${th}.png`)); await p.press("#update .sites.more summary"); await sleep(150); await p.shot(path.join(process.env.WL_SHOTS, `note-${size.width}-${th}-open.png`)); await p.press("#update .sites.more summary"); }
+    await p.press('#update [data-act="sitesnot"]'); await p.until("the note gone", `!document.querySelector("#update .sites")`); await p.run(`render(); render()`); must(await p.run(`!document.querySelector("#update .sites")`), "it came back");
+    must(await p.run(`!__t.calls.some(c => c[0] === "routine" && c[1] === "run")`), "a search was started");
+  }, size);
+}
+await check("job sites that its jobs are on: Allow these opens Claude with those hosts, then the note rests", withSites(SITES3), async p => {
+  await p.until("the link", `document.querySelector('#update a[data-act="sitesmore"][href*="environment=env_test01"]')`); await p.run(`document.addEventListener("click", e => { if (e.target.closest("a[data-act=sitesmore]")){ window.__opened = e.target.closest("a").href; e.preventDefault(); } }, true)`);
+  await p.press('#update a[data-act="sitesmore"]'); await p.until("the note gone", `!document.querySelector("#update .sites")`); must(await p.run(`window.__opened.startsWith("https://claude.ai/code?environment=env_test01&prompt=")`), "no page for Claude");
+  await p.run(`render(); render()`); must(await p.run(`!document.querySelector("#update .sites")`), "it nags after Allow"); must(await p.run(`!__t.calls.some(c => c[0] === "routine" && c[1] === "run")`), "a search was started");
+});
+await check("job sites that its jobs are on: a result without a believable host shows nothing", withSites({"evil.com": 4, "__proto__": 3, "jobs.lever.co": 100000}), async p => {
+  await loaded(p); await sleep(500); must(await p.run(`!document.querySelector("#update .sites")`), "a note from nothing: " + await p.run(`document.querySelector("#update").innerText`));
 });
 
 const openEdit = async (p, key) => { // Settings, then Edit next to the routine

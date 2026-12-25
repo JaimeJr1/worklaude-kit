@@ -567,17 +567,17 @@ function sitesNoWait(r){ // the last search was blocked and that is settled sinc
 }
 const blockedShortlist = () => routines.find(r => sitesAsk(r) || (isShortlist(r) && sitesWithout() && (sitesResult(r) || {}).at)) || null; // the one the note on top of the page is about
 // What Claude is asked to add. Its card takes exact addresses only, no "*." (seen on a real account), so these are the ones the
-// scanner and the routine read. Every Workday employer has an address of its own: those need JOB_SITES, by hand.
-const SITES_ASK = ["boards-api.greenhouse.io", "job-boards.greenhouse.io", "boards.greenhouse.io", "job-boards.eu.greenhouse.io", "api.lever.co", "api.eu.lever.co", "jobs.lever.co", "jobs.eu.lever.co", "api.ashbyhq.com", "jobs.ashbyhq.com", "api.smartrecruiters.com", "jobs.smartrecruiters.com", "apply.workable.com", "ats.rippling.com"];
+// scanner and the routine read most. Every Workday employer has an address of its own: the scanner names the ones that person's jobs are on (sitesMore below), or JOB_SITES by hand.
+const SITES_ASK = ["boards-api.greenhouse.io", "job-boards.greenhouse.io", "boards.greenhouse.io", "job-boards.eu.greenhouse.io", "api.lever.co", "api.eu.lever.co", "jobs.lever.co", "jobs.eu.lever.co", "api.ashbyhq.com", "jobs.ashbyhq.com", "jobs.smartrecruiters.com", "apply.workable.com", "jobs.workable.com", "ats.rippling.com", "www.amazon.jobs", "lifeattiktok.com", "api.lifeattiktok.com", "jobs.apple.com"];
 const SITES_MSG = `Please let my Workamigo job search open job sites from this cloud environment. Change this environment, not a new one, and show me one change with all of these so I can accept it:
 - Network access: Limited, with these ${SITES_ASK.length} exact addresses added to its Allowed domains: ${SITES_ASK.join(", ")}
 - Keep everything it already has: its other domains, package managers, variables, secrets and setup script.
 Never choose Full. If it already has Full access or already allows all of these (a wildcard such as *.lever.co counts), change nothing and tell me so.
 Then always test it, also when nothing had to change (if I accepted a change, wait a minute first). Run: for u in https://boards-api.greenhouse.io/v1/boards/stripe "https://api.lever.co/v0/postings/palantir?mode=json&limit=1" https://api.ashbyhq.com/posting-api/job-board/ashby; do curl -s -o /dev/null -w "%{http_code} " "$u"; done
 If it prints 200 three times, end with: Job sites are open. Go back to Workamigo and press Done. If not, tell me which address doesn't open yet. Do nothing else.`;
-function sitesUrl(r){ // claude.ai with that message written, in the environment this routine runs in; "" while that isn't known
-  const env = sitesEnv.get(r.key);
-  return ENV_ID.test(env || "") ? `https://claude.ai/code?environment=${env}&prompt=${encodeURIComponent(SITES_MSG).replace(/'/g, "%27")}` : "";
+function sitesUrl(r, msg = SITES_MSG){ // claude.ai with that message written, in the environment this routine runs in; "" while that isn't known (or the app would refuse a link this long)
+  const env = sitesEnv.get(r.key), u = `https://claude.ai/code?environment=${env}&prompt=${encodeURIComponent(msg).replace(/'/g, "%27")}`;
+  return ENV_ID.test(env || "") && u.length <= 4000 ? u : "";
 }
 async function findSitesEnv(r){ // asked in Claude each time: the person may have moved the routine to another environment
   if (sitesEnv.has(r.key) || !canChat() || access !== "granted" || !trigOf(r)) return;
@@ -587,6 +587,7 @@ async function findSitesEnv(r){ // asked in Claude each time: the person may hav
   sitesEnv.set(r.key, ENV_ID.test(env) ? env : "none"); render();
 }
 const sitesWait = r => sitesEnv.get(r.key) === "busy" || (!sitesEnv.has(r.key) && canChat() && (access === null || access === "granted")); // its environment is being looked up, or will be in a moment
+const grp = (id, name, html) => `<details class="grp" data-grp="${id}"${openGrp.has(id) ? " open" : ""}><summary><b>${name}</b></summary><div class="grpbody">${html}</div></details>`;
 const sitesList = (l = SITES_ASK) => `<p class="said">${l.join("<br>")}</p>`;
 function sitesByHand(r){
   return `<ol class="steps"><li>Press <b>Open the routine</b>. On its page, open the menu next to its name and choose <b>Edit</b>.</li>
@@ -602,7 +603,7 @@ function sitesNoteHtml(r, brief){ // brief: there are jobs to pick under it, so 
   if (!ask) return `<div class="note"><p><b>Your searches can't open job sites.</b> You chose to search without them, so they find fewer jobs and more of those are closed.</p>${said}
     <div class="links"><button type="button" class="btn" data-act="sitesask" data-key="${key}"${off}>Allow job sites</button></div></div>`;
   if (ask && !sitesEnv.has(r.key)) setTimeout(() => findSitesEnv(r), 0);
-  const url = sitesUrl(r), wait = sitesWait(r), go = canChat() ? "Done, find jobs" : "Done", grp = (id, name, html) => `<details class="grp" data-grp="${id}"${openGrp.has(id) ? " open" : ""}><summary><b>${name}</b></summary><div class="grpbody">${html}</div></details>`;
+  const url = sitesUrl(r), wait = sitesWait(r), go = canChat() ? "Done, find jobs" : "Done";
   const top = ask === "first" ? `<b>One thing before the first search: let Claude open job sites.</b> Claude's cloud blocks them until you allow them, and a search without them finds mostly closed jobs.`
     : sitesOkAt(r) ? `<b>Job sites are still blocked.</b> The search looked first and stopped, so it used very little. Allow them, then search again:`
     : `<b>Let your job shortlist open job sites.</b> Claude's cloud blocks them until you allow them, so the last search ${(sitesResult(r) || {}).none ? "brought no new jobs" : "couldn't check its jobs"}. The next one waits until you do. It takes about a minute, once:`;
@@ -617,6 +618,55 @@ function sitesNoteHtml(r, brief){ // brief: there are jobs to pick under it, so 
     ${steps}${said}
     ${buttons}
     ${url || wait ? grp("sites-list", `The ${n} addresses`, sitesList()) + grp("sites-hand", "Do it by hand instead (this also allows Workday and more)", sitesByHand(r)) : grp("sites-list", `The ${JOB_SITES.length} job sites`, sitesList(JOB_SITES))}</div>`;
+}
+// Job sites that THIS person's jobs were on and the cloud refused: the scanner names them (its line "- SITES TO ALLOW:") and the routine
+// copies them into the result as "sites": {host: how many jobs}. That is text from a run that read strangers' pages, so only a host that
+// is on SITES_BY or SITES_ONE (the same lists the scanner holds) and a whole number of jobs from 1 to 9999 are believed, at most 12 hosts.
+const SITES_BY = ["greenhouse.io", "lever.co", "ashbyhq.com", "myworkdayjobs.com", "myworkdaysite.com", "smartrecruiters.com", "workable.com", "jobvite.com", "icims.com", "recruitee.com", "teamtailor.com", "personio.de", "personio.com", "bamboohr.com", "breezy.hr", "applytojob.com", "rippling.com", "successfactors.com", "successfactors.eu", "oraclecloud.com", "eightfold.ai"];
+const SITES_ONE = ["www.amazon.jobs", "amazon.jobs", "jobs.apple.com", "lifeattiktok.com", "api.lifeattiktok.com", "jobs.bytedance.com", "recruiting.paylocity.com", "recruiting.ultipro.com", "recruiting2.ultipro.com", "workforcenow.adp.com", "app.dover.io", "apply.careers.microsoft.com", "careers.skyworksinc.com", "lucidmotors.com", "seagatecareers.com", "careers.nintendo.com", "ursamajor.com", "www.equipmentshare.com"];
+const SITES_NEVER = ["api.smartrecruiters.com", "www.metacareers.com", "careers.formlabs.com", "bmo.wd3.myworkdayjobs.com"]; // their robots.txt or a past test says no
+const sitesHostOk = h => typeof h === "string" && h.length <= 100 && !SITES_NEVER.includes(h) && /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(h) && !h.includes("..") && (SITES_ONE.includes(h) || SITES_BY.some(d => h.endsWith("." + d)));
+function sitesSeen(x){ // [[host, jobs]], most jobs first; anything that isn't believed is left out without an error
+  if (!x || typeof x !== "object" || Array.isArray(x)) return [];
+  const out = [];
+  for (const h of Object.keys(x).slice(0, 200)){ const n = x[h]; if (sitesHostOk(h) && typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 9999) out.push([h, n]); }
+  return out.sort((a, b) => b[1] - a[1]).slice(0, 12);
+}
+const sitesSet = k => { try { const v = JSON.parse(lsGet(k) || "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } }; // host -> when
+function sitesMore(r){ // the suggestion for this shortlist: null, or {list: [[host, jobs]], jobs, still: some of them were allowed already and the search still met them}
+  if (!isShortlist(r) || sitesAsk(r) || (sitesResult(r) || {}).at) return null; // the card for blocked job sites comes first; never both
+  const f = latestFor(r.key), e = f && entries.get(f.id);
+  if (!e || e.error || e.blocked === true) return null;
+  const at = fileTime(f, e), no = sitesSet("sitesno:" + r.key), asked = sitesSet("sitesasked:" + r.key);
+  const list = sitesSeen(e.sites).filter(([h]) => !Object.hasOwn(no, h) && !(Object.hasOwn(asked, h) && at <= Number(asked[h]))); // not now; asked for, and nothing newer yet
+  return list.length ? {list, jobs: list.reduce((s, x) => s + x[1], 0), still: list.some(([h]) => Object.hasOwn(asked, h))} : null;
+}
+const suggestedShortlist = () => (blockedShortlist() ? null : routines.find(r => sitesMore(r)) || null);
+function sitesMoreMsg(hosts){ // like SITES_MSG, for exactly these hosts; the test tells the cloud's own refusal (curl says "CONNECT tunnel failed") from a site's 403 or 429, which the site answers itself
+  return `Please let my Workamigo job search open more job sites from this cloud environment. Change this environment, not a new one, and show me one change with all of these so I can accept it:
+- Network access: Limited, with these ${hosts.length} exact addresses added to its Allowed domains: ${hosts.join(", ")}
+- Keep everything it already has: its other domains, package managers, variables, secrets and setup script.
+Never choose Full. If it already has Full access or already allows all of these (a wildcard such as *.lever.co counts), change nothing and tell me so.
+Then always test it, also when nothing had to change (if I accepted a change, wait a minute first). Run: for h in ${hosts.join(" ")}; do echo "$h $(curl -sS -o /dev/null -m 20 -w "%{http_connect}" "https://$h/" 2>/dev/null)"; done
+The number is the answer of this environment's network, not of the site: 200 means the address is open (the site itself may still answer 403 or 429 to a script, and that is fine), 403 (curl also says "CONNECT tunnel failed") means this environment still refuses it.
+If every line says 200, end with: Job sites are open. Go back to Workamigo. If some say 403, tell me which address doesn't open yet. Do nothing else.`;
+}
+function sitesMoreHtml(r){
+  const m = sitesMore(r); if (!m) return "";
+  const key = esc(r.key), n = m.list.length, hosts = m.list.map(x => x[0]), url = sitesUrl(r, sitesMoreMsg(hosts)), wait = sitesWait(r);
+  if (!sitesEnv.has(r.key)) setTimeout(() => findSitesEnv(r), 0);
+  const word = plural(n, "site"), jobs = plural(m.jobs, "job");
+  const go = url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener" data-act="sitesmore" data-key="${key}">Allow ${n === 1 ? "this site" : "these " + word}</a>` : wait ? `<button type="button" class="btn primary" disabled>Allow ${n === 1 ? "this site" : "these " + word}</button>` : r.url ? claudeLink(r.url, "Open the routine", "btn primary") : "";
+  return `<div class="note sites more"><p><b>${m.still ? `${jobs} ${m.jobs === 1 ? "is" : "are"} still on ${word} Claude can't open.` : `${jobs} ${m.jobs === 1 ? "is" : "are"} on ${word} Claude can't open yet.`}</b> Allow ${n === 1 ? "it" : "them"} and your next search can check ${m.jobs === 1 ? "it" : "them"}. Nothing changes for this list.</p>
+    <div class="links">${go}<button type="button" class="textbtn" data-act="sitesnot" data-key="${key}">Not now</button></div>
+    ${grp("sites-more", "The sites and how to allow them by hand", `<p class="said">${m.list.map(([h, c]) => `${esc(h)} · ${plural(c, "job")}`).join("<br>")}</p><p>Press <b>Allow these</b> and send the message in Claude, then accept its card. Or by hand:</p>${sitesByHand(r)}`)}</div>`;
+}
+function sitesMoreSay(key, how){ // "go": they were sent to Claude; "not": not now. Both are remembered per host, so only a new host brings it back
+  const r = routines.find(x => x.key === key), m = r && sitesMore(r); if (!m) return;
+  const k = (how === "go" ? "sitesasked:" : "sitesno:") + key, f = latestFor(key), e = f && entries.get(f.id), was = sitesSet(k), now = Math.max(Date.now(), (f && e ? fileTime(f, e) : 0) + 1);
+  for (const [h] of m.list) was[h] = now;
+  lsSet(k, JSON.stringify(Object.fromEntries(Object.entries(was).sort((a, b) => b[1] - a[1]).slice(0, 100))));
+  render();
 }
 // What the person said about job sites. "allowed": they accepted the change. "without": search anyway; kept as a saved answer,
 // because the routine has to know it too. "ask": back to the question. true: it is kept.
@@ -3667,11 +3717,11 @@ function renderUpdate(){
   const box = $("update"), later = kitNew ? Number(lsGet("kitlater:" + kitNew.version) || 0) : 0;
   const show = !!kitNew && setupMode() !== "wizard" && Date.now() - later > 3*864e5;
   const upg = lsGet("upgnote") === "1" && setupMode() !== "wizard";
-  const blocked = setupMode() !== "wizard" ? blockedShortlist() : null;
+  const blocked = setupMode() !== "wizard" ? blockedShortlist() : null, more = setupMode() !== "wizard" && !blocked ? suggestedShortlist() : null; // the suggestion takes the card's place, never beside it
   const oldNote = oldNoteHtml();
   const quick = canChat() && access === "granted" && updGot !== "failed"; // full access on: the app saves the new page in Downloads itself
-  box.hidden = !show && !upg && !blocked && !oldNote;
-  setHtml(box, oldNote + (blocked ? sitesNoteHtml(blocked, toPick.split(" ").includes(blocked.key)) : "") + (upg ? `<div class="note"><p><b>Your job shortlist got better.</b> From its next run it lists jobs only from the companies' own job sites, and every job is checked to be still open. Your answers stay as they were.</p>
+  box.hidden = !show && !upg && !blocked && !more && !oldNote;
+  setHtml(box, oldNote + (blocked ? sitesNoteHtml(blocked, toPick.split(" ").includes(blocked.key)) : more ? sitesMoreHtml(more) : "") + (upg ? `<div class="note"><p><b>Your job shortlist got better.</b> From its next run it lists jobs only from the companies' own job sites, and every job is checked to be still open. Your answers stay as they were.</p>
     <div class="links"><button type="button" class="textbtn" data-act="upgnoteok">OK</button></div></div>` : "") + (show ? `<div class="note"><p><b>A new version of ${APP_NAME} is out.</b>${kitNew.what ? " " + esc(kitNew.what) : ""}</p>
     ${quick ? `<p>Updating takes about a minute and keeps everything you've set up: routines, answers, your Drive folder, Chrome.</p>
     <ol class="steps"><li>Press <b>Get the update</b>. It saves the new <b>workamigo.html</b> in your Downloads folder and copies the message for Claude.</li>
@@ -6319,6 +6369,8 @@ document.addEventListener("click", async ev => {
     if (act === "sitesdone") return sitesGo(key, "allowed");
     if (act === "siteswithout") return sitesGo(key, "without");
     if (act === "sitesask") return sitesGo(key, "ask");
+    if (act === "sitesmore") return void setTimeout(() => sitesMoreSay(key, "go"), 0); // after the link has opened: a page drawn again in the click would lose it
+    if (act === "sitesnot") return sitesMoreSay(key, "not");
     if (act === "copysites"){ // the list is shown instead when the clipboard isn't allowed
       try { await navigator.clipboard.writeText(JOB_SITES.join("\n")); sitesCopied = "ok"; setTimeout(() => { if (sitesCopied === "ok"){ sitesCopied = ""; render(); } }, 2500); }
       catch { sitesCopied = "failed"; }

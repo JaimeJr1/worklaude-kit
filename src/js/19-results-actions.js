@@ -345,6 +345,8 @@ document.addEventListener("click", async ev => {
     if (act === "sitesdone") return sitesGo(key, "allowed");
     if (act === "siteswithout") return sitesGo(key, "without");
     if (act === "sitesask") return sitesGo(key, "ask");
+    if (act === "sitesmore") return void setTimeout(() => sitesMoreSay(key, "go"), 0); // after the link has opened: a page drawn again in the click would lose it
+    if (act === "sitesnot") return sitesMoreSay(key, "not");
     if (act === "copysites"){ // the list is shown instead when the clipboard isn't allowed
       try { await navigator.clipboard.writeText(JOB_SITES.join("\n")); sitesCopied = "ok"; setTimeout(() => { if (sitesCopied === "ok"){ sitesCopied = ""; render(); } }, 2500); }
       catch { sitesCopied = "failed"; }

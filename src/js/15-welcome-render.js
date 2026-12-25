@@ -140,11 +140,11 @@ function renderUpdate(){
   const box = $("update"), later = kitNew ? Number(lsGet("kitlater:" + kitNew.version) || 0) : 0;
   const show = !!kitNew && setupMode() !== "wizard" && Date.now() - later > 3*864e5;
   const upg = lsGet("upgnote") === "1" && setupMode() !== "wizard";
-  const blocked = setupMode() !== "wizard" ? blockedShortlist() : null;
+  const blocked = setupMode() !== "wizard" ? blockedShortlist() : null, more = setupMode() !== "wizard" && !blocked ? suggestedShortlist() : null; // the suggestion takes the card's place, never beside it
   const oldNote = oldNoteHtml();
   const quick = canChat() && access === "granted" && updGot !== "failed"; // full access on: the app saves the new page in Downloads itself
-  box.hidden = !show && !upg && !blocked && !oldNote;
-  setHtml(box, oldNote + (blocked ? sitesNoteHtml(blocked, toPick.split(" ").includes(blocked.key)) : "") + (upg ? `<div class="note"><p><b>Your job shortlist got better.</b> From its next run it lists jobs only from the companies' own job sites, and every job is checked to be still open. Your answers stay as they were.</p>
+  box.hidden = !show && !upg && !blocked && !more && !oldNote;
+  setHtml(box, oldNote + (blocked ? sitesNoteHtml(blocked, toPick.split(" ").includes(blocked.key)) : more ? sitesMoreHtml(more) : "") + (upg ? `<div class="note"><p><b>Your job shortlist got better.</b> From its next run it lists jobs only from the companies' own job sites, and every job is checked to be still open. Your answers stay as they were.</p>
     <div class="links"><button type="button" class="textbtn" data-act="upgnoteok">OK</button></div></div>` : "") + (show ? `<div class="note"><p><b>A new version of ${APP_NAME} is out.</b>${kitNew.what ? " " + esc(kitNew.what) : ""}</p>
     ${quick ? `<p>Updating takes about a minute and keeps everything you've set up: routines, answers, your Drive folder, Chrome.</p>
     <ol class="steps"><li>Press <b>Get the update</b>. It saves the new <b>workamigo.html</b> in your Downloads folder and copies the message for Claude.</li>

@@ -217,6 +217,13 @@ await check("job sites were blocked: one press after allowing them starts a sear
   await a.press("#update a.btn.primary"); await a.until("the page of Claude", async () => pc.log().some(l => String(l.openExternal).startsWith("https://claude.ai/code?environment=env_test01&prompt=")));
   await a.press('#update [data-act="sitesdone"]'); await a.until("one search", async () => pc.calls().filter(c => c.kind === "run").length === 1); await a.until("the steps are gone", `!document.querySelector('#update [data-act="sitesdone"]')`);
 });
+await check("job sites that its jobs are on: one small note, Allow these opens Claude with exactly those hosts, nothing else is opened or started", {...used(), drive: used().drive.map(f => f.id === "r-job-shortlist1" ? {...f, text: JSON.stringify({...JSON.parse(f.text), sites: {"nvidia.wd5.myworkdayjobs.com": 7, "www.amazon.jobs": 4, "evil.com": 9}})} : f)}, async (a, pc) => {
+  await loaded(a); await go(a, "jobs:job-shortlist"); await a.until("the note", `document.querySelector("#update .sites.more a.btn.primary[href*='environment=env_test01']")`, 30000);
+  must(await a.run(`!document.querySelector('#update [data-act="sitesdone"]') && /11 jobs are on 2 sites/.test(document.querySelector("#update .sites.more").innerText)`), "the note: " + await a.run(`document.querySelector("#update").innerText`));
+  if (process.env.WL_MORE_SHOT) await a.shot(process.env.WL_MORE_SHOT);
+  await a.press("#update .sites.more a.btn.primary"); await a.until("the page of Claude", async () => pc.log().some(l => { const u = String(l.openExternal); return u.startsWith("https://claude.ai/code?environment=env_test01&prompt=") && decodeURIComponent(u).includes("nvidia.wd5.myworkdayjobs.com, www.amazon.jobs") && !u.includes("evil"); }));
+  await a.until("the note rests", `!document.querySelector("#update .sites")`); must(pc.log().filter(l => l.openExternal).length === 1 && !pc.calls().some(c => c.kind === "run"), "something else was opened or started");
+});
 await check("refuses what the page never needs", used(), async (a, pc) => {
   await loaded(a); fs.writeFileSync(pc.p("home/secret.txt"), "x"); const H = JSON.stringify(pc.p("home")), sep = win ? "\\\\" : "/";
   const claudeRun = args => `new Promise((ok, no) => { const c = desk.childProcess.spawn("claude", ${JSON.stringify(args)}); c.on("error", no); c.on("close", ok); })`;
