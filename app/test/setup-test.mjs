@@ -1,7 +1,7 @@
 // Tests for app/lib/setup.mjs (installing Claude Code, signing in, Drive, the notification) with the stand-in for Claude
 // Code and a stand-in installer. Nothing real is started: no installer, no sign-in, no terminal window. node app/test/setup-test.mjs
 import cp from "node:child_process"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import {fileURLToPath} from "node:url";
-import {createSetup, installCommand, terminalScript, CONNECTORS} from "../lib/setup.mjs";
+import {createSetup, createAlerts, installCommand, terminalScript, CONNECTORS} from "../lib/setup.mjs";
 
 const FAKE = fileURLToPath(new URL("./fake-claude.mjs", import.meta.url)), win = process.platform === "win32";
 const nap = ms => new Promise(r => setTimeout(r, ms));
@@ -268,6 +268,42 @@ if (!win){
   const errs = []; for (const a of bad) errs.push(await caught(s.notify(...a)));
   ok(errs.every(e => e && e.code === "not_allowed") && w.notes.length === 3, "anything else is refused, and nothing is shown (" + bad.length + " tries)");
   const f = w.use({notify: async () => { throw new Error("no"); }}); ok((await f.notify("found", 2)) === false, "a notification that can't be shown: false, no error");
+}
+
+// ---- the "needs you" notification
+{
+  const w = world(); const kinds = []; const s = w.use({notify: async (m, k) => { w.notes.push(m); kinds.push(k); }, noteMs: 60000, needsMs: 10000});
+  ok((await s.notify("needs", 1)) === true && w.notes[0].title === "Claude needs you" && w.notes[0].body === "1 job needs you. Open the app to see it." && kinds[0] === "needs", "needs 1: fixed text, kind passed on");
+  const w2 = world(); const s2 = w2.use({noteMs: 60000, needsMs: 0});
+  await s2.notify("needs", 3); await s2.notify("needs", 99);
+  ok(w2.notes[0].body === "3 jobs need you. Open the app to see them." && w2.notes[1].body === "99 jobs need you. Open the app to see them.", "needs 3 and 99: fixed text, plural");
+  const bad = [["needs", 0], ["needs", 100], ["needs", 1.5], ["needs", -0], ["needs", -1], ["needs", "2"], ["needs", NaN], ["needs", Infinity], ["needs", null], ["needs"], ["NEEDS", 2], ["need", 2], ["found ", 2], ["needs", 2, "Claude needs you: evil"], ["found", 1, "x"]];
+  const w3 = world(); const s3 = w3.use(); const errs = []; for (const a of bad) errs.push(await caught(s3.notify(...a)));
+  ok(errs.every(e => e && e.code === "not_allowed") && w3.notes.length === 0, "needs: 0, 100, 1.5, -0, \"2\", NaN, other kinds and extra arguments are refused (" + bad.length + " tries)");
+  const w4 = world(); const s4 = w4.use({noteMs: 60000, needsMs: 60000});
+  ok((await s4.notify("found", 2)) === true && (await s4.notify("needs", 2)) === true && w4.notes.length === 2, "found and needs: neither swallows the other");
+  ok((await s4.notify("found", 2)) === false && (await s4.notify("needs", 2)) === false && w4.notes.length === 2, "each kind keeps its own limit");
+  const w5 = world(); const s5 = w5.use({noteMs: 60000, needsMs: 300});
+  await s5.notify("needs", 1); ok((await s5.notify("needs", 1)) === false, "needs: a second one at once is skipped"); await nap(350);
+  ok((await s5.notify("needs", 1)) === true && w5.notes.length === 2, "needs: shown again after its own, short limit");
+  const w6 = world(); let skip = true; const s6 = w6.use({notify: async m => { w6.notes.push(m); return skip ? false : undefined; }, noteMs: 60000, needsMs: 60000});
+  ok((await s6.notify("needs", 1)) === false, "a skipped alert answers false"); skip = false;
+  ok((await s6.notify("needs", 1)) === true, "a skipped alert doesn't use up the limit");
+  const f = w.use({notify: async () => { throw new Error("no"); }, needsMs: 0}); ok((await f.notify("needs", 2)) === false, "needs that can't be shown: false, no error");
+}
+// the alert: shown when the window isn't being looked at, plus a signal that needs no notifications
+{
+  const mk = o => { const e = {shown: [], flash: 0, bounce: 0, logs: []}; e.fn = createAlerts({show: async (m, n) => { if (o.showFails) throw new Error("denied"); e.shown.push([m.body, n]); }, focused: () => !!o.focused, flash: () => { if (o.flashFails) throw new Error("x"); e.flash++; }, bounce: () => { if (o.bounceFails) throw new Error("x"); e.bounce++; }, platform: o.platform || "darwin", log: l => e.logs.push(l)}); return e; };
+  const m = {title: "t", body: "b"};
+  let e = mk({focused: true}); ok((await e.fn(m, "needs")) === false && !e.shown.length && !e.flash && !e.bounce, "needs: nothing when the window is visible and focused");
+  e = mk({focused: true}); ok((await e.fn(m, "found")) === true && e.shown.length === 1 && !e.bounce && !e.flash, "found: shown even when focused, and never a signal");
+  e = mk({platform: "darwin"}); ok((await e.fn(m, "needs")) === true && e.shown[0][1] === true && e.bounce === 1 && e.flash === 0, "Mac: notification and one bounce");
+  e = mk({platform: "win32"}); ok((await e.fn(m, "needs")) === true && e.shown.length === 1 && e.flash === 1 && e.bounce === 0, "Windows: notification and the taskbar flash");
+  e = mk({platform: "linux"}); ok((await e.fn(m, "needs")) === true && e.shown.length === 1 && !e.flash && !e.bounce, "Linux: notification only");
+  e = mk({platform: "darwin", showFails: true}); ok((await e.fn(m, "needs")) === true && e.bounce === 1 && e.logs.length === 1, "the notification fails: the bounce still happens, and it is logged");
+  e = mk({platform: "win32", flashFails: true}); ok((await e.fn(m, "needs")) === true && e.shown.length === 1, "the flash fails: the notification stays");
+  e = mk({platform: "win32", flashFails: true, showFails: true}); ok((await e.fn(m, "needs")) === false, "both fail: false, no error");
+  e = mk({showFails: true}); ok(!!(await caught(e.fn(m, "found"))), "found: a failure still goes to the caller (which answers false)");
 }
 
 {

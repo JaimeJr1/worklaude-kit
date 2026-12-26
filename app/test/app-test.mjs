@@ -256,4 +256,29 @@ for (const [name, n] of [["Keep going: the app stays until the form is done, the
     must(pc.log().some(l => l.closing === 1), "it didn't ask"); must(n ? ms < 5500 : ms > 5500, `closed after ${ms} ms`);
   });
 
+await check("A job needs you: a notification and a signal, a click opens the list", {...used()}, async (a, pc) => {
+  await a.until("the host", `window.wlHost && wlHost.onOpenNeeds`);
+  const notes = () => pc.log().filter(l => l.notify), signals = () => pc.log().filter(l => l.signal), want = process.platform === "win32" ? "flash" : process.platform === "darwin" ? "bounce" : null;
+  const says = js => a.run(`(async () => { try { return String(await (${js})); } catch (e){ return "refused:" + e.code; } })()`);
+  must(await says(`wlHost.notify("needs", 0)`) === "refused:not_allowed" && await says(`wlHost.notify("needs", 100)`) === "refused:not_allowed" && await says(`wlHost.notify("needs", "2")`) === "refused:not_allowed" && await says(`wlHost.notify("needs", 2, "evil")`) === "refused:not_allowed" && await says(`wlHost.notify("bogus", 2)`) === "refused:not_allowed", "a refused call was allowed");
+  must(!notes().length && !signals().length, "a refused call showed something");
+  must(await says(`wlHost.notify("found", 2)`) === "true" && notes().length === 1 && !signals().length, "found: not shown, or it made a signal");
+  must(await says(`wlHost.notify("needs", 3)`) === "true", "needs: swallowed by found"); await sleep(300);
+  must(notes().length === 2 && notes()[1].notify === "3 jobs need you. Open the app to see them.", "the text: " + JSON.stringify(notes()));
+  must(signals().length === (want ? 1 : 0) && (!want || signals()[0].signal === want), "the signal: " + JSON.stringify(signals()));
+  must(await says(`wlHost.notify("needs", 1)`) === "false" && notes().length === 2, "a second one within 10 s was shown");
+  // a person who is looking at the window gets nothing
+  a.child.send("focus"); await sleep(300);
+  must(await says(`wlHost.notify("needs", 2)`) === "false" && notes().length === 2, "shown to someone who is looking");
+  a.child.send("blur"); await sleep(300);
+  // a click on the alert: the page hears it, the latest listener wins
+  await a.run(`window.__a = 0; window.__b = 0; wlHost.onOpenNeeds(() => { window.__a++; })`);
+  a.child.send("click-needs"); await a.until("the click", `window.__a === 1`);
+  await a.run(`wlHost.onOpenNeeds(function () { window.__b++; if (arguments.length) window.__b = 99; })`);
+  a.child.send("click-needs"); await a.until("the click", `window.__b === 1`); must(await a.run(`window.__a`) === 1, "the old listener still heard it");
+  // on Windows the same click also arrives by the notification centre's own route: that counts once, but a later one still works
+  a.child.send("click-needs"); await a.until("the click", `window.__b === 2`); a.child.send("activation"); await sleep(500); must(await a.run(`window.__b`) === 2, "one click counted twice");
+  await sleep(2200); a.child.send("activation"); await a.until("a click after the alert was gone", `window.__b === 3`);
+});
+
 console.log(bad ? `\n${bad} failed` : "\nall passed"); process.exit(bad ? 1 : 0);
