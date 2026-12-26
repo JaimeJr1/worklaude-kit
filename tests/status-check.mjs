@@ -27,11 +27,11 @@ const same = (a, b, msg) => must(JSON.stringify(a) === JSON.stringify(b), `${msg
 const PIECES = ["const DONE_STATUS = ", "function numsIn(kind, id){", "const saveNums = ", "function fillState(id){", "const doneFor = ",
   "const stoppedRun = ", "const resultsOf = ", "const HOLD_FOR = ", "function openJobs(id, items){", "function openList(key){", "const pausedHere = ", "let pauseBusy = ", "async function syncPause(){",
   "const skipWait = ", "function busyOn(id){", "function skipOpen(key){", "function skipDue(){", "function openNoteHtml(x){",
-  "const needsYou = ", "const FAIL_AGE = ", "const failOk = ", "const failedNow = ", "function needsModel(lists){", "function needsLine(m){", "const needsTitle = ", "function needCardHtml(m){",
+  "const calmStatus = ", "const needsYou = ", "const FAIL_AGE = ", "const failOk = ", "const failedNow = ", "function needsModel(lists){", "function needsLine(m){", "const needsTitle = ", "function needCardHtml(m){",
   "let lastStatus = ", "const plural = ", "const listed = ", "function waitingOn(today){", "function statusOf(today, coming, mine = 0){", "function statusHtml(st, here){",
   "function runLock(r, now = Date.now()){", "const lockNote = "];
 const LOGIC = ["const HOST = null; let fillPhase = '', access = 'granted', ccHere = 'ok', lastView = null; const APP_NAME = 'Workamigo';", ...PIECES.map(piece),
-  "return {needsModel, needsLine, needsTitle, needCardHtml, openJobs, openList, syncPause, skipOpen, skipDue, openNoteHtml, statusOf, statusHtml, runLock, lockNote, skipWait, set: o => { if ('fillPhase' in o) fillPhase = o.fillPhase; if ('access' in o) access = o.access; if ('ccHere' in o) ccHere = o.ccHere; if ('lastView' in o) lastView = o.lastView; }};"].join("\n");
+  "return {calmStatus, needsModel, needsLine, needsTitle, needCardHtml, openJobs, openList, syncPause, skipOpen, skipDue, openNoteHtml, statusOf, statusHtml, runLock, lockNote, skipWait, set: o => { if ('fillPhase' in o) fillPhase = o.fillPhase; if ('access' in o) access = o.access; if ('ccHere' in o) ccHere = o.ccHere; if ('lastView' in o) lastView = o.lastView; }};"].join("\n");
 
 const R = {key: "job-shortlist", name: "Daily job shortlist", action: "fill"}, NEWS = {key: "news", name: "Morning news"};
 const DAY = 864e5, t0 = Date.now();
@@ -54,7 +54,7 @@ function world({lists = [{id: "f1", items: jobs(6)}], fill = {}, applied = {}, r
     inLog: () => false, routines: [R, NEWS], isShortlist: r => !!r && r.action === "fill", canChat: () => true, findClaude: async () => "claude",
     remoteTrigger: async (bin, req) => { calls.push(req); if (fail) throw new Error("no answer"); return {}; },
     render: () => { draws.n++; }, esc: s => String(s).replace(/[&<>"]/g, c => "&#" + c.charCodeAt(0) + ";"), fmtWhen: t => "at " + t, fmtTime: t => "at " + t,
-    viewOf: x => ({r: x.r, listId: x.id || "", sid: "", items: x.items || []}), answerSent: () => false, jobGone: () => false,
+    viewOf: x => ({r: x.r, listId: x.id || "", sid: "", items: x.items || []}), answerSent: () => false, jobGone: () => false, logoHtml: c => `<span class="logo">${String(c).replace(/[<>]/g, "")[0]}</span>`, clip: (t, n) => String(t || "").slice(0, n),
     planOf: v => ({go: v.items.filter(it => it.status === "new" && !new Set(JSON.parse(lsGet("applied:" + v.listId) || "[]")).has(it.n)), swap: []}),
     RUN_GAP: 30*6e4, fileTime: f => Date.parse(f.createdTime),
   };
@@ -261,7 +261,7 @@ await check("The page draws the line on Today and on an open routine, from one p
   must(page.includes(`<div id="status" hidden></div>`), "no place for it on Today");
   const render = piece("function render(){");
   must(render.includes("skipDue();") && render.includes(`lastStatus = lastFetch && today.length ? statusOf(today, nexts, (w => w ? w.items.length + (w.ready ? 1 : 0) : 0)(waitingItems())) : null;`) && render.includes(`setHtml($("status"), statusHtml(lastStatus, ""));`), "render does not draw it");
-  must(piece("function detailHtml(x){").includes("${statusHtml(lastStatus, r.key)}"), "an open routine does not show it");
+  must(piece("function detailHtml(x){").includes("statusHtml(jobs && (needsNow.need.length || needsNow.fail.length) ? calmStatus(lastStatus) : lastStatus, r.key)"), "an open routine does not show it");
   must(page.includes(`ev.target.closest(".row,.status")`), "pressing the line opens nothing");
   must(page.includes(`if (act === "skipopen") return skipOpen(key);`), "the link does not use skipOpen");
   must(/\n\.status\{/.test(page) && /\n\.status \.sdot\{[^}]*border-radius:50%/.test(page), "no look for it");
@@ -315,6 +315,14 @@ await check("A company's name is text, never markup, in the card", () => {
   const bad = `<img src=x onerror="window.__hacked=1">`, {w, m} = model([need(1, {status: "review", company: bad}), need(2, {company: bad, failed: t0 - 1})]);
   const html = w.P.needCardHtml(m);
   must(!html.includes("<img") && html.includes("&#60;img"), "the card holds markup: " + html);
+});
+await check("While the card shows, the busy line is the small one and no longer repeats what waits", () => {
+  const w = world(), busy = {tone: "busy", key: "", text: "Claude is filling 2 applications in Chrome. Waiting for you meanwhile: 1 question to answer."};
+  const calm = w.P.calmStatus(busy), html = w.P.statusHtml(calm, "");
+  same(calm.text, "Claude is filling 2 applications in Chrome.", "the text");
+  must(html.includes('class="status busy quiet"') && !html.includes("Waiting for you"), html);
+  same(w.P.calmStatus({tone: "you", text: "x"}).quiet, undefined, "other lines stay as they are");
+  same(w.P.calmStatus(null), null, "no line");
 });
 await check("No em dashes in the new text", () => {
   const src = PIECES.slice(5).map(piece).join("\n") + piece("function runBarHtml(v){");

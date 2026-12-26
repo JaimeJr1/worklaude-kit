@@ -53,12 +53,6 @@ T.setView(v);
 const answered = () => [...T.numsIn("answered", L)];
 const bubbles = () => T.loadChat(L).map(m => m.text);
 
-const job = (n, company, extra) => ({n, company, role: "Intern", url: "https://example.com/job" + n, ...extra});
-const L = "list1", r = {key: "job-shortlist"};
-const items = [job(1, "Example Robotics"), job(2, "Made-up Cloud"), job(3, "Sample Motors")];
-const v = {listId: L, sid: "", items, r};
-T.setView(v);
-T.setApply(() => true);
 // --- 8. the system alert: told only where a status is written, collected, one for the count --------------------------
 {
   const sleep = ms => new Promise(r => setTimeout(r, ms)), told = [];
@@ -113,5 +107,5 @@ T.setApply(() => true);
     && /const put = \(it, s\) => \{[^]*?alertNew\(v, it, s\.status\);/.test(page) && /st\[n\] = s; lsSet\("fill:" \+ id, JSON\.stringify\(st\)\);\n\s+alertNew\(v, it, status\);/.test(page));
   T.setHost(null);
 }
-console.log(failed ? `\n${failed} check${failed === 1 ? "" : "s"} failed` : "\nAll answers-right-away checks passed");
+console.log(failed ? `\n${failed} check${failed === 1 ? "" : "s"} failed` : "\nAll alert checks passed");
 process.exit(failed ? 1 : 0);

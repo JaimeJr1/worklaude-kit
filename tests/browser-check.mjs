@@ -341,6 +341,66 @@ await check("job sites that its jobs are on: a result without a believable host 
   await loaded(p); await sleep(500); must(await p.run(`!document.querySelector("#update .sites")`), "a note from nothing: " + await p.run(`document.querySelector("#update").innerText`));
 });
 
+
+// The card on Jobs: what waits for you, and a job that stopped. The fill state is what Apply writes; the page is told to draw it.
+const LIST = "r-job-shortlist1", SHOTS = process.env.WL_SHOTS;
+const setFill = (p, o) => p.run(`lsSet("fill:${LIST}", ${JSON.stringify(JSON.stringify(o))}); render(); 1`);
+const CARD = `[...document.querySelectorAll("#detail .needs")].map(e => { const c = e.cloneNode(true); c.querySelectorAll(".logo").forEach(l => l.remove()); c.querySelectorAll("b,p,button").forEach(x => x.append(" ")); return c.textContent.replace(/\\s+/g, " ").trim(); })`;
+const shot = async (p, name) => { if (!SHOTS) return; for (const th of ["light", "dark"]){ await p.run(`(w => { if ((isDark() ? "dark" : "light") !== w) switchTheme(); })(${JSON.stringify(th)})`); await p.run(`(e => e && e.scrollIntoView({block: "center"}))(document.querySelector("#detail .needs"))`); await sleep(250); await p.shot(path.join(SHOTS, `${name}-${th}.png`)); } };
+const qs4 = [1, 2, 3, 4].map(i => ({q: "Reference " + i + ": name and phone?", file: false}));
+for (const [name, size] of [["a wide window", {width: 1300, height: 900}], ["a narrow window", {width: 420, height: 800}]]){
+  await check("the card on Jobs, in " + name + ": one job, several, a failed one, and nothing on Check and submit", used(), async p => {
+    await loaded(p); await sleep(300);
+    const w = size.width;
+    must(await p.run(`(l => !!l && l.getAttribute("role") === "status" && l.getAttribute("aria-live") === "polite" && l.textContent === "")(document.getElementById("live"))`), "no polite status region before anything waits");
+    await setFill(p, {2: {status: "review", at: Date.now()}});
+    must(JSON.stringify(await p.run(CARD)) === JSON.stringify(["1 job needs you Company 2: the form is filled in. Check it and press Submit See it"]), "the card says: " + JSON.stringify(await p.run(CARD)));
+    must(await p.run(`document.getElementById("live").textContent`) === "1 job needs you. Company 2: the form is filled in. Check it and press Submit", "the spoken line: " + await p.run(`document.getElementById("live").textContent`));
+    must(await p.run(`!document.querySelector("#detail .status.you")`), "the line under it says the same");
+    must(await p.run(`document.activeElement === document.body`), "something took focus");
+    await shot(p, `card-one-${w}`);
+    await p.run(`filling.set(${JSON.stringify(LIST)}, [3]); fillPhase = "fill"; render(); 1`);
+    must((await p.run(CARD)).length === 1 && await p.run(`!!document.querySelector("#detail .status.busy.quiet") && !/Waiting for you/.test(document.querySelector("#detail").innerText)`), "while Claude is on the next job: " + JSON.stringify(await p.run(CARD)));
+    await shot(p, `card-busy-${w}`);
+    await p.run(`filling.clear(); fillPhase = ""; render(); 1`);
+    await setFill(p, {2: {status: "review", at: Date.now()}, 3: {status: "question", questions: qs4, question: "q", at: Date.now()}, 4: {status: "signin", wait: "check", site: "Acme", rel: "packets/x", at: Date.now()}});
+    const several = (await p.run(CARD))[0]; must(/^3 jobs need you 1 form to check and submit, 4 questions to answer, 1 bot check to do yourself See them$/.test(several), "several: " + several);
+    await shot(p, `card-several-${w}`);
+    await p.press('#detail [data-act="seeneeds"]'); await p.until("Check and submit", `document.querySelector("main").dataset.page === "check"`);
+    must(await p.run(`document.querySelectorAll("#detail .joblist .job").length === 3 && !document.querySelector("#detail .needs")`), "Check and submit lists them all and has no card");
+    await setFill(p, {2: {status: "failed", note: "Its form wouldn't open.", at: Date.now() - 1000}});
+    await p.run(`openPage("jobs:job-shortlist")`); await sleep(150);
+    must((await p.run(CARD)).length === 1 && /^Claude couldn't finish Company 2 Its form wouldn't open\. See why OK$/.test((await p.run(CARD))[0]), "failed: " + JSON.stringify(await p.run(CARD)));
+    must(await p.run(`[...document.querySelectorAll("#detail .job")].some(r => /Company 2/.test(r.innerText) && /Not done/.test(r.innerText))`), "no Not done tag");
+    await shot(p, `card-failed-${w}`);
+    await p.press('#detail [data-act="seewhy"]'); await sleep(150);
+    must(await p.run(`document.querySelector("main").dataset.page === "jobs" && /Claude couldn't finish this one/.test(document.querySelector("main").innerText) && /Its form wouldn't open/.test(document.querySelector("main").innerText)`), "the reason isn't in the pane");
+    must(await p.run(`[...document.querySelectorAll("#detail .joblist .job")].some(r => /Company 2/.test(r.innerText))`), "the failed job left the list");
+    await p.press('#detail [data-act="failok"]'); await sleep(100);
+    must(!(await p.run(CARD)).length && await p.run(`!/Not done/.test(document.querySelector("#detail").innerText) && JSON.parse(localStorage.getItem("failok:${LIST}"))[2] > 0`), "OK didn't remove it, or didn't keep it");
+    await setFill(p, {2: {status: "failed", note: "x", at: Date.now() - 4 * 864e5}});
+    must(!(await p.run(CARD)).length, "a failure older than 3 days shows");
+    must(await p.run(`document.getElementById("live").textContent`) === "", "the spoken line is not cleared");
+  }, size);
+}
+await check("the card never runs a company's name as code, and a redraw keeps an answer being typed", used(), async p => {
+  await loaded(p); await sleep(300);
+  await setFill(p, {7: {status: "review", at: Date.now()}});
+  must(await p.run(`!document.querySelector("#detail .needs img") && !window.__hacked && /onerror/.test(document.querySelector("#detail .needs").innerText)`), "the name is not shown as text: " + JSON.stringify(await p.run(CARD)));
+  await setFill(p, {7: {status: "review", at: Date.now()}, 6: {status: "question", questions: [{q: "Your phone number?", file: false}], question: "Your phone number?", at: Date.now()}});
+  await p.press('#detail [data-act="seeneeds"]'); await p.until("Check", `document.querySelector("main").dataset.page === "check"`);
+  await p.run(`sel = {id: ${JSON.stringify(LIST)}, n: 6}; render(); 1`);
+  await p.until("the box", `document.querySelector('textarea[data-draft^="ans:"]')`);
+  await p.type('textarea[data-draft^="ans:"]', "+1 555 0100"); await p.run(`(t => { t.setSelectionRange(3, 5); })(document.querySelector('textarea[data-draft^="ans:"]'))`);
+  await setFill(p, {7: {status: "review", at: Date.now()}, 6: {status: "question", questions: [{q: "Your phone number?", file: false}], question: "Your phone number?", at: Date.now()}, 5: {status: "review", at: Date.now()}});
+  const k = await p.run(`(t => ({same: document.activeElement === t, v: t.value, a: t.selectionStart, b: t.selectionEnd, live: document.getElementById("live").textContent}))(document.querySelector('textarea[data-draft^="ans:"]'))`);
+  must(k.same && k.v === "+1 555 0100" && k.a === 3 && k.b === 5 && /^3 jobs need you/.test(k.live), "the answer was disturbed: " + JSON.stringify(k));
+});
+await check("with no app around (no HOST) nothing is sent anywhere and nothing is wrong", used(), async p => {
+  await loaded(p); await setFill(p, {2: {status: "review", at: Date.now()}, 3: {status: "failed", note: "n", at: Date.now()}}); await sleep(1800);
+  must(await p.run(`typeof HOST !== "undefined" && HOST === null && typeof alertNew === "function" && (alertNew({listId: "x", r: {key: "k"}}, {n: 1}, "review"), alertSet.size === 0)`), "an alert was queued without an app");
+});
+
 const openEdit = async (p, key) => { // Settings, then Edit next to the routine
   await loaded(p);
   await p.run(`[...document.querySelectorAll('#nav [data-act="page"]')].find(b => b.dataset.key === "manage").click()`);

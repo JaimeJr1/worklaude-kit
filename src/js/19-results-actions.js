@@ -71,12 +71,13 @@ function detailHtml(x){
   const out = isOutreachRoutine(r), title = out ? "Outreach" : !jobs ? esc(r.name) : n ? `${plural(n, "job")} for you` : busyOn(v.listId) ? `${plural(busyOn(v.listId), "job")} in progress` : v.items.length ? "No new jobs right now" : esc(v.headline);
   const sub = jobs ? [v.when && x.older ? `Found ${esc(v.when.replace(/^(Today|Tomorrow)/, w => w.toLowerCase()))}` : "", state, x.nextRun ? `Next search ${esc(fmtWhen(x.nextRun).replace(/^(Today|Tomorrow)/, w => w.toLowerCase()))}` : ""] : [out && outreachRows().length ? outreachSums() : "", briefNow && week ? esc(weekSpan(fileTime(v.f, v.e), r.tz)) : brief && v.f && sameLocalDay(fileTime(v.f, v.e), Date.now() - 864e5) ? `From yesterday ${fmtTime(fileTime(v.f, v.e))}` : v.when ? (out ? "Last run " + esc(v.when.replace(/^(Today|Tomorrow)/, w => w.toLowerCase())) : esc(v.when)) : "", state, x.nextRun && v.when ? `Next run ${esc(fmtWhen(x.nextRun).replace(/^(Today|Tomorrow)/, w => w.toLowerCase()))}` : ""];
   const fold = jobs && v.items.length > 0 && status !== "running"; // what the search looked through: at the end, for who wants it
-  const quiet = !jobs && lastStatus && lastStatus.key === r.key && lastStatus.tone !== "busy" || lastStatus && lastStatus.tone === "idle" || jobs && lastStatus && lastStatus.ready && lastStatus.key === r.key; // the title says it already
+  const quiet = !jobs && lastStatus && lastStatus.key === r.key && lastStatus.tone !== "busy" || lastStatus && lastStatus.tone === "idle" || jobs && lastStatus && lastStatus.ready && lastStatus.key === r.key || jobs && needsNow.need.length > 0 && lastStatus && lastStatus.tone === "you"; // the title says it already; so does the card
   return `<div class="pagehead"><div class="txt"><h1 class="title">${title}</h1><p>${sub.filter(Boolean).join(" · ")}</p></div>${more}</div>
     ${menuOpen ? menuHtml(v) : ""}
+    ${jobs && setupMode() !== "wizard" ? needCardHtml(needsNow) : ""}
     ${brief && !quiet ? statusHtml(lastStatus, r.key) : ""}
     ${jobs ? "" : `<p class="head${briefNow ? " bhead" : ""}">${esc(week && x.idle && !x.f ? "Your first review isn't in yet" : v.headline)}</p>`}
-    ${quiet || brief ? "" : `${statusHtml(lastStatus, r.key)}`}
+    ${quiet || brief ? "" : `${statusHtml(jobs && (needsNow.need.length || needsNow.fail.length) ? calmStatus(lastStatus) : lastStatus, r.key)}`}
     ${openNoteHtml(x)}
     ${coverHtml(cover)}
     ${out ? outreachPeopleHtml() : ""}
@@ -287,6 +288,9 @@ document.addEventListener("click", async ev => {
     if (act === "page") return openPage(key);
     if (act === "theme") return switchTheme();
     if (act === "pickjob") return pickJob(key, Number(b.dataset.n));
+    if (act === "seeneeds") return goCheck(needsNow.need[0]);
+    if (act === "seewhy") return seeWhy(key, Number(b.dataset.n), b.dataset.rk);
+    if (act === "failok") return failOkSet(key, Number(b.dataset.n));
     if (act === "runnow") return runNow(key);
     if (act === "savealso") return saveAlso();
     if (act === "resumesend") return tellResume(drafts.get("resume"));

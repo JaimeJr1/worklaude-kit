@@ -182,3 +182,14 @@ main:not([data-page=manage]):not([data-page=routine]) #greet{display:none}
 .check{background:var(--warn-bg);color:var(--warn)}
 .toast{border-radius:8px;top:auto;bottom:22px;font-size:16px}
 .toast .textbtn{font-size:16px}
+.needs{display:flex;align-items:center;gap:14px;background:var(--tint);border-radius:12px;padding:14px 16px}
+.needs+.needs{margin-top:10px}
+.needs .txt{flex:1;min-width:0}
+.needs .txt b{display:block;font:700 18px/1.25 var(--display);letter-spacing:-.01em}
+.needs .txt p{margin:2px 0 0;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.needs .cta{flex:none;background:var(--accent);color:var(--onaccent);border:0;cursor:pointer}
+.needs .ok{flex:none;background:none;border:0;color:var(--muted);font:500 15px var(--body);min-height:44px;padding:0 8px;cursor:pointer}
+.needs.bad{background:var(--card)}
+.needs.bad .cta{background:var(--btn);color:var(--onbtn)}
+.status.quiet{background:none;padding:4px 2px;font-size:14px;color:var(--muted)}
+@media (max-width:420px){.needs{flex-wrap:wrap}.needs .txt{flex-basis:calc(100% - 60px)}}

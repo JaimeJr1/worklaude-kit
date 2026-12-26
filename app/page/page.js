@@ -2597,12 +2597,13 @@ function statusOf(today, coming, mine = 0){ // mine: how many things the Waiting
   const next = coming.length ? coming.reduce((a, b) => a.next <= b.next ? a : b) : null;
   return {tone: "idle", key: "", text: (mine ? `Nothing is running. ${plural(mine, "thing")} ${mine === 1 ? "is" : "are"} under Waiting on you.` : "Nothing is running and nothing waits for you.") + (next ? ` Next: ${next.r.name}, ${fmtWhen(next.next)}.` : "")};
 }
+const calmStatus = st => st && st.tone === "busy" ? {...st, quiet: true, text: st.text.replace(/ Waiting for you meanwhile:.*$/, "")} : st; // while the card says what waits: what Claude is doing, small
 function statusHtml(st, here){ // here: the routine on screen. A line about another routine opens that one
   if (!st) return "";
   const mark = st.tone === "busy" ? `<span class="spin" aria-hidden="true"></span>` : `<i class="sdot" aria-hidden="true"></i>`;
-  if (st.page) return `<button type="button" class="status ${st.tone}" data-act="page" data-key="${esc(st.page)}">${mark}<span class="stxt">${esc(st.text)}</span><em class="chev" aria-hidden="true">›</em></button>`;
-  return st.key && st.key !== here ? `<button type="button" class="status ${st.tone}" data-open="${esc(st.key)}">${mark}<span class="stxt">${esc(st.text)}</span><em class="chev" aria-hidden="true">›</em></button>`
-    : `<p class="status ${st.tone}">${mark}<span class="stxt">${esc(st.text)}</span></p>`;
+  if (st.page) return `<button type="button" class="status ${st.tone}${st.quiet ? " quiet" : ""}" data-act="page" data-key="${esc(st.page)}">${mark}<span class="stxt">${esc(st.text)}</span><em class="chev" aria-hidden="true">›</em></button>`;
+  return st.key && st.key !== here ? `<button type="button" class="status ${st.tone}${st.quiet ? " quiet" : ""}" data-open="${esc(st.key)}">${mark}<span class="stxt">${esc(st.text)}</span><em class="chev" aria-hidden="true">›</em></button>`
+    : `<p class="status ${st.tone}${st.quiet ? " quiet" : ""}">${mark}<span class="stxt">${esc(st.text)}</span></p>`;
 }
 
 // --- one routine of each kind in Claude ------------------------------------------------------------------------------
@@ -3146,6 +3147,24 @@ function showTab(){ // a small window's menu scrolls sideways: the open tab come
   const n = nav.getBoundingClientRect(), r = t.getBoundingClientRect(), over = r.right - (n.right - 104), under = r.left - (n.left + 12);
   if (under < 0) nav.scrollLeft += under; else if (over > 0) nav.scrollLeft += Math.min(over, under);
 }
+// The card on Jobs and the system alert lead here. Nothing opens by itself: only a press does.
+function goCheck(at){ // Check and submit, with that job open
+  landed = true; statsView = null; menuOpen = false; formState = null; seenBubbles = null; allUpdates = false; current = null; page = "check"; sel = at ? {id: at.id, n: at.n} : null;
+  render(); window.scrollTo(0, 0); showTab();
+}
+function seeWhy(id, n, rk){ // the failed job, picked in Jobs: it stays where it is in the list
+  landed = true; statsView = null; menuOpen = false; formState = null; seenBubbles = null; allUpdates = false; page = "manage"; current = rk; sel = {id, n};
+  loadHistory(rk); render(); showTab();
+  const row = document.querySelector(".job.on"); if (row && row.scrollIntoView) row.scrollIntoView({block: "nearest"});
+}
+function failOkSet(id, n){ const o = failOk(id), s = fillState(id)[n]; o[n] = (s && s.at) || 0; lsSet("failok:" + id, JSON.stringify(o)); render(); }
+function openNeeds(){ // the person pressed the system alert: Check and submit, or the failed job in Jobs when that is all that was new
+  const a = lastAlert;
+  if (a && !a.check && a.failed) return seeWhy(a.failed.id, a.failed.n, a.failed.rk);
+  goCheck(needsNow.need[0]);
+}
+let saidNeeds = "";
+function sayNeeds(t){ if (t === saidNeeds) return; saidNeeds = t; const l = $("live"); if (l) l.textContent = t; } // the spoken line: it never takes focus or opens anything
 function openPage(key){ // a press in the menu
   const typed = $("nav").contains(document.activeElement);
   landed = true; // a press before the feed is in: the app no longer opens on the jobs by itself
@@ -3852,7 +3871,7 @@ function render(){
   renderSetup(mode);
   if (mode === "wizard"){
     current = null; statsView = null; page = ""; landed = false; showScreen(false); drawSide(""); drawDetail("", $("jobpane"));
-    document.querySelector("main").dataset.page = "setup";
+    document.querySelector("main").dataset.page = "setup"; sayNeeds("");
     renderManage(false); $("upwrap").hidden = true; $("status").hidden = true; appBadge(0); footer(); return;
   }
 
@@ -3902,6 +3921,7 @@ function render(){
   lastStatus = lastFetch && today.length ? statusOf(today, nexts, (w => w ? w.items.length + (w.ready ? 1 : 0) : 0)(waitingItems())) : null;
   $("status").hidden = !lastStatus || !!lastStatus.ready; setHtml($("status"), statusHtml(lastStatus, ""));
   const lists = today.filter(x => isShortlist(x.r)), waits = waitingOn(lists), pick = lists.filter(x => openToPick(viewOf(x))).map(x => x.r.key).join(" ");
+  needsNow = needsModel(lists); sayNeeds([needsTitle(needsNow), needsLine(needsNow), ...needsNow.fail.map(f => "Claude couldn't finish " + f.company)].filter(Boolean).join(". "));
   if (pick !== toPick){ toPick = pick; renderUpdate(); }
   for (const x of today){ const n = nexts.find(y => y.r === x.r); x.nextRun = n ? n.next : 0; }
   const others = today.filter(x => !isShortlist(x.r)).sort((a, b) => b.r.days.length - a.r.days.length || firstTime(a.r) - firstTime(b.r)); // in the menu: daily ones first, then by the hour
@@ -5576,6 +5596,7 @@ const needsYou = (v, it, done, no) => !done.has(it.n) && !no.has(it.n) && (it.st
 const FAIL_AGE = 3*864e5; // a job that failed longer ago than this is no longer news
 const failOk = id => { try { const o = JSON.parse(lsGet("failok:" + id) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; } }; // {job: when it failed}: OK was pressed for that failure
 const failedNow = (v, it, done, no) => !!it.failed && !done.has(it.n) && !no.has(it.n) && Date.now() - it.failed < FAIL_AGE && failOk(v.listId)[it.n] !== it.failed && !(filling.get(v.listId) || []).includes(it.n) && !jobGone(it);
+let needsNow = {need: [], fail: []}; // set by render()
 function needsModel(lists){ // {need: [{key, id, n, company, kind, q}], fail: [{key, id, n, company}]}; key: the routine
   const need = [], fail = [];
   for (const x of lists){
@@ -5585,7 +5606,7 @@ function needsModel(lists){ // {need: [{key, id, n, company, kind, q}], fail: [{
       if (needsYou(v, it, done, no)){
         const wait = (st[it.n] || {}).wait;
         need.push({...at, kind: it.status === "review" ? "form" : it.status === "signin" ? (wait === "check" ? "bot" : wait === "failed" ? "stuck" : "signin") : "ask", q: it.questions ? it.questions.length : 1});
-      } else if (failedNow(v, it, done, no)) fail.push(at);
+      } else if (failedNow(v, it, done, no)) fail.push({...at, note: clip(it.note, 120)});
     }
   }
   const first = k => (k === "form" ? 0 : 1);
@@ -5599,11 +5620,11 @@ function needsLine(m){ // plain text: the caller escapes it
     k("bot").length ? plural(k("bot").length, "bot check") + " to do yourself" : "", k("stuck").length ? plural(k("stuck").length, "job") + " to try again" : ""].filter(Boolean).join(", ");
 }
 const needsTitle = m => m.need.length ? `${plural(m.need.length, "job")} ${m.need.length === 1 ? "needs" : "need"} you` : "";
-function needCardHtml(m){
+function needCardHtml(m){ // the card on Jobs: one for everything that waits, and one for each job that stopped
   if (!m.need.length && !m.fail.length) return "";
-  const top = m.need.length ? `<div class="needrow"><div class="txt"><p class="nt">${esc(needsTitle(m))}</p><p class="nl">${esc(needsLine(m))}</p></div><button type="button" class="btn" data-act="seeneeds">${m.need.length === 1 ? "See it" : "See them"}</button></div>` : "";
-  const bad = m.fail.slice(0, 3).map(f => `<div class="needrow"><div class="txt"><p class="nl">${esc("Claude couldn't finish " + f.company)}</p></div><button type="button" class="btn" data-act="seewhy" data-key="${esc(f.id)}" data-rk="${esc(f.key)}" data-n="${f.n}">See why</button><button type="button" class="btn" data-act="failok" data-key="${esc(f.id)}" data-n="${f.n}">OK</button></div>`).join("");
-  return `<div class="needcard" role="group" aria-label="Waiting for you">${top}${bad}${m.fail.length > 3 ? `<p class="sm">and ${m.fail.length - 3} more that weren't done</p>` : ""}</div>`;
+  const top = m.need.length ? `<div class="needs">${m.need.length === 1 ? logoHtml(m.need[0].company) : ""}<div class="txt"><b>${esc(needsTitle(m))}</b><p>${esc(needsLine(m))}</p></div><button type="button" class="cta" data-act="seeneeds">${m.need.length === 1 ? "See it" : "See them"}</button></div>` : "";
+  const bad = m.fail.slice(0, 3).map(f => `<div class="needs bad">${logoHtml(f.company)}<div class="txt"><b>${esc("Claude couldn't finish " + f.company)}</b><p>${esc(f.note || "Open it to see why.")}</p></div><button type="button" class="cta" data-act="seewhy" data-key="${esc(f.id)}" data-rk="${esc(f.key)}" data-n="${f.n}">See why</button><button type="button" class="ok" data-act="failok" data-key="${esc(f.id)}" data-n="${f.n}">OK</button></div>`).join("");
+  return `${top}${bad}${m.fail.length > 3 ? `<p class="sm">and ${m.fail.length - 3} more that weren't done</p>` : ""}`;
 }
 const openToPick = v => { const done = doneFor(v.listId, v.items), no = numsIn("nope", v.listId), asked = askedFor(v.listId, v.sid, v.r); return v.items.filter(it => tickable(it, done, no, asked) && !needsYou(v, it, done, no)).length; };
 const selected = (v, it) => !!sel && sel.id === v.listId && sel.n === it.n;
@@ -5623,6 +5644,7 @@ function jobRow(v, it, done, no, asked, w){
     : now ? ` <span class="asked">${now}</span>` : linedUp(id, it.n) ? ` <span class="asked">Next in line</span>` : it.status === "review" ? ` <span class="asked">Filled in</span>`
     : it.status === "signin" ? ` <span class="asked">Waiting for your sign-in</span>`
     : needsYou(v, it, done, no) ? ` <span class="asked">Needs an answer</span>`
+    : failedNow(v, it, done, no) ? ` <span class="asked" style="color:var(--bad)">Not done</span>`
     : other ? ` <span class="asked" title="${esc(claimWhy(other))}">${esc(claimTag(other))}</span>`
     : asked.has(it.n) && !jobGone(it) ? ` <span class="asked">${!fillsHere(v.r) && v.r.action === "cover_letters" ? "Drafting letter" : "Applying"}</span>` : it.status === "skipped" ? ` <span class="asked" style="color:var(--faint)">Crossed off</span>`
     : isShortlist(v.r) && jobGone(it) ? ` <span class="asked" style="color:var(--faint)">Closed</span>`
@@ -5888,6 +5910,7 @@ function jobPane(v, it, done, no, asked){
       ? `<textarea data-draft="${esc(dk)}" maxlength="600" placeholder="Type it once; it's saved for next time" aria-label="${esc(it.question)} (for ${esc(it.company)})">${esc(drafts.get(dk) || "")}</textarea>${known ? `<p class="sm">Filled in from your saved answers.</p>` : ""}<button type="button" class="btn" data-act="answer" data-key="${esc(id)}" data-n="${it.n}" ${busy ? "disabled" : ""}>${busy ? (filling.size ? "Wait…" : "Sending…") : fillsHere(v.r) ? "Fill it in" : "Send"}</button>`
       : `<p class="sm">Open the installed ${APP_NAME} app to answer it.</p>`}</div>`;
   }
+  if (failedNow(v, it, done, no)) ask += `<div class="ask"><p class="q"><b>Claude couldn't finish this one</b></p><p class="q">${esc(it.note || "It didn't say why.")} Tick it and press Apply to try again, or read the posting and apply there yourself.</p></div>`;
   const site = fillsHere(v.r) && !done.has(n) ? signinSite(it) : "", x = it.url && linksMap()[it.url];
   const fx = factsOf(it), bits = noteBits(it, fx);
   const facts = [["Pay", fx.pay], ["Posted", bits.posted], ["Apply by", fx.due ? dayOf(fx.due) : ""], ["Status", !it.url || off || done.has(n) ? "" : x && x.s === "dead" ? "Closed" : uncheckedHere(v, it, done, asked) ? (jobNotAsked(it) ? "Not checked yet: open it to check" : "Not checked: open it before you apply") : x && x.s === "open" ? "Still open" : ""],
@@ -6159,12 +6182,13 @@ function detailHtml(x){
   const out = isOutreachRoutine(r), title = out ? "Outreach" : !jobs ? esc(r.name) : n ? `${plural(n, "job")} for you` : busyOn(v.listId) ? `${plural(busyOn(v.listId), "job")} in progress` : v.items.length ? "No new jobs right now" : esc(v.headline);
   const sub = jobs ? [v.when && x.older ? `Found ${esc(v.when.replace(/^(Today|Tomorrow)/, w => w.toLowerCase()))}` : "", state, x.nextRun ? `Next search ${esc(fmtWhen(x.nextRun).replace(/^(Today|Tomorrow)/, w => w.toLowerCase()))}` : ""] : [out && outreachRows().length ? outreachSums() : "", briefNow && week ? esc(weekSpan(fileTime(v.f, v.e), r.tz)) : brief && v.f && sameLocalDay(fileTime(v.f, v.e), Date.now() - 864e5) ? `From yesterday ${fmtTime(fileTime(v.f, v.e))}` : v.when ? (out ? "Last run " + esc(v.when.replace(/^(Today|Tomorrow)/, w => w.toLowerCase())) : esc(v.when)) : "", state, x.nextRun && v.when ? `Next run ${esc(fmtWhen(x.nextRun).replace(/^(Today|Tomorrow)/, w => w.toLowerCase()))}` : ""];
   const fold = jobs && v.items.length > 0 && status !== "running"; // what the search looked through: at the end, for who wants it
-  const quiet = !jobs && lastStatus && lastStatus.key === r.key && lastStatus.tone !== "busy" || lastStatus && lastStatus.tone === "idle" || jobs && lastStatus && lastStatus.ready && lastStatus.key === r.key; // the title says it already
+  const quiet = !jobs && lastStatus && lastStatus.key === r.key && lastStatus.tone !== "busy" || lastStatus && lastStatus.tone === "idle" || jobs && lastStatus && lastStatus.ready && lastStatus.key === r.key || jobs && needsNow.need.length > 0 && lastStatus && lastStatus.tone === "you"; // the title says it already; so does the card
   return `<div class="pagehead"><div class="txt"><h1 class="title">${title}</h1><p>${sub.filter(Boolean).join(" · ")}</p></div>${more}</div>
     ${menuOpen ? menuHtml(v) : ""}
+    ${jobs && setupMode() !== "wizard" ? needCardHtml(needsNow) : ""}
     ${brief && !quiet ? statusHtml(lastStatus, r.key) : ""}
     ${jobs ? "" : `<p class="head${briefNow ? " bhead" : ""}">${esc(week && x.idle && !x.f ? "Your first review isn't in yet" : v.headline)}</p>`}
-    ${quiet || brief ? "" : `${statusHtml(lastStatus, r.key)}`}
+    ${quiet || brief ? "" : `${statusHtml(jobs && (needsNow.need.length || needsNow.fail.length) ? calmStatus(lastStatus) : lastStatus, r.key)}`}
     ${openNoteHtml(x)}
     ${coverHtml(cover)}
     ${out ? outreachPeopleHtml() : ""}
@@ -6375,6 +6399,9 @@ document.addEventListener("click", async ev => {
     if (act === "page") return openPage(key);
     if (act === "theme") return switchTheme();
     if (act === "pickjob") return pickJob(key, Number(b.dataset.n));
+    if (act === "seeneeds") return goCheck(needsNow.need[0]);
+    if (act === "seewhy") return seeWhy(key, Number(b.dataset.n), b.dataset.rk);
+    if (act === "failok") return failOkSet(key, Number(b.dataset.n));
     if (act === "runnow") return runNow(key);
     if (act === "savealso") return saveAlso();
     if (act === "resumesend") return tellResume(drafts.get("resume"));
@@ -6883,3 +6910,4 @@ OS = (HOST && HOST.platform) || (/Windows/i.test(navigator.userAgent) ? "win32" 
     desk.install.request().then(r => { if (r === "installed") b.hidden = true; }).catch(() => {});
   };
 })();
+if (HOST && typeof HOST.onOpenNeeds === "function") try { HOST.onOpenNeeds(openNeeds); } catch {} // an older app has none: the card is still there

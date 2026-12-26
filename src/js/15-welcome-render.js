@@ -239,7 +239,7 @@ function render(){
   renderSetup(mode);
   if (mode === "wizard"){
     current = null; statsView = null; page = ""; landed = false; showScreen(false); drawSide(""); drawDetail("", $("jobpane"));
-    document.querySelector("main").dataset.page = "setup";
+    document.querySelector("main").dataset.page = "setup"; sayNeeds("");
     renderManage(false); $("upwrap").hidden = true; $("status").hidden = true; appBadge(0); footer(); return;
   }
 
@@ -289,6 +289,7 @@ function render(){
   lastStatus = lastFetch && today.length ? statusOf(today, nexts, (w => w ? w.items.length + (w.ready ? 1 : 0) : 0)(waitingItems())) : null;
   $("status").hidden = !lastStatus || !!lastStatus.ready; setHtml($("status"), statusHtml(lastStatus, ""));
   const lists = today.filter(x => isShortlist(x.r)), waits = waitingOn(lists), pick = lists.filter(x => openToPick(viewOf(x))).map(x => x.r.key).join(" ");
+  needsNow = needsModel(lists); sayNeeds([needsTitle(needsNow), needsLine(needsNow), ...needsNow.fail.map(f => "Claude couldn't finish " + f.company)].filter(Boolean).join(". "));
   if (pick !== toPick){ toPick = pick; renderUpdate(); }
   for (const x of today){ const n = nexts.find(y => y.r === x.r); x.nextRun = n ? n.next : 0; }
   const others = today.filter(x => !isShortlist(x.r)).sort((a, b) => b.r.days.length - a.r.days.length || firstTime(a.r) - firstTime(b.r)); // in the menu: daily ones first, then by the hour

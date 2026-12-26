@@ -298,12 +298,13 @@ function statusOf(today, coming, mine = 0){ // mine: how many things the Waiting
   const next = coming.length ? coming.reduce((a, b) => a.next <= b.next ? a : b) : null;
   return {tone: "idle", key: "", text: (mine ? `Nothing is running. ${plural(mine, "thing")} ${mine === 1 ? "is" : "are"} under Waiting on you.` : "Nothing is running and nothing waits for you.") + (next ? ` Next: ${next.r.name}, ${fmtWhen(next.next)}.` : "")};
 }
+const calmStatus = st => st && st.tone === "busy" ? {...st, quiet: true, text: st.text.replace(/ Waiting for you meanwhile:.*$/, "")} : st; // while the card says what waits: what Claude is doing, small
 function statusHtml(st, here){ // here: the routine on screen. A line about another routine opens that one
   if (!st) return "";
   const mark = st.tone === "busy" ? `<span class="spin" aria-hidden="true"></span>` : `<i class="sdot" aria-hidden="true"></i>`;
-  if (st.page) return `<button type="button" class="status ${st.tone}" data-act="page" data-key="${esc(st.page)}">${mark}<span class="stxt">${esc(st.text)}</span><em class="chev" aria-hidden="true">›</em></button>`;
-  return st.key && st.key !== here ? `<button type="button" class="status ${st.tone}" data-open="${esc(st.key)}">${mark}<span class="stxt">${esc(st.text)}</span><em class="chev" aria-hidden="true">›</em></button>`
-    : `<p class="status ${st.tone}">${mark}<span class="stxt">${esc(st.text)}</span></p>`;
+  if (st.page) return `<button type="button" class="status ${st.tone}${st.quiet ? " quiet" : ""}" data-act="page" data-key="${esc(st.page)}">${mark}<span class="stxt">${esc(st.text)}</span><em class="chev" aria-hidden="true">›</em></button>`;
+  return st.key && st.key !== here ? `<button type="button" class="status ${st.tone}${st.quiet ? " quiet" : ""}" data-open="${esc(st.key)}">${mark}<span class="stxt">${esc(st.text)}</span><em class="chev" aria-hidden="true">›</em></button>`
+    : `<p class="status ${st.tone}${st.quiet ? " quiet" : ""}">${mark}<span class="stxt">${esc(st.text)}</span></p>`;
 }
 
 // --- one routine of each kind in Claude ------------------------------------------------------------------------------

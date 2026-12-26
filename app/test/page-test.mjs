@@ -190,6 +190,7 @@ function bridgeStandIn(w){
     has, hasClaudeExt: hostCall("hasClaudeExt", () => !(w.missing || []).includes("claudeExt")),
     openInChrome: hostCall("openInChrome", true), openFile: hostCall("openFile", true), openLink: hostCall("openLink", true),
     logo: hostCall("logo", () => "iVBORw0KGgo" + "A".repeat(200)), quote: hostCall("quote", () => [{q: "Small steps count.", a: "Somebody Wise"}]),
+    ...(w.noNotify ? {} : {notify: hostCall("notify", () => w.refuseNotify ? Promise.reject(new Error("refused")) : true)}), ...(w.noOpen ? {} : {onOpenNeeds: cb => { window.__openNeeds = cb; }}),
     chooseFile: hostCall("chooseFile", ""), clearFile: hostCall("clearFile", undefined), setOpenChrome: hostCall("setOpenChrome", undefined)};
   desk.host = wlHost;
   window.claude = {use: async name => name === "mcp" ? mcp : name === "desktop" ? desk : name === "permissions" ? {state: async () => "granted", request: async () => {}, manage: async () => {}} : null};
@@ -324,6 +325,41 @@ await check("Settings: Stop my routines switches off this feed's routines only, 
   await p.press('[data-stop="start"]'); await seen("stop"); must(await on() === all.replace("trig_inboxwatch,", ""), "with one deleted: " + await on()); must(!/Claude didn't/.test(await p.run(BODY)), "it complains about a deleted one");
   await p.press('[data-stop="stop"]'); await seen("start"); await p.run(`lsSet("stopped", null); render(); 1`); await seen("start"); // another computer
   await p.press('[data-stop="start"]'); await seen("stop"); must(await on() === all.replace("trig_inboxwatch,", ""), "from another computer: " + await on());
+});
+
+// The alert for a job that needs you: the app is told only where a status is written; a redraw, a reload and settleJob never tell it
+const LISTID = "r-job-shortlist1", fillIt = (p, o) => p.run(`lsSet("fill:${LISTID}", ${JSON.stringify(JSON.stringify(o))}); render(); 1`);
+const told = p => p.run(`__t.host.filter(h => h[0] === "notify")`);
+await check("needs alert: a redraw, a reload and Don't submit tell the app nothing; a status written does, once for two jobs; a press on it opens Check and submit", used(), async p => {
+  await loaded(p); await sleep(300);
+  must(await p.run(`typeof __openNeeds === "function"`), "the page didn't ask for onOpenNeeds");
+  await fillIt(p, {2: {status: "review", at: Date.now()}}); await p.run(`render(); render(); 1`); await sleep(1800);
+  must((await told(p)).length === 0, "a redraw told the app: " + JSON.stringify(await told(p)));
+  await p.reload(); await loaded(p); await sleep(1800);
+  must(await p.run(`!!document.querySelector("#detail .needs")`), "after a reload the card is gone");
+  must((await told(p)).length === 0, "a reload told the app");
+  await p.run(`settleJob(${JSON.stringify(LISTID)}, 2, "skipped"); 1`);
+  await sleep(1800); must((await told(p)).length === 0, "Don't submit told the app");
+  await p.run(`(v => { alertNew(v, {n: 1}, "question"); alertNew(v, {n: 3}, "review"); })({listId: ${JSON.stringify(LISTID)}, r: {key: "job-shortlist"}})`);
+  await sleep(300); must((await told(p)).length === 0, "sent before the 1.5 s");
+  await sleep(1500); const t = await told(p); must(t.length === 1 && t[0][1] === "needs" && t[0][2] === 2, "told: " + JSON.stringify(t));
+  await p.run(`__openNeeds()`); await sleep(150);
+  must(await p.run(`document.querySelector("main").dataset.page === "check"`), "the press on the alert didn't open Check and submit");
+});
+await check("needs alert: when only a failed job is new, the press opens Jobs with that job picked", used(), async p => {
+  await loaded(p); await sleep(300);
+  await fillIt(p, {3: {status: "failed", note: "It broke.", at: Date.now()}});
+  await p.run(`alertNew({listId: ${JSON.stringify(LISTID)}, r: {key: "job-shortlist"}}, {n: 3}, "failed")`); await sleep(1800);
+  await goTo(p, "manage"); await p.run(`__openNeeds()`); await sleep(200);
+  must(await p.run(`document.querySelector("main").dataset.page === "jobs" && !!sel && sel.n === 3 && /Claude couldn't finish this one/.test(document.querySelector("main").innerText)`), "it opened: " + await p.run(`document.querySelector("main").dataset.page`));
+});
+await check("needs alert: an app that refuses it, or has no onOpenNeeds, gives no error", used({refuseNotify: true, noOpen: true}), async p => {
+  await loaded(p); await p.run(`alertNew({listId: "x", r: {key: "k"}}, {n: 1}, "review")`); await sleep(1800);
+  must((await told(p)).length === 1, "not asked"); must(await p.run(`typeof __openNeeds === "undefined"`), "stand-in has it");
+});
+await check("needs alert: an older app without notify gives no error", used({noNotify: true}), async p => {
+  await loaded(p); await p.run(`alertNew({listId: "x", r: {key: "k"}}, {n: 1}, "review")`); await sleep(1800);
+  must(await p.run(`alertSet.size === 0 && alertTimer === null`), "queued without notify");
 });
 
 // 4. The app's own functions, and no exec, no install, only the plain names
