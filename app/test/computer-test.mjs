@@ -4,9 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
-import {WlError} from "../lib/common.mjs";
+import {WlError, cleanEnv} from "../lib/common.mjs";
 import * as rules from "../lib/rules.mjs";
-import {createComputer} from "../lib/computer.mjs";
+import {createComputer, chromePlaces} from "../lib/computer.mjs";
 import {createSettings} from "../lib/settings.mjs";
 
 let failed = 0;
@@ -721,6 +721,20 @@ await t("openInChrome: starts Chrome with the address only (or nothing), through
   eq(calls.length, 2);
   eq(hostC({chromePath: path.join(work, "missing")}).host.has("chrome"), false); let e; try { await hostC({chromePath: path.join(work, "missing")}).host.openInChrome(""); } catch (x){ e = x; } eq(e && e.code, "no_chrome");
 });
+await t("Chrome on Windows is found however Windows spells its folders' names (it says ProgramFiles, and the clean copy of the environment is an ordinary object)", () => {
+  const at = d => d + "\\Google\\Chrome\\Application\\chrome.exe";
+  const real = {ProgramFiles: "C:\\Program Files", "ProgramFiles(x86)": "C:\\Program Files (x86)", LOCALAPPDATA: "C:\\Users\\a\\AppData\\Local"};
+  const all = [at("C:\\Program Files"), at("C:\\Program Files (x86)"), at("C:\\Users\\a\\AppData\\Local")];
+  eq(chromePlaces(real), all); eq(chromePlaces(cleanEnv(real, home)), all);
+  eq(chromePlaces({PROGRAMFILES: "C:\\Program Files", "PROGRAMFILES(X86)": "C:\\Program Files (x86)", LocalAppData: "C:\\Users\\a\\AppData\\Local"}), all);
+  eq(chromePlaces({}), []); eq(chromePlaces({ProgramFiles: ""}), []);
+});
+if (process.platform === "win32") await t("Windows: the app itself finds a Chrome that is in Program Files", () => {
+  const pf = path.join(work, "Program Files"), exe = path.join(pf, "Google", "Chrome", "Application", "chrome.exe"); fs.mkdirSync(path.dirname(exe), {recursive: true}); fs.writeFileSync(exe, "x");
+  const none = {...process.env}; for (const k of Object.keys(none)) if (/^(programfiles.*|programw6432|localappdata)$/i.test(k)) delete none[k];
+  eq(hostC({env: cleanEnv({...none, ProgramFiles: pf}, home)}).host.has("chrome"), true); eq(hostC({env: cleanEnv(none, home)}).host.has("chrome"), false);
+});
+if (process.platform === "win32" && fs.existsSync("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe")) await t("Windows: the real Chrome on this computer is found with this computer's own environment", () => eq(hostC({env: cleanEnv(process.env, home)}).host.has("chrome"), true));
 await t("has(): claude, chrome, curl, anything else is false", () => {
   eq(hostC().host.has("claude"), true); eq(hostC({claude: () => null}).host.has("claude"), false); eq(hostC().host.has("bash"), false); eq(hostC().host.has("constructor"), false); eq(hostC().host.has(undefined), false);
 });
