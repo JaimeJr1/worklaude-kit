@@ -358,6 +358,9 @@ main.fold-companies #left>:not(.sechead){display:none}
 main.fold-waiting .waitcard>:not(.wtitle),main.fold-streak .streakcard>:not(.sk-head){display:none}
 main.fold-streak .sk-head,main.fold-waiting .wtitle{font-size:inherit}
 .appupd{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px;border-style:solid}
+.yn{display:flex;gap:8px}
+.jobcard .ask .yn button{min-height:44px;min-width:84px;border:1px solid var(--faint);border-radius:8px;background:var(--bg);color:var(--fg);font:600 16px var(--body);cursor:pointer}
+.jobcard .ask .yn button[aria-pressed=true]{background:var(--btn);color:var(--onbtn);border-color:var(--btn)}
 /* Setup screens: one step at a time, numbered pills on top, one main button at the bottom right. */
 .setup.wiz{border:0;border-radius:12px;padding:18px 18px 16px;gap:14px}
 .wdots{list-style:none;margin:0;padding:0;display:flex;gap:6px}
