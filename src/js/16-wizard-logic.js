@@ -570,12 +570,11 @@ async function loadAnswersNow(){ // before writing the answers file: start from 
   const res = await mcp.callTool(DRIVE, "search_files", {query:`parentId = '${folderId}' and title contains 'answers__' and trashed = false`, excludeContentSnippets:true, pageSize:10}, {cache:false});
   const fs = ((res.payload && res.payload.files) || []).filter(f => String(f.title || "").startsWith("answers__")).sort((a,b) => Date.parse(b.createdTime) - Date.parse(a.createdTime));
   answerFiles = fs;
-  if (!fs[0] || fs[0].id === answersFileId) return;
-  const r = await mcp.callTool(DRIVE, "read_file_content", {fileId:fs[0].id}, {cache:false});
-  const pl = r.payload, got = parseJsonText(pl && typeof pl === "object" ? pl.fileContent : pl);
-  const old = got && Array.isArray(got.answers) ? got.answers.filter(x => x && x.q && x.a) : [], mine = new Set(answers.map(x => normQ(x.q)));
-  answers = answers.concat(old.filter(x => !mine.has(normQ(x.q))).map(x => ({q:String(x.q).slice(0, 200), a:String(x.a).slice(0, 600), at:String(x.at || "")})));
-  answersFileId = fs[0].id;
+  const twins = answerTwins(fs), got = twins[0] && twins[0].id !== answersFileId ? await fullestAnswers(twins) : null;
+  if (!got) return;
+  const mine = new Set(answers.map(x => normQ(x.q)));
+  answers = answers.concat(got.list.filter(x => !mine.has(normQ(x.q))));
+  answersFileId = got.id;
 }
 async function saveAppAnswers(){
   const list = appAnswerList(), sig = JSON.stringify(list);

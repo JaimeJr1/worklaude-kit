@@ -396,6 +396,18 @@ await check("the card never runs a company's name as code, and a redraw keeps an
   const k = await p.run(`(t => ({same: document.activeElement === t, v: t.value, a: t.selectionStart, b: t.selectionEnd, live: document.getElementById("live").textContent}))(document.querySelector('textarea[data-draft^="ans:"]'))`);
   must(k.same && k.v === "+1 555 0100" && k.a === 3 && k.b === 5 && /^3 jobs need you/.test(k.live), "the answer was disturbed: " + JSON.stringify(k));
 });
+for (const [name, size] of [["a wide window", {width: 1300, height: 900}], ["a narrow window", {width: 390, height: 800}]]){
+  await check("three references are one box, and Yes and No are buttons that keep the focus and what is typed, in " + name, used(), async p => {
+    await loaded(p); await sleep(300);
+    await setFill(p, {2: {status: "question", question: "q", at: Date.now(), questions: [{q: "References: name, phone and email?", file: false, count: 3}, {q: "Do you agree to a background check? (Yes/No)", file: false}, {q: "Can you start in May? (Yes/No)", file: false}]}});
+    await p.run(`openPage("check"); sel = {id: ${JSON.stringify(LIST)}, n: 2}; render(); 1`); await p.until("the box", `document.querySelector(".ask .yn")`);
+    await p.type(".ask textarea", "Ada Example, 555-010-2001"); const b = (i, w) => `.ask [data-key="ans:${LIST}:2:${i}"][data-v="${w}"]`;
+    await p.press(b(1, "No")); await p.press(b(1, "Yes")); await p.press(b(2, "No")); await p.run(`render(); 1`);
+    const k = await p.run(`({on: [...document.querySelectorAll('.ask [aria-pressed="true"]')].map(x => x.dataset.key.slice(-1) + x.dataset.v).join(), text: document.querySelector(".ask textarea").value, at: document.activeElement.dataset.draft, h: document.querySelector(".yn button").getBoundingClientRect().height, over: document.documentElement.scrollWidth - innerWidth, busy: filling.size, saved: __t.drive.filter(f => /^answers__/.test(f.title)).length})`);
+    must(k.on === "1Yes,2No" && k.text === "Ada Example, 555-010-2001" && k.at === `ans:${LIST}:2:2:No` && k.h >= 44 && k.over <= 1 && !k.busy && k.saved === 1, JSON.stringify(k));
+    if (SHOTS) await p.shot(path.join(SHOTS, `yesno-${size.width}.png`));
+  }, size);
+}
 await check("with no app around (no HOST) nothing is sent anywhere and nothing is wrong", used(), async p => {
   await loaded(p); await setFill(p, {2: {status: "review", at: Date.now()}, 3: {status: "failed", note: "n", at: Date.now()}}); await sleep(1800);
   must(await p.run(`typeof HOST !== "undefined" && HOST === null && typeof alertNew === "function" && (alertNew({listId: "x", r: {key: "k"}}, {n: 1}, "review"), alertSet.size === 0)`), "an alert was queued without an app");

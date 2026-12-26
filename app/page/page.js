@@ -2129,12 +2129,12 @@ function askFields(it, k){
     const help = [p.ref ? "Someone else who knows your work, like a professor or a past manager. Not you." : "", q.count ? `${q.count} needed. Put each one on its own line.` : ""].filter(Boolean).join(" ");
     return `<p class="q">${esc(text)}</p>${help ? `<p class="sm">${help}</p>` : ""}<textarea data-draft="${esc(dk)}"${q.count ? ` rows="${Math.min(q.count, 6)}"` : ""} maxlength="${600 - (q.count || 0)}" placeholder="Type it once; it's saved for next time" aria-label="${label}">${esc(now)}</textarea>${from}`;
   };
-  return it.questions.map(field).join("");
+  return questionsOf(it).map(field).join(""); // also merges a list that was saved before this
 }
 async function answerAll(v, it){ // every field in the box, then Apply again for that job
   const id = v.listId, n = it.n, k = `${id}:${n}`, parts = [];
   if (heard(id, n) || hearing.has(k)) return; // a second press while the first is being taken in
-  for (const [i, q] of it.questions.entries()){
+  for (const [i, q] of questionsOf(it).entries()){
     const a = q.file ? pendingDocs.get(`${k}:${i}`) : oneLine(joinLines(drafts.get(`ans:${k}:${i}`)), 600);
     if (!a){ askNote.set(k, q.file ? "Choose the file first." : "Fill in each one first."); render(); return; }
     parts.push([q, a]);
@@ -4734,12 +4734,11 @@ async function loadAnswersNow(){ // before writing the answers file: start from 
   const res = await mcp.callTool(DRIVE, "search_files", {query:`parentId = '${folderId}' and title contains 'answers__' and trashed = false`, excludeContentSnippets:true, pageSize:10}, {cache:false});
   const fs = ((res.payload && res.payload.files) || []).filter(f => String(f.title || "").startsWith("answers__")).sort((a,b) => Date.parse(b.createdTime) - Date.parse(a.createdTime));
   answerFiles = fs;
-  if (!fs[0] || fs[0].id === answersFileId) return;
-  const r = await mcp.callTool(DRIVE, "read_file_content", {fileId:fs[0].id}, {cache:false});
-  const pl = r.payload, got = parseJsonText(pl && typeof pl === "object" ? pl.fileContent : pl);
-  const old = got && Array.isArray(got.answers) ? got.answers.filter(x => x && x.q && x.a) : [], mine = new Set(answers.map(x => normQ(x.q)));
-  answers = answers.concat(old.filter(x => !mine.has(normQ(x.q))).map(x => ({q:String(x.q).slice(0, 200), a:String(x.a).slice(0, 600), at:String(x.at || "")})));
-  answersFileId = fs[0].id;
+  const twins = answerTwins(fs), got = twins[0] && twins[0].id !== answersFileId ? await fullestAnswers(twins) : null;
+  if (!got) return;
+  const mine = new Set(answers.map(x => normQ(x.q)));
+  answers = answers.concat(got.list.filter(x => !mine.has(normQ(x.q))));
+  answersFileId = got.id;
 }
 async function saveAppAnswers(){
   const list = appAnswerList(), sig = JSON.stringify(list);
@@ -5990,7 +5989,7 @@ function jobPane(v, it, done, no, asked){
       ? `${askFields(it, k)}${askNote.has(k) ? `<p class="err-msg">${esc(askNote.get(k))}</p>` : ""}<button type="button" class="btn" data-act="answer" data-key="${esc(id)}" data-n="${it.n}">Apply with ${one ? "this" : "these"}</button>${filling.size ? `<p class="sm">Claude is on another job. Answer now: it's used as soon as that one ends.</p>` : ""}`
       : `<p class="sm">Open the installed ${APP_NAME} app to answer ${it.questions.length === 1 ? "it" : "them"}.</p>`}</div>`;
   } else if (it.question && !done.has(it.n) && !no.has(it.n)){ // the run needs one thing for this job; the answer is saved so it's never asked again
-    const here = fillsHere(v.r), sent = answerSent(v.r, id, it.n), lined = linedUp(id, it.n), busy = !here && ((!!v.sid && sending.has(v.sid)) || filling.size > 0), dk = `ans:${id}:${it.n}`, known = savedAnswer(it.question);
+    const here = fillsHere(v.r), sent = answerSent(v.r, id, it.n), lined = linedUp(id, it.n), busy = !here && ((!!v.sid && sending.has(v.sid)) || filling.size > 0), dk = `ans:${id}:${it.n}`, known = savedAnswer(it.question, it.company);
     if (known && !drafts.has(dk)) drafts.set(dk, known.a);
     ask = `<div class="ask"><p class="q">Claude needs: ${esc(it.question)}</p>${sent ? `<p class="sm">${lined ? "Got it ✓ Claude uses it right after the job it's on. Saved, so it's never asked again." : here ? "Using it now ✓ Saved, so it's never asked again." : "Sent ✓ Saved, so no routine asks for it again."}</p>` : (v.sid || here) && canChat()
       ? `<textarea data-draft="${esc(dk)}" maxlength="600" placeholder="Type it once; it's saved for next time" aria-label="${esc(it.question)} (for ${esc(it.company)})">${esc(drafts.get(dk) || "")}</textarea>${known ? `<p class="sm">Filled in from your saved answers.</p>` : ""}<button type="button" class="btn" data-act="answer" data-key="${esc(id)}" data-n="${it.n}" ${busy ? "disabled" : ""}>${busy ? (filling.size ? "Wait…" : "Sending…") : fillsHere(v.r) ? "Fill it in" : "Send"}</button>`
@@ -6570,6 +6569,7 @@ document.addEventListener("click", async ev => {
     if (act === "sendplan") return sendPlan(key);
     if (act === "whychip"){ const cur = whyOf(key), w = b.dataset.v; drafts.set("why:" + key, (cur.includes(w) ? cur.filter(x => x !== w) : cur.concat(w)).join(", ")); render(); return; }
     if (act === "answer") return answerJob(key, Number(b.dataset.n));
+    if (act === "yn"){ drafts.set(key, b.dataset.v); render(); return; }
     if (act === "signedin") return pressContinue(key, Number(b.dataset.n));
     if (act === "skipjob") return settleJob(key, Number(b.dataset.n), "skipped");
     if (act === "selfsubmit") return settleJob(key, Number(b.dataset.n), "submitted");

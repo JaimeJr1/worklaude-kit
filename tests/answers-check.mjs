@@ -37,7 +37,7 @@ const logApp = () => {}, packetToDrive = () => {}, settleClaims = () => {};
 const fillLine = (it, s) => it.n + ": " + s.status, addFillMsg = (k, t) => { log.msgs.push(t); }, fillError = e => { log.errors.push(String(e && e.message || e)); };
 const claudeRun = async (file, text, o) => { log.runs.push(file); return onRun(file, text, o); };
 const continueSignin = async (v, n) => { log.signins.push(n); };
-const rememberAnswers = pairs => { log.remembered.push(...pairs); return Promise.resolve(); }, saveDoc = async f => f.name, numbered = () => ({}), ownContact = () => false, OWN_NOTE = "";
+const rememberAnswers = pairs => { log.remembered.push(...pairs); return Promise.resolve(); }, saveDoc = async f => f.name, alertNew = () => {}, numbered = () => ({}), ownContact = () => false, OWN_NOTE = "";
 `;
 const cut = ["function oneLine(", "const joinLines = ", "function lsGet(", "function lsSet(", "function loadChat(", "function saveChat(", "function numsIn(", "const saveNums = ", "function fillState(", "const fillKey = ",
   "const upNext = ", "const linedUp = ", "const heard = ", "const hearing = ", "const answerSent = ", "function pressContinue(", "function nextUp(", "function heardAnswer(",
@@ -186,8 +186,8 @@ function world({saved = [], files = [], own = [], slow = 0, fail = 0} = {}){
   };
   const env = {mcp: {callTool}, DRIVE: "Drive", folderId: "F", lsGet: k => W.store.get(k) ?? null, lsSet: (k, x) => x === null ? W.store.delete(k) : W.store.set(k, String(x)), render: () => W.renders++, drafts: W.drafts, askNote: W.askNote, pendingDocs: W.pendingDocs,
     heard: () => false, hearing: new Set(), saveDoc: async f => { if (f.bad) throw new Error("disk full"); W.docs.push(f.name); return f.name; }, heardAnswer: (v, it, extra, show) => { W.heard.push({a: extra.a, show}); return true; }, fillsHere: () => true, lastView: null, sendToRun: async () => true, numsIn: () => new Set(), saveNums: () => {}};
-  const P = new Function(...Object.keys(env), [piece("function oneLine("), "const parseJsonText = t => JSON.parse(t);", piece("const esc = "), piece("const clip = "), block, range("const questionsOf = ", "async function loadProfile("),
-    "return {questionsOf, askFields, answerAll, savedAnswer, onAnswerFiles, saveAnswers, cleanAnswers, takeAnswers, get answers(){ return answers; }, get newer(){ return answersNewer; }, set answers(a){ answers = a; }, ask: typeof rememberAnswers === 'function' ? rememberAnswers : async ps => { for (const [q, a] of ps) await rememberAnswer(q, a); }};"].join("\n"))(...Object.values(env));
+  const P = new Function(...Object.keys(env), [piece("function oneLine("), "const parseJsonText = t => JSON.parse(t);", piece("const esc = "), piece("const clip = "), piece("async function loadAnswersNow("), block, range("const questionsOf = ", "async function loadProfile("),
+    "return {loadAnswersNow, questionsOf, askFields, answerAll, savedAnswer, onAnswerFiles, saveAnswers, cleanAnswers, takeAnswers, get answers(){ return answers; }, get newer(){ return answersNewer; }, set answers(a){ answers = a; }, ask: typeof rememberAnswers === 'function' ? rememberAnswers : async ps => { for (const [q, a] of ps) await rememberAnswer(q, a); }};"].join("\n"))(...Object.values(env));
   W.live = () => W.files.filter(f => !f.trashed); W.wait = async () => { for (let i = 0; i < 40; i++) await tick(); }; W.P = P; W.ask = qs => P.questionsOf({questions: qs.map(q => typeof q === "string" ? {q, file: false} : q)});
   W.job = (qs, company = "Toshiba") => ({n: 7, company, questions: qs}); W.html = (qs, company) => P.askFields(W.job(qs, company), "L:7");
   W.type = (...a) => a.forEach((x, i) => typeof x === "string" ? W.drafts.set("ans:L:7:" + i, x) : W.pendingDocs.set("L:7:" + i, x)); W.press = async (qs, company) => { await P.answerAll({listId: "L", items: [], r: {}}, W.job(qs, company)); await W.wait(); };
@@ -198,6 +198,7 @@ const THREE = "Ada Example, 555-010-2001, ada@example.com\nBob Sample, 555-010-2
 const ME = [{q: "Full legal name (as on your ID)", a: "Sam Lee"}, {q: "Phone", a: "+1 (555) 010-1234"}, {q: "Email for applications", a: "sam@example.com"}];
 const W0 = world(), ask = W0.ask, qs = l => l.map(x => x.q + (x.count ? " x" + x.count : ""));
 is("the real case: three references and a yes-or-no question are two questions", ask(CASE), [{q: "References: name, phone and email?", file: false, count: 3}, {q: "Do you agree to a background check? (Yes/No)", file: false}]);
+{ const w = world(), old = CASE.map(q => ({q, file: false})); check("a list saved before this shows as two boxes too, and its answers go to the right question", (w.html(old).match(/<textarea|class="yn"/g) || []).length === 2); w.type(THREE, "Yes"); await w.press(old); is("  ... and Claude gets two answers", w.heard[0].a, `References: name, phone and email?: ${FLAT}; Do you agree to a background check? (Yes/No): Yes`); }
 is("asked again of its own result, nothing changes", W0.P.questionsOf({questions: ask(CASE)}), ask(CASE));
 for (const [what, list, want] of [
   ["1/2 and 2/2", ["Reference 1/2: name and email?", "Reference 2/2: name and email?"], ["References: name and email? x2"]],
@@ -270,6 +271,7 @@ const four = [7, 9, 10, 8].map((n, i) => ({id: "t" + i, title: `answers__${stamp
   const old = {id: "old", title: `answers__${stamp(-5e6)}.json`, createdTime: new Date(NOW - 5e6).toISOString(), text: JSON.stringify({answers: many(20)})};
   const w = world({files: [...four, old]}); w.P.onAnswerFiles(w.live()); await w.wait(); is("another computer takes the one with the most answers, not an older file", w.P.answers.length, 10);
   const n = world({files: four, saved: many(3)}); n.P.onAnswerFiles(n.live()); await n.wait(); is("with answers here, that one is offered", n.P.newer && [n.P.newer.id, n.P.newer.list.length, n.P.newer.diff.length], ["t2", 10, 7]);
+  const l = world({files: [...four, old], saved: [{q: "Question a", a: "mine"}]}); await l.P.loadAnswersNow(); is("the setup form starts from the fullest one too, and keeps what is typed here", [l.P.answers.length, l.P.answers[0].a], [10, "mine"]);
   const s = world({files: four.map((f, i) => i === 2 ? {...f, mine: false} : f)}); s.P.onAnswerFiles(s.files.slice()); await s.wait(); is("a file from another account is not among them", s.P.answers.length, 9);
   const o = world({files: four, saved: many(10), own: ["t0", "t1", "t2", "t3"]}); o.P.onAnswerFiles(o.live()); await o.wait(); is("the computer that made them leaves one file with all", o.live().map(f => JSON.parse(f.text).answers.length), [10]);
 }

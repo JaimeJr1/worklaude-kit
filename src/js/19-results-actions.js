@@ -373,6 +373,7 @@ document.addEventListener("click", async ev => {
     if (act === "sendplan") return sendPlan(key);
     if (act === "whychip"){ const cur = whyOf(key), w = b.dataset.v; drafts.set("why:" + key, (cur.includes(w) ? cur.filter(x => x !== w) : cur.concat(w)).join(", ")); render(); return; }
     if (act === "answer") return answerJob(key, Number(b.dataset.n));
+    if (act === "yn"){ drafts.set(key, b.dataset.v); render(); return; }
     if (act === "signedin") return pressContinue(key, Number(b.dataset.n));
     if (act === "skipjob") return settleJob(key, Number(b.dataset.n), "skipped");
     if (act === "selfsubmit") return settleJob(key, Number(b.dataset.n), "submitted");

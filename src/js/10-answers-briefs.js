@@ -131,12 +131,12 @@ function askFields(it, k){
     const help = [p.ref ? "Someone else who knows your work, like a professor or a past manager. Not you." : "", q.count ? `${q.count} needed. Put each one on its own line.` : ""].filter(Boolean).join(" ");
     return `<p class="q">${esc(text)}</p>${help ? `<p class="sm">${help}</p>` : ""}<textarea data-draft="${esc(dk)}"${q.count ? ` rows="${Math.min(q.count, 6)}"` : ""} maxlength="${600 - (q.count || 0)}" placeholder="Type it once; it's saved for next time" aria-label="${label}">${esc(now)}</textarea>${from}`;
   };
-  return it.questions.map(field).join("");
+  return questionsOf(it).map(field).join(""); // also merges a list that was saved before this
 }
 async function answerAll(v, it){ // every field in the box, then Apply again for that job
   const id = v.listId, n = it.n, k = `${id}:${n}`, parts = [];
   if (heard(id, n) || hearing.has(k)) return; // a second press while the first is being taken in
-  for (const [i, q] of it.questions.entries()){
+  for (const [i, q] of questionsOf(it).entries()){
     const a = q.file ? pendingDocs.get(`${k}:${i}`) : oneLine(joinLines(drafts.get(`ans:${k}:${i}`)), 600);
     if (!a){ askNote.set(k, q.file ? "Choose the file first." : "Fill in each one first."); render(); return; }
     parts.push([q, a]);
