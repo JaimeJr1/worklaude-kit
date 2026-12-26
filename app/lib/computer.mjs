@@ -13,6 +13,9 @@ const CLAUDE_EXT = "fcoeoabgfenejglbffodgkkbkcdhcgfn"; // "Claude" in the Chrome
 const MAX_FILE = 64 * 1024 * 1024, MAX_LINE = 4 * 1024 * 1024;
 const GOOGLE_HOST = /^(?:[a-z0-9-]+\.)*(?:google\.com|gstatic\.com|googleusercontent\.com)$/;
 
+// Where Chrome is on Windows. Windows ignores capitals in these names and really writes ProgramFiles; a copy of the environment doesn't, so look them up without capitals.
+export const chromePlaces = E => ["programfiles", "programfiles(x86)", "localappdata"].map(n => E[Object.keys(E).find(k => k.toLowerCase() === n)]).filter(Boolean).map(d => path.win32.join(d, "Google", "Chrome", "Application", "chrome.exe"));
+
 // extra (not in the plan's signature, for tests): launch(cmd, args) starts Chrome to show a page, chromePath names a stand-in program, curl and chrome are () => {cmd, pre} like claude, ext is () => is the extension there.
 export function createComputer({home, tmp, claude, env, settings, openExternal, openPath, fetch: doFetch, log = () => {}, launch, chromePath, chrome, ext, curl, lookup}){
   const ctx = {home, tmp, settings};
@@ -62,7 +65,7 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
       }
       return null;
     }
-    const list = win ? ["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"].map(k => E[k] && path.join(E[k], "Google", "Chrome", "Application", "chrome.exe")).filter(Boolean)
+    const list = win ? chromePlaces(E)
       : ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/opt/google/chrome/chrome"];
     const bin = list.find(exists); return bin ? {app: bin, bin} : null;
   }
