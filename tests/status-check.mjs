@@ -27,7 +27,7 @@ const same = (a, b, msg) => must(JSON.stringify(a) === JSON.stringify(b), `${msg
 const PIECES = ["const DONE_STATUS = ", "function numsIn(kind, id){", "const saveNums = ", "function fillState(id){", "const doneFor = ",
   "const stoppedRun = ", "const resultsOf = ", "const HOLD_FOR = ", "function openJobs(id, items){", "function openList(key){", "const pausedHere = ", "let pauseBusy = ", "async function syncPause(){",
   "const skipWait = ", "function busyOn(id){", "function skipOpen(key){", "function skipDue(){", "function openNoteHtml(x){",
-  "const calmStatus = ", "const needsYou = ", "const FAIL_AGE = ", "const failOk = ", "const failedNow = ", "function needsModel(lists){", "function needsLine(m){", "const needsTitle = ", "function needCardHtml(m){",
+  "const calmStatus = ", "const needsYou = ", "const FAIL_AGE = ", "const failOk = ", "const failedNow = ", "const questionsOf = ", "function needsModel(lists){", "function needsLine(m){", "const needsTitle = ", "function needCardHtml(m){",
   "let lastStatus = ", "const plural = ", "const listed = ", "function waitingOn(today){", "function statusOf(today, coming, mine = 0){", "function statusHtml(st, here){",
   "function runLock(r, now = Date.now()){", "const lockNote = "];
 const LOGIC = ["const HOST = null; let fillPhase = '', access = 'granted', ccHere = 'ok', lastView = null; const APP_NAME = 'Workamigo';", ...PIECES.map(piece),
@@ -277,6 +277,7 @@ await check("The card says what each kind of status waits for, and names the job
   same(said(model([need(1, {status: "signin"})], {1: {status: "signin", wait: "check", at: t0}})), ["1 job needs you", "Toshiba: stopped at a bot check"], "bot check");
   same(said(model([need(1, {status: "signin"})], {1: {status: "signin", wait: "failed", at: t0}})), ["1 job needs you", "Toshiba: stopped. Open it and press Try again"], "stopped");
   same(said(model([need(1, {questions: [1, 2, 3, 4].map(i => ({q: "Q" + i}))})])), ["1 job needs you", "Toshiba: 4 questions to answer"], "four questions");
+  same(said(model([need(1, {questions: [1, 2, 3].map(i => ({q: `Reference #${i} for Toshiba: name, phone and email?`})).concat({q: "Do you agree to a background check? (Yes/No)"})})])), ["1 job needs you", "Toshiba: 2 questions to answer"], "three references are one question, as in the box");
   same(said(model([need(1, {question: "Your phone number"})])), ["1 job needs you", "Toshiba: 1 question to answer"], "one question");
 });
 await check("Several jobs: a count of each kind, in the order forms, questions, sign-ins", () => {
@@ -325,7 +326,7 @@ await check("While the card shows, the busy line is the small one and no longer 
   same(w.P.calmStatus(null), null, "no line");
 });
 await check("No em dashes in the new text", () => {
-  const src = PIECES.slice(5).map(piece).join("\n") + piece("function runBarHtml(v){");
+  const src = PIECES.slice(5).filter(x => !x.includes("questionsOf")).map(piece).join("\n") + piece("function runBarHtml(v){");
   must(!/[—–]/.test(src), "a dash that is not a plain one");
 });
 

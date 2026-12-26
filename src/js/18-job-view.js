@@ -45,7 +45,7 @@ function needsModel(lists){ // {need: [{key, id, n, company, kind, q}], fail: [{
       const at = {key: x.r.key, id: v.listId, n: it.n, company: String(it.company || "")};
       if (needsYou(v, it, done, no)){
         const wait = (st[it.n] || {}).wait;
-        need.push({...at, kind: it.status === "review" ? "form" : it.status === "signin" ? (wait === "check" ? "bot" : wait === "failed" ? "stuck" : "signin") : "ask", q: it.questions ? it.questions.length : 1});
+        need.push({...at, kind: it.status === "review" ? "form" : it.status === "signin" ? (wait === "check" ? "bot" : wait === "failed" ? "stuck" : "signin") : "ask", q: questionsOf(it).length || 1});
       } else if (failedNow(v, it, done, no)) fail.push({...at, note: clip(it.note, 120)});
     }
   }

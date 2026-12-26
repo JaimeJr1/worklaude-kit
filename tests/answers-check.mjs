@@ -288,6 +288,9 @@ for (const [what, text] of [["email", "Sam Lee, SAM@example.com"], ["phone", "Sa
 // what fills a box
 {
   const find = (saved, q, company) => { const x = world({saved: saved.map(([q2, a]) => ({q: q2, a}))}).P.savedAnswer(q, company); return x && x.a; }, me = ME.map(x => [x.q, x.a]), ada = "Ada Example, 555-010-2001, ada@example.com";
+  const people = `${ada}; Bo Sample, 555-010-2002, bo@example.com; Cy Model, 555-010-2003, cy@example.com`, said = ["Please give 3 references (people who know your work): name, phone and email for each.", "Name, phone and email of 3 references (people who know your work, not yourself)?", "References: name, phone and email?", "Reference #1 for Toshiba: name, phone and email?"]; // the first two: Claude's own words in a real run
+  is("saved references are found again however Claude words the question", said.flatMap(s => said.slice(0, 3).filter(q => find([[s, people]], q, "Acme") !== people).map(q => [s, q])), []);
+  is("but never for another question about them", [find([[said[0], people]], "How do you know your references?"), find([[said[1], people]], "Relationship to your 3 references (people who know your work)?")], [null, null]);
   is("a reference saved for another employer is found", find([["Reference #1 for Toshiba: name, phone and email?", ada]], "Reference #1 for Acme: name, phone and email?", "Acme"), ada);
   is("also when only one argument is given", find([["Reference #1 for Toshiba: name, phone and email?", ada]], "References: name, phone and email?"), ada);
   is("three saved one by one are all found", find([1, 2, 3].map(i => [`Reference #${i} for Toshiba: name, phone and email?`, "Person " + i]), "References: name, phone and email?"), "Person 1; Person 2; Person 3");

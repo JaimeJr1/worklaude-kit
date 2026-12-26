@@ -2030,13 +2030,14 @@ function ownContact(a){ // is the person's own saved email or phone in it?
   const mine = answers.filter(x => /\b(?:e-?mail|phone|mobile|cell|telephone)\b/i.test(x.q) && !whoIn(x.q) && !/\b(?:employer|company|school)\b/i.test(x.q)).map(x => x.a).join("\n"), there = phonesIn(a);
   return mailsIn(mine).some(e => mailsIn(a).includes(e)) || phonesIn(mine).some(p => there.some(t => t.includes(p.slice(-9))));
 }
+const bareQ = p => p.ref ? p.list.replace(/\([^)]*\)/g, " ").replace(/\b\d{1,2}\b/g, " ") : p.yn || p.list; // "3 references (people who know your work): ..." asks what "References: ..." asks
 function savedAnswer(q, company){ // the saved answer whose question shares most of its key words ("portfolio link")
-  const ask = numbered(noCompany(String(q || ""), company)), k = keyWords(ask.yn || ask.list); if (!k.size) return null;
+  const ask = numbered(noCompany(String(q || ""), company)), k = keyWords(bareQ(ask)); if (!k.size) return null;
   const names = companyNames(company).map(normQ).filter(Boolean), about = t => names.some(n => ` ${normQ(t)} `.includes(` ${n} `)), theirs = about(ask.list), who = whoIn(q), firm = firmIn(k);
   let best = null, score = 0; const same = [];
   for (const x of answers){
     if (/\(used by the job search\)$/.test(x.q)) continue; /* never typed into a job form */
-    const y = numbered(noCompany(x.q, company)), m = keyWords(y.yn || y.list);
+    const y = numbered(noCompany(x.q, company)), m = keyWords(bareQ(y));
     if (!m.size || firmIn(m) !== firm || whoIn(x.q) !== who || (theirs && !about(x.q)) || (ask.ref && ownContact(x.a))) continue;
     if (ask.n > 1 && y.n !== ask.n && !(x.a.split(/; |\n/).length >= ask.n)) continue; // the second one isn't the first again
     const sc = [...k].filter(w => m.has(w)).length / Math.max(k.size, m.size);
@@ -3834,7 +3835,7 @@ async function fetchLogo(domain){
 // Updates: the kit on GitHub has version.json. When its number is higher than this page's, the app shows how to update
 // the Workamigo you already have (same link, same app; routines, answers and Drive stay). Raise KIT_VERSION here and
 // "version" in version.json together, in the same push.
-const KIT_VERSION = 26, KIT_REPO = "Workamigo/workamigo.github.io", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/workamigo.html`;
+const KIT_VERSION = 27, KIT_REPO = "Workamigo/workamigo.github.io", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/workamigo.html`;
 const UPDATE_MSG = `Publish the attached file as a new version of my existing Workamigo artifact, exactly as it is: use the file itself, don't retype or change it. Find it with list_artifacts (its title is Workamigo) and republish that one; don't make a new artifact. Declare the mcp capability for "Google Drive" with the tools search_files, read_file_content, create_file and trash_file, for "Gmail" with list_labels, and for "Google Calendar" with list_calendars, plus the desktop capability. Keep it pinned.`;
 let kitNew = null, updCopied = "", updGot = ""; // updGot: "" | "busy" | "ok" | "failed" (Get the update saved the new page in Downloads) // kitNew: {version, what, message} from GitHub, only when it's newer than this page
 async function checkKitVersion(){ // at most twice a day
@@ -5690,7 +5691,7 @@ function needsModel(lists){ // {need: [{key, id, n, company, kind, q}], fail: [{
       const at = {key: x.r.key, id: v.listId, n: it.n, company: String(it.company || "")};
       if (needsYou(v, it, done, no)){
         const wait = (st[it.n] || {}).wait;
-        need.push({...at, kind: it.status === "review" ? "form" : it.status === "signin" ? (wait === "check" ? "bot" : wait === "failed" ? "stuck" : "signin") : "ask", q: it.questions ? it.questions.length : 1});
+        need.push({...at, kind: it.status === "review" ? "form" : it.status === "signin" ? (wait === "check" ? "bot" : wait === "failed" ? "stuck" : "signin") : "ask", q: questionsOf(it).length || 1});
       } else if (failedNow(v, it, done, no)) fail.push({...at, note: clip(it.note, 120)});
     }
   }
