@@ -153,12 +153,15 @@ async function packetToDrive(it, s){
     }
   } catch {}
 }
+const fileDone = s => { const w = attachWords(s); return w.length > 1 ? "Files added, continue" : w[0] === "resume" ? "Resume added, continue" : "Cover letter added, continue"; }; // the button under a job that waits for a file
+const fileWait = (id, it) => { const s = fillState(id)[it.n]; return it.status === "signin" && s && s.wait === "file" ? s : null; }; // the saved state of a job that waits for a file, else null
 function fillLine(it, s){
   const note = s.note ? " " + s.note : "";
   return `${it.n}. ${it.company}: ` + (s.status === "submitted" ? `submitted ✓${note}`
     : s.status === "review" ? `filled in Chrome, not submitted. Check its tab, press Submit on the form yourself, then press I submitted it under the job.${note}`
     : s.status === "question" ? "needs " + s.question : s.status === "skipped" ? `crossed off.${note}`
-    : s.status === "signin" ? (s.wait === "check" ? "stopped at a bot check, which Claude never does. Do it yourself in its Chrome tab, then press I did it under the job."
+    : s.status === "signin" ? (s.wait === "file" ? `needs your ${attachWords(s).join(" and ")} on the form. Drag it onto the form's box in its Chrome tab, then press ${fileDone(s)} under the job.${note}`
+      : s.wait === "check" ? "stopped at a bot check, which Claude never does. Do it yourself in its Chrome tab, then press I did it under the job."
       : s.wait === "failed" ? `not done.${note} Press Try again under the job.`
       : s.wait === "signin" ? "its tab is still on the sign-in page. Sign in there, then press I signed in under the job."
       : `needs your sign-in${s.site ? " on " + s.site : ""}. Sign in in its Chrome tab, then press I signed in under the job.`)
@@ -264,15 +267,15 @@ let lastStatus = null;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
 const listed = a => a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`;
 function waitingOn(today){ // on the job shortlists on screen: what waits for you, and on which one
-  const w = {forms: 0, asks: 0, signins: 0, ready: 0, key: "", readyKey: "", busyKey: ""};
+  const w = {forms: 0, asks: 0, signins: 0, files: 0, ready: 0, key: "", readyKey: "", busyKey: ""};
   for (const x of today){
     if (!isShortlist(x.r)) continue;
     const v = viewOf(x), done = doneFor(v.listId, v.items), left = v.items.filter(it => !done.has(it.n));
-    const forms = left.filter(it => it.status === "review").length, signins = left.filter(it => it.status === "signin").length;
+    const forms = left.filter(it => it.status === "review").length, files = left.filter(it => fileWait(v.listId, it)).length, signins = left.filter(it => it.status === "signin").length - files;
     const asks = left.filter(it => (it.question || it.questions) && !answerSent(v.r, v.listId, it.n)).length;
     const ready = v.items.length ? planOf(v).go.length : 0;
-    w.forms += forms; w.asks += asks; w.signins += signins; w.ready += ready;
-    if (forms + asks + signins && !w.key) w.key = x.r.key;
+    w.forms += forms; w.asks += asks; w.signins += signins; w.files += files; w.ready += ready;
+    if (forms + asks + signins + files && !w.key) w.key = x.r.key;
     if (ready && !w.readyKey) w.readyKey = x.r.key;
     if (filling.has(v.listId) || prechecking.has(v.listId)) w.busyKey = x.r.key;
   }
@@ -281,7 +284,7 @@ function waitingOn(today){ // on the job shortlists on screen: what waits for yo
 function statusOf(today, coming, mine = 0){ // mine: how many things the Waiting on you card shows
   // {tone: "busy" | "you" | "warn" | "idle", text, key: the routine it is about, "" for none}
   const w = waitingOn(today);
-  const you = [w.forms ? `${plural(w.forms, "filled form")} to check and submit in Chrome` : "", w.asks ? `${plural(w.asks, "question")} to answer` : "", w.signins ? `${plural(w.signins, "sign-in")} to do` : ""].filter(Boolean);
+  const you = [w.forms ? `${plural(w.forms, "filled form")} to check and submit in Chrome` : "", w.asks ? `${plural(w.asks, "question")} to answer` : "", w.signins ? `${plural(w.signins, "sign-in")} to do` : "", w.files ? `${plural(w.files, "form")} ${w.files === 1 ? "needs" : "need"} a file from you` : ""].filter(Boolean);
   const busy = [...filling.values()].reduce((a, b) => a + b.length, 0);
   if (busy) return {tone: "busy", key: w.busyKey, text: (fillPhase === "fill" ? `Claude is filling ${plural(busy, "application")} in Chrome.` : `Claude is preparing ${plural(busy, "application")}. It fills ${busy === 1 ? "it" : "them"} in Chrome next.`)
     + (upNext.length ? ` ${plural(upNext.length, "more job")} next in line.` : "") + (you.length ? ` Waiting for you meanwhile: ${listed(you)}.` : "")};

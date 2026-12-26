@@ -41,7 +41,7 @@ const rememberAnswers = pairs => { log.remembered.push(...pairs); return Promise
 `;
 const cut = ["function oneLine(", "const joinLines = ", "function lsGet(", "function lsSet(", "function loadChat(", "function saveChat(", "function numsIn(", "const saveNums = ", "function fillState(", "const fillKey = ",
   "const upNext = ", "const linedUp = ", "const heard = ", "const hearing = ", "const answerSent = ", "function pressContinue(", "function nextUp(", "function heardAnswer(",
-  "async function useAnswer(", "async function answerAll(", "async function fillHere("].map(piece).join("\n");
+  "async function useAnswer(", "async function answerAll(", "const attachOf = ", "const missingOf = ", "const writtenOf = ", "const jobIn = ", "const REACH_BRIEF = ", "async function reachFile(", "async function addFiles(", "async function fillHere("].map(piece).join("\n");
 const T = new Function("localStorage", "setTimeout", `${prelude}\n${cut}\nreturn {filling, drafts, log, upNext, numsIn, fillState, lsSet, loadChat, linedUp, heard, answerSent, pressContinue, nextUp, heardAnswer, answerAll, fillHere,
   setApply: f => { applyAgain = f; }, setRun: f => { onRun = f; }, setView: v => { lastView = v; }};`)(localStorage, setTimeout);
 
@@ -160,7 +160,7 @@ check("a job in line has no tick box or thumbs down (askedFor)", /upNext\.forEac
 // --- 8. what Claude is told about asking ---------------------------------------------------------------------------
 const is = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), got);
 {
-  const B = new Function("it", ["const BROWSER_RULE = () => '', aboutPerson = () => '';", ...["const clip = ", "const jobData = ", "const WEB_RULE = ", "const filesLine = ", "const QUESTIONS_RULE = ", "const docsLine = ", "const TERMS_Q = ", "function prepBrief(", "function fillBrief(", "function signinBrief("].map(piece),
+  const B = new Function("it", ["const BROWSER_RULE = () => '', aboutPerson = () => '';", ...["const clip = ", "const jobData = ", "const WEB_RULE = ", "const filesLine = ", "const QUESTIONS_RULE = ", "const ATTACH_RULE = ", "const attachOf = ", "const ENTRIES_RULE = ", "const docsLine = ", "const TERMS_Q = ", "function prepBrief(", "function fillBrief(", "function signinBrief("].map(piece),
     "const g = {it, resume: 'cv.pdf', site: 'Workday'}; return [prepBrief(it, null, {name: 'cv.pdf'}, '', 'asis', []), fillBrief(g, [], '/'), signinBrief(g, [], '/', null, '')];"].join("\n"))(job(41, "Acme"));
   for (const [i, name] of ["prepare", "fill", "after a sign-in"].entries()){
     const t = B[i], line = t.split("\n").find(l => l.includes('"file": true')) || "";

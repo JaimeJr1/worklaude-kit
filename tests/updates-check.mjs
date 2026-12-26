@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { piece } from "./piece.mjs";
 
 const page = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "workamigo.html"), "utf8").replace(/\r\n/g, "\n");
 function cut(start, end){
@@ -11,7 +12,7 @@ function cut(start, end){
   const j = page.indexOf(end, i + 1); if (j < 0) throw new Error("no end for: " + start);
   return page.slice(i + 1, j + end.length);
 }
-const T = new Function(`${cut("function fillLine(", "\n}\n")}\n${cut("const UPDATE_SAYS = ", "\n];\n")}\n${cut("const yourWords = ", "\nfunction updateRows(").replace(/function updateRows\($/, "")}\n${cut("function updateRows(", "\n}\n")}\nreturn {fillLine, updateRows};`)();
+const T = new Function(`${piece(page, "const attachOf = ")}\n${piece(page, "const fileDone = ")}\n${cut("function fillLine(", "\n}\n")}\n${cut("const UPDATE_SAYS = ", "\n];\n")}\n${cut("const yourWords = ", "\nfunction updateRows(").replace(/function updateRows\($/, "")}\n${cut("function updateRows(", "\n}\n")}\nreturn {fillLine, updateRows};`)();
 
 let failed = 0;
 const check = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " — got " + JSON.stringify(got)}`); if (!ok) failed++; };
@@ -26,6 +27,10 @@ check("crossed off, with why", line({status:"skipped", note:"The posting is clos
 check("a question", line({status:"question", question:"When do you graduate?"}), ["Sample Motors", "Has a question for you", "you", "When do you graduate?"]);
 check("a sign-in", line({status:"signin"}), ["Sample Motors", "Needs your sign-in", "you", ""]);
 check("a sign-in on a site with dots in its name", line({status:"signin", site:"jobs.example.com"}), ["Sample Motors", "Needs your sign-in on jobs.example.com", "you", ""]);
+check("a resume to add", line({status:"signin", wait:"file", attach:["resume"]}), ["Sample Motors", "Needs your resume", "you", ""]);
+check("a cover letter to add keeps its note", line({status:"signin", wait:"file", attach:["cover"], note:"The box is hidden."}), ["Sample Motors", "Needs your cover letter", "you", "The box is hidden."]);
+check("both files to add", line({status:"signin", wait:"file", attach:["resume", "cover"]}), ["Sample Motors", "Needs your resume and cover letter", "you", ""]);
+check("a file line never talks about signing in", /sign/i.test(T.fillLine(it, {status:"signin", wait:"file", attach:["resume"], site:"Workday"})), false);
 check("still on the sign-in page", line({status:"signin", wait:"signin"}), ["Sample Motors", "Still on the sign-in page", "you", ""]);
 check("a bot check keeps what to do", line({status:"signin", wait:"check"}), ["Sample Motors", "Stopped at a bot check", "you", "Do it yourself in its Chrome tab, then press I did it under the job."]);
 check("a sign-in job that failed", line({status:"signin", wait:"failed", note:"The page didn't load."}), ["Sample Motors", "Not done", "bad", "The page didn't load. Press Try again under the job."]);

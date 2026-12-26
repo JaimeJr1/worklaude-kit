@@ -8,6 +8,7 @@ import {pathToFileURL} from "node:url";
 import {StringDecoder} from "node:string_decoder";
 import {WlError, win, dataDir} from "./common.mjs";
 import * as rules from "./rules.mjs";
+import {reachSettings} from "./reach.mjs";
 
 const CLAUDE_EXT = "fcoeoabgfenejglbffodgkkbkcdhcgfn"; // "Claude" in the Chrome Web Store
 const MAX_FILE = 64 * 1024 * 1024, MAX_LINE = 4 * 1024 * 1024;
@@ -17,7 +18,7 @@ const GOOGLE_HOST = /^(?:[a-z0-9-]+\.)*(?:google\.com|gstatic\.com|googleusercon
 export const chromePlaces = E => ["programfiles", "programfiles(x86)", "localappdata"].map(n => E[Object.keys(E).find(k => k.toLowerCase() === n)]).filter(Boolean).map(d => path.win32.join(d, "Google", "Chrome", "Application", "chrome.exe"));
 
 // extra (not in the plan's signature, for tests): launch(cmd, args) starts Chrome to show a page, chromePath names a stand-in program, curl and chrome are () => {cmd, pre} like claude, ext is () => is the extension there.
-export function createComputer({home, tmp, claude, env, settings, openExternal, openPath, fetch: doFetch, log = () => {}, launch, chromePath, chrome, ext, curl, lookup}){
+export function createComputer({home, tmp, claude, env, settings, openExternal, openPath, drag, focused = () => true, now = Date.now, fetch: doFetch, log = () => {}, launch, chromePath, chrome, ext, curl, lookup}){
   const ctx = {home, tmp, settings};
   const P = (p, how) => rules.filePath(p, how, ctx);
   const running = new Set();
@@ -118,7 +119,7 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
   function spawn(name, args, o, cb){
     o = o || {}; cb = cb || {};
     if (name === "curl") return runCurl(args, cb);
-    let cmd, pre = [], argv, printDir = "";
+    let cmd, pre = [], argv, ownDir = "";
     if (name === "claude"){
       const c = claude(); if (!c) throw new WlError("no_claude", "Claude Code isn't installed.");
       argv = rules.claudeArgs(args); cmd = c.cmd; pre = c.pre || [];
@@ -133,11 +134,16 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
     if (name === "chrome"){ // Chrome never sees the page's own file: it prints a harmless copy, in a folder the page can't reach
       const src = argv.at(-1).slice("file://".length), file = decodeURI(win ? src.replace(/^\//, "") : src);
       let html; try { if (fs.statSync(file).size > 20e6) throw 0; html = fs.readFileSync(file, "utf8"); } catch { throw new WlError("not_found", "The page to print isn't there."); }
-      printDir = fs.realpathSync.native(fs.mkdtempSync(path.join(tmp, "wl-print-"))); const f = path.join(printDir, "page.html"); fs.writeFileSync(f, rules.printSafe(html), {mode: 0o600});
+      ownDir = fs.realpathSync.native(fs.mkdtempSync(path.join(tmp, "wl-print-"))); const f = path.join(ownDir, "page.html"); fs.writeFileSync(f, rules.printSafe(html), {mode: 0o600});
       argv = [...argv.slice(0, -1), pathToFileURL(f).href];
     }
+    const at = name === "claude" ? argv.slice(0, argv.indexOf("--")).indexOf("--reach-upload") : -1;
+    if (at >= 0){ // the one script, and the lock that keeps it to that one (reach.mjs), in a folder the page can't reach
+      ownDir = fs.realpathSync.native(fs.mkdtempSync(path.join(tmp, "wl-reach-")));
+      argv = [...argv.slice(0, at), "--settings", reachSettings(ownDir, Number(argv[at + 1])), ...argv.slice(at + 2)];
+    }
     const e = {chrome: name === "claude" && argv.includes("--chrome"), exited: false, failed: false, done: null};
-    e.done = new Promise(res => { e.finish = () => { if (printDir) try { fs.rmSync(printDir, {recursive: true, force: true}); } catch {} res(); }; });
+    e.done = new Promise(res => { e.finish = () => { if (ownDir) try { fs.rmSync(ownDir, {recursive: true, force: true}); } catch {} res(); }; });
     const child = cp.spawn(cmd, [...pre, ...argv], {cwd, env: E, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, shell: false, detached: !win});
     e.child = child; running.add(e);
     const safe = (fn, ...a) => { try { if (fn) fn(...a); } catch (err){ log("callback failed: " + (err && err.code || "error")); } };
@@ -224,6 +230,7 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
     } catch { return null; } finally { clearTimeout(timer); }
   }
 
+  let lastDrag = null;
   const host = {
     has(n){ return n === "chrome" ? !!findChrome() : n === "claude" ? !!claude() : n === "curl" ? !!curlCmd() : false; },
     hasClaudeExt,
@@ -235,6 +242,13 @@ export function createComputer({home, tmp, claude, env, settings, openExternal, 
     async openFile(p){
       const r = P(p, "open"), bad = await openPath(r);
       if (bad) throw new WlError("open_failed", "It didn't open.");
+    },
+    // A drag out of the window: the person's own, so not while the window is behind, and not again within half a second.
+    async dragFile(p, sender){
+      const r = rules.dragArgs(p, ctx);
+      if (typeof drag !== "function" || !focused()) throw new WlError("not_allowed", "That needs you to be in the window.");
+      const t = now(); if (lastDrag !== null && t - lastDrag < 500) throw new WlError("not_allowed", "Too quickly."); lastDrag = t;
+      drag(r, sender); return true;
     },
     async openLink(url){ await openExternal(rules.link(url)); },
     async logo(domain){

@@ -408,6 +408,19 @@ for (const [name, size] of [["a wide window", {width: 1300, height: 900}], ["a n
     if (SHOTS) await p.shot(path.join(SHOTS, `yesno-${size.width}.png`));
   }, size);
 }
+for (const [name, size] of [["a wide window", {width: 1300, height: 900}], ["a narrow window", {width: 390, height: 800}]]){
+  await check("a form that still needs the resume says so everywhere, and never that it is filled in, in " + name, used(), async p => {
+    await loaded(p); await sleep(300);
+    await setFill(p, {2: {status: "signin", wait: "file", attach: ["resume"], rel: "packets/x", site: "", resume: "/h/packets/x/Resume.pdf", cover: "", note: HOSTILE, written: [], at: Date.now()}});
+    must(JSON.stringify(await p.run(CARD)) === JSON.stringify(["1 job needs you Company 2: add your resume to the form See it"]), "the card says: " + JSON.stringify(await p.run(CARD)));
+    await shot(p, `resume-card-${size.width}`);
+    await p.press('#detail [data-act="seeneeds"]'); await p.until("Check and submit", `document.querySelector("main").dataset.page === "check"`);
+    await p.run(`sel = {id: ${JSON.stringify(LIST)}, n: 2}; render(); 1`); await p.until("the pane", `document.querySelector(".ask.file")`);
+    const k = await p.run(`({t: document.querySelector(".ask.file").innerText, all: document.querySelector("#detail").innerText, img: document.querySelectorAll(".ask.file img").length, over: document.documentElement.scrollWidth - innerWidth, go: document.querySelector('.ask.file [data-act="signedin"]')?.textContent, open: !!document.querySelector('.ask.file [data-act="openfile"][data-what="resume"]'), chip: !!document.querySelector(".filechip")})`);
+    must(/1 thing left: add your resume/i.test(k.t) && !/sign in|sign-in|filled in/i.test(k.all.replace(/Claude fills? .*/g, "")) && !k.img && k.over <= 1 && k.open && !k.chip, JSON.stringify(k)); // no chip here: only the app can start a drag
+    await shot(p, `resume-pane-${size.width}`);
+  }, size);
+}
 await check("with no app around (no HOST) nothing is sent anywhere and nothing is wrong", used(), async p => {
   await loaded(p); await setFill(p, {2: {status: "review", at: Date.now()}, 3: {status: "failed", note: "n", at: Date.now()}}); await sleep(1800);
   must(await p.run(`typeof HOST !== "undefined" && HOST === null && typeof alertNew === "function" && (alertNew({listId: "x", r: {key: "k"}}, {n: 1}, "review"), alertSet.size === 0)`), "an alert was queued without an app");

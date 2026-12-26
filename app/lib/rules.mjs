@@ -33,7 +33,11 @@ const FLAGS = new Map([ // flag -> null (no value) or a check of the value that 
   ["--tools", toolsOk],
   ["--allowedTools", list(allowOk, 30)],
   ["--disallowedTools", list(t => DENY_TOOLS.has(t), 40)],
+  ["--reach-upload", v => /^[1-9]\d{0,11}$/.test(v)], // the app's own, never Claude Code's: the tab whose hidden upload box the one fixed script of reach.mjs may reach (computer.mjs swaps it for --settings)
 ]);
+// The run that may use that script: it may read its job's folder (file_upload only takes files the run can read, tried 2026-12-26), change nothing, and use only these tools of Chrome. A page of strangers' text is open
+// in it, so the page has no say in the list. browser_batch stays out: a script inside a batch goes past the lock.
+const REACH_OK = ["tabs_context_mcp", "find", "read_page", "file_upload", "list_connected_browsers", "select_browser"];
 const LITERALS = ["--tools=", "--setting-sources="]; // the only flags that carry their value in the same word
 // Shapes: `auth status`, `mcp serve`, or `-p <flags> -- <one text>`. Flags once each, values exact, no --flag=value
 // (the exceptions are the two literals above), and the text is always the single argument after `--`.
@@ -57,8 +61,13 @@ export function claudeArgs(args){
   if (args[i] !== "--" || args.length !== i + 2) no("The message has to follow -- as one piece of text.");
   const text = args[i + 1];
   if (seen.has("--cloud")){ // nothing here but the cloud session, its answer format and its size
-    if (flags.some(f => LITERALS.includes(f)) || ["--tools", "--allowedTools", "--disallowedTools", "--chrome", "--resume", "--permission-mode", "--strict-mcp-config"].some(f => seen.has(f))) no("That option isn't allowed.");
+    if (flags.some(f => LITERALS.includes(f)) || ["--reach-upload", "--tools", "--allowedTools", "--disallowedTools", "--chrome", "--resume", "--permission-mode", "--strict-mcp-config"].some(f => seen.has(f))) no("That option isn't allowed.");
     return ["-p", "--setting-sources", "user", ...flags, "--", text];
+  }
+  if (seen.has("--reach-upload")){ // always the same start: it carries on the run that filled the form, with the lists below
+    if (!seen.has("--resume") || [...seen].some(f => !["--reach-upload", "--resume", "--chrome", "--output-format", "--tools=", "--setting-sources=", "--strict-mcp-config", "--permission-mode"].includes(f))) no("That option isn't allowed.");
+    return ["-p", "--setting-sources=", "--resume", val.get("--resume"), "--chrome", "--output-format", "json", "--strict-mcp-config", "--permission-mode", "dontAsk", "--max-turns", "20", "--tools", "Read", "--reach-upload", val.get("--reach-upload"),
+      "--allowedTools", ["Read(./**)", ...REACH_OK.map(n => CHROME + n)].join(","), "--disallowedTools", ["Bash", "PowerShell", ...CHROME_OK.concat(CHROME_NO).filter(n => n !== "javascript_tool" && !REACH_OK.includes(n)).map(n => CHROME + n)].join(","), "--", text];
   }
   if (seen.has("--tools=") === seen.has("--tools")) no("Say which tools the run has."); // exactly one of the two
   const tools = seen.has("--tools") ? val.get("--tools").split(",") : [];
@@ -334,6 +343,19 @@ export function filePath(p, how, {home, tmp, settings} = {}){
       if (fold(d) === fold(inside)) break;
     }
   }
+  return r;
+}
+
+// The resume the person drags out of the window into a form: one existing PDF, directly inside one job's folder,
+// <data folder>/packets/<job>/<file>.pdf. No link anywhere on the way (the person's own, a stranger's text may have named it).
+export function dragArgs(p, {home} = {}){
+  if (!str(p) || !home || !path.isAbsolute(p)) no("That file can't be dragged.");
+  const r = filePath(p, "open", {home}), base = real(path.join(home, dataDir(home))); // the same checks as opening: data folder, no .., no UNC, no streams
+  const parts = fold(r).startsWith(fold(base + path.sep)) ? r.slice(base.length + 1).split(path.sep) : [];
+  if (parts.length !== 3 || fold(parts[0]) !== "packets" || path.extname(r).toLowerCase() !== ".pdf") no("That file can't be dragged.");
+  const given = path.resolve(p);
+  try { for (const d of [given, path.dirname(given), path.dirname(path.dirname(given))]) if (fs.lstatSync(d).isSymbolicLink()) no("That file can't be dragged."); } catch (e){ if (e instanceof WlError) throw e; no("That file can't be dragged."); }
+  if (!fs.lstatSync(r).isFile()) no("That file can't be dragged.");
   return r;
 }
 

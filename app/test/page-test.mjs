@@ -97,7 +97,14 @@ async function open(w, {width = 1300, height = 900} = {}){
   };
   const reload = async w2 => { world = w2 || world; errors.length = 0; await send("Page.reload", {ignoreCache: true}); await sleep(150); };
   const close = async () => { await send("Target.closeTarget", {targetId}).catch(() => {}); ws.close(); };
-  return {run, until, press, type, errors, reload, close};
+  const drag = async sel => { // the mouse goes down on it and moves away, held
+    const p = await run(`(q => ({x: q.x + q.width / 2, y: q.y + q.height / 2}))(document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect())`);
+    await send("Input.dispatchMouseEvent", {type: "mousePressed", x: p.x, y: p.y, button: "left", buttons: 1, clickCount: 1});
+    for (const d of [4, 12, 40, 80]) await send("Input.dispatchMouseEvent", {type: "mouseMoved", x: p.x + d, y: p.y + d, button: "left", buttons: 1});
+    await send("Input.dispatchMouseEvent", {type: "mouseReleased", x: p.x + 80, y: p.y + 80, button: "left", clickCount: 1});
+  };
+  const shot = async f => fs.writeFileSync(f, Buffer.from((await send("Page.captureScreenshot", {format: "png"})).data, "base64"));
+  return {run, until, press, type, errors, reload, close, drag, shot};
 }
 
 // --- the stand-in for bridge.js, run in the page before page.js -----------------------------------------------------------
@@ -188,7 +195,7 @@ function bridgeStandIn(w){
   const has = hostCall("has", name => w.missing ? !w.missing.includes(name) : true);
   const wlHost = window.wlHost = {name: w.name || "Workamigo", platform: "darwin", settings: {...settings},
     has, hasClaudeExt: hostCall("hasClaudeExt", () => !(w.missing || []).includes("claudeExt")),
-    openInChrome: hostCall("openInChrome", true), openFile: hostCall("openFile", true), openLink: hostCall("openLink", true),
+    openInChrome: hostCall("openInChrome", true), openFile: hostCall("openFile", true), dragFile: hostCall("dragFile", () => w.refuseDrag ? Promise.reject(new Error("refused")) : true), openLink: hostCall("openLink", true),
     logo: hostCall("logo", () => "iVBORw0KGgo" + "A".repeat(200)), quote: hostCall("quote", () => [{q: "Small steps count.", a: "Somebody Wise"}]),
     ...(w.noNotify ? {} : {notify: hostCall("notify", () => w.refuseNotify ? Promise.reject(new Error("refused")) : true)}), ...(w.noOpen ? {} : {onOpenNeeds: cb => { window.__openNeeds = cb; }}),
     chooseFile: hostCall("chooseFile", ""), clearFile: hostCall("clearFile", undefined), setOpenChrome: hostCall("setOpenChrome", undefined)};
@@ -363,6 +370,16 @@ await check("needs alert: an older app without notify gives no error", used({noN
 });
 
 // 4. The app's own functions, and no exec, no install, only the plain names
+for (const refuseDrag of [false, true]) await check("the resume a form still needs is dragged out of the window" + (refuseDrag ? "; when the app refuses, it says so" : ", with its path from the saved job"), used({refuseDrag}), async p => {
+  const path = "/Users/test/.workamigo/packets/x/Resume.pdf";
+  await loaded(p);
+  await fillIt(p, {2: {status: "signin", wait: "file", attach: ["resume"], rel: "packets/x", resume: path, cover: "", note: "", written: [], at: Date.now()}});
+  await p.run(`openPage("check"); sel = {id: "${LISTID}", n: 2}; render(); 1`); await p.until("the file", `document.querySelector(".filechip")`);
+  if (process.env.WL_SHOTS && !refuseDrag) await p.shot(process.env.WL_SHOTS + "/resume-app.png");
+  await p.drag(".filechip"); await p.until("the app is asked", `__t.host.some(h => h[0] === "dragFile")`, 4000);
+  must(JSON.stringify(await p.run(`__t.host.filter(h => h[0] === "dragFile")`)) === JSON.stringify([["dragFile", path]]), JSON.stringify(await p.run(`__t.host.filter(h => h[0] === "dragFile")`)));
+  await sleep(100); const said = await p.run(`document.querySelector(".dragerr").textContent`); must(said === (refuseDrag ? "It didn't work. Open the resume instead" : ""), "it says: " + said);
+});
 await check("Claude Code, Chrome and curl start by their plain names; logo, quote, PDF, Chrome and links go through wlHost", used(), async p => {
   await loaded(p);
   await p.until("the quote", `/Small steps count/.test(document.querySelector("#welcome").textContent)`);

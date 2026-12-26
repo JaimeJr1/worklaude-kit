@@ -1,6 +1,6 @@
 // Workamigo: one window with the page, and the few things the page may ask for. The page shows text from strangers (job
 // ads, e-mails), so it runs shut off from the computer, and every request is checked here or in lib/, never only there.
-import {app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, protocol, session, shell} from "electron";
+import {app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, protocol, session, shell} from "electron";
 import electronUpdater from "electron-updater"; import {EventEmitter} from "node:events";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import {fileURLToPath} from "node:url";
 import {cleanEnv, findClaude, WlError} from "./lib/common.mjs";
@@ -64,12 +64,16 @@ ASK["host.notify"] = (...a) => setup.notify(...a); // every argument goes on: an
 for (const k of ["exists", "readFile", "writeFile", "rm", "mkdir", "readdir", "copyFile"]) ASK["fs." + k] = (...a) => computer.fs[k](...a);
 for (const k of ["has", "hasClaudeExt", "openInChrome", "openFile", "openLink", "logo", "quote"]) ASK["host." + k] = (...a) => computer.host[k](...a);
 
+// The resume dragged out of the window into Chrome: Electron needs the page that asked, so that one is passed first and the page's own arguments follow (an extra one is ignored).
+const SENDER = new Set(["host.dragFile"]); ASK["host.dragFile"] = (sender, p) => computer.host.dragFile(p, sender);
+const dragIcon = () => { const i = nativeImage.createFromPath(path.join(here, "icon", "icon.png")).resize({width: 48, height: 48}); if (i.isEmpty()) throw new WlError("not_allowed", "No picture to drag with."); return i; }; // a Mac refuses an empty one
+const lookingAtIt = () => visible() && (fakeFocus !== null ? fakeFocus : win.isFocused());
 const fromPage = e => !!win && e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.startsWith(PAGE);
 ipcMain.on("wl:start", e => { e.returnValue = fromPage(e) ? {name: NAME, platform: process.platform, home, tmp, settings: settings.get(), needs: takeNeeds()} : null; });
 ipcMain.handle("wl:ask", async (e, what, args) => {
   try {
     if (!fromPage(e) || !Object.hasOwn(ASK, what) || !Array.isArray(args)) throw new WlError("not_allowed", "the app doesn't do that");
-    return {ok: true, value: await ASK[what](...args)};
+    return {ok: true, value: await ASK[what](...(SENDER.has(what) ? [e.sender] : []), ...args)};
   } catch (err){ return {ok: false, code: err && err.code || "failed", message: String(err && err.message || err).slice(0, 400)}; }
 });
 
@@ -172,6 +176,7 @@ else {
       ...(T.curl ? {curl: () => ({cmd: process.env.WL_NODE, pre: [T.curl]}), lookup: async () => ["93.184.216.34"]} : {}),
       fetch: T.data ? async () => new Response("", {status: 404}) : (url, o) => net.fetch(url, {...o, credentials: "omit"}),
       openExternal: T.data ? async url => note({openExternal: url}) : url => shell.openExternal(url),
+      focused: lookingAtIt, drag: T.data ? r => note({dragFile: r}) : (r, sender) => sender.startDrag({file: r, icon: dragIcon()}),
       openPath: T.data ? async p => { note({openPath: p}); return ""; } : p => shell.openPath(p)});
     setup = createSetup({claude, env, home, tmp, log: note, openLink: url => computer.host.openLink(url),
       install: T.data ? () => T.install ? {cmd: process.env.WL_NODE, args: [T.install]} : null : undefined, // a test never runs the real installer
