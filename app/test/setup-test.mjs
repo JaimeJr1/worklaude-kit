@@ -273,10 +273,10 @@ if (!win){
 // ---- the "needs you" notification
 {
   const w = world(); const kinds = []; const s = w.use({notify: async (m, k) => { w.notes.push(m); kinds.push(k); }, noteMs: 60000, needsMs: 10000});
-  ok((await s.notify("needs", 1)) === true && w.notes[0].title === "Claude needs you" && w.notes[0].body === "1 job needs you. Open the app to see it." && kinds[0] === "needs", "needs 1: fixed text, kind passed on");
+  ok((await s.notify("needs", 1)) === true && w.notes[0].title === "1 job needs you" && w.notes[0].body === "Open Workamigo to see it." && kinds[0] === "needs", "needs 1: fixed text, kind passed on");
   const w2 = world(); const s2 = w2.use({noteMs: 60000, needsMs: 0});
   await s2.notify("needs", 3); await s2.notify("needs", 99);
-  ok(w2.notes[0].body === "3 jobs need you. Open the app to see them." && w2.notes[1].body === "99 jobs need you. Open the app to see them.", "needs 3 and 99: fixed text, plural");
+  ok(w2.notes[0].title === "3 jobs need you" && w2.notes[0].body === "Open Workamigo to see them." && w2.notes[1].title === "99 jobs need you", "needs 3 and 99: fixed text, plural");
   const bad = [["needs", 0], ["needs", 100], ["needs", 1.5], ["needs", -0], ["needs", -1], ["needs", "2"], ["needs", NaN], ["needs", Infinity], ["needs", null], ["needs"], ["NEEDS", 2], ["need", 2], ["found ", 2], ["needs", 2, "Claude needs you: evil"], ["found", 1, "x"]];
   const w3 = world(); const s3 = w3.use(); const errs = []; for (const a of bad) errs.push(await caught(s3.notify(...a)));
   ok(errs.every(e => e && e.code === "not_allowed") && w3.notes.length === 0, "needs: 0, 100, 1.5, -0, \"2\", NaN, other kinds and extra arguments are refused (" + bad.length + " tries)");

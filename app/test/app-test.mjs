@@ -264,7 +264,7 @@ await check("A job needs you: a notification and a signal, a click opens the lis
   must(!notes().length && !signals().length, "a refused call showed something");
   must(await says(`wlHost.notify("found", 2)`) === "true" && notes().length === 1 && !signals().length, "found: not shown, or it made a signal");
   must(await says(`wlHost.notify("needs", 3)`) === "true", "needs: swallowed by found"); await sleep(300);
-  must(notes().length === 2 && notes()[1].notify === "3 jobs need you. Open the app to see them.", "the text: " + JSON.stringify(notes()));
+  must(notes().length === 2 && notes()[1].notify === "Open Workamigo to see them.", "the text: " + JSON.stringify(notes()));
   must(signals().length === (want ? 1 : 0) && (!want || signals()[0].signal === want), "the signal: " + JSON.stringify(signals()));
   must(await says(`wlHost.notify("needs", 1)`) === "false" && notes().length === 2, "a second one within 10 s was shown");
   // a person who is looking at the window gets nothing

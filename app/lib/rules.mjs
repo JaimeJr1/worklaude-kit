@@ -218,12 +218,13 @@ export const link = raw => parseHttps(raw, true).href;
 export const chromeLink = raw => raw === "" ? "" : link(raw);
 export const logoDomain = d => (str(d) && d.length <= 253 && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)) ? d : no("That isn't a domain.");
 
+export const APP_NAME = "Workamigo"; // the name people read, as in main.mjs
 // The two notifications the page may ask for, each with a fixed text and a whole number: "found" (0 to 99) and "needs" (1 to 99:
 // a job needs the person). Nothing the page sends ever becomes text; exactly two arguments, nothing else.
 export function notifyArgs(kind, n, ...extra){
   const whole = typeof n === "number" && Number.isInteger(n) && !Object.is(n, -0) && n <= 99;
   if (extra.length || !whole || !(kind === "found" ? n >= 0 : kind === "needs" ? n >= 1 : false)) no("That notification isn't allowed.");
-  if (kind === "needs") return {title: "Claude needs you", body: n === 1 ? "1 job needs you. Open the app to see it." : n + " jobs need you. Open the app to see them."};
+  if (kind === "needs") return {title: n === 1 ? "1 job needs you" : n + " jobs need you", body: "Open " + APP_NAME + " to see " + (n === 1 ? "it." : "them.")};
   return {title: "Your first internships are here", body: n === 0 ? "Open the app to see them." : n === 1 ? "1 internship fits you. Open the app to see it." : n + " internships fit you. Open the app to see them."};
 }
 
