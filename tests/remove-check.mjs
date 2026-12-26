@@ -182,11 +182,11 @@ check("Nothing is sent to Claude, no file is written, the thumbs down is left al
 // --- the page's code that draws the list, with stand-ins around it ---------------------------------------------------
 const DRAW = [
   'let fillPhase = "", sel = null, jobPaneHtml = "";',
-  piece("const esc = "), piece("const THUMB_DOWN = "), piece("const BIN_ICON = "), piece("const DONE_STATUS = "), piece("const doneFor = "), piece("const normQ = "), piece("function inLog(it){"), piece("const tickable = "),
+  piece("const esc = "), piece("const THUMB_DOWN = "), piece("const BIN_ICON = "), piece("const FILE_ICON = "), piece("const DONE_STATUS = "), piece("const doneFor = "), piece("const normQ = "), piece("function inLog(it){"), piece("const tickable = "),
   piece("function numsIn(kind, id){"), piece("function fillState(id){"), piece("function swapWait(id){"), piece("function keptItems(id, items){"),
-  piece("function planOf(v){"), piece("function viewOf(x){"), piece("const needsYou = "), piece("const FAIL_AGE = "), piece("const failOk = "), piece("const failedNow = "), piece("const selected = "),
+  piece("function planOf(v){"), piece("function viewOf(x){"), piece("const needsYou = "), piece("const attachOf = "), piece("const fileDone = "), piece("const fileWait = "), piece("const FAIL_AGE = "), piece("const failOk = "), piece("const failedNow = "), piece("const selected = "),
   "const factsOf = () => ({});", piece("function daysAgo(d){"), piece("function noteBits(it, fx){"), piece("const sideBit = "),
-  piece("function drawRow(...a){"), piece("function jobRow(v, it, done, no, asked, w){"), piece("function drawPane(...a){"), piece("function jobPane(v, it, done, no, asked){"), piece("function openJob(rows){"), piece("function jobsHtml(v){"),
+  piece("function fileAsk("), piece("function drawRow(...a){"), piece("function jobRow(v, it, done, no, asked, w){"), piece("function drawPane(...a){"), piece("function jobPane(v, it, done, no, asked){"), piece("function openJob(rows){"), piece("function jobsHtml(v){"),
   "return {jobRow, jobPane, jobsHtml, viewOf, BIN_ICON, THUMB_DOWN, pane: (v, n) => jobPane(v, v.items.find(it => it.n === n), doneFor(v.listId, v.items), numsIn('nope', v.listId), askedFor(v.listId, v.sid, v.r)), beside: () => jobPaneHtml};",
 ].join("\n");
 function screen({removed = [], applied = [], asked = [], nope = [], fill = null, apps = null} = {}){

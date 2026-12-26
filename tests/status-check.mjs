@@ -27,7 +27,7 @@ const same = (a, b, msg) => must(JSON.stringify(a) === JSON.stringify(b), `${msg
 const PIECES = ["const DONE_STATUS = ", "function numsIn(kind, id){", "const saveNums = ", "function fillState(id){", "const doneFor = ",
   "const stoppedRun = ", "const resultsOf = ", "const HOLD_FOR = ", "function openJobs(id, items){", "function openList(key){", "const pausedHere = ", "let pauseBusy = ", "async function syncPause(){",
   "const skipWait = ", "function busyOn(id){", "function skipOpen(key){", "function skipDue(){", "function openNoteHtml(x){",
-  "const calmStatus = ", "const needsYou = ", "const FAIL_AGE = ", "const failOk = ", "const failedNow = ", "const questionsOf = ", "function needsModel(lists){", "function needsLine(m){", "const needsTitle = ", "function needCardHtml(m){",
+  "const calmStatus = ", "const needsYou = ", "const attachOf = ", "const fileDone = ", "const fileWait = ", "const FAIL_AGE = ", "const failOk = ", "const failedNow = ", "const questionsOf = ", "function needsModel(lists){", "function needsLine(m){", "const needsTitle = ", "function needCardHtml(m){",
   "let lastStatus = ", "const plural = ", "const listed = ", "function waitingOn(today){", "function statusOf(today, coming, mine = 0){", "function statusHtml(st, here){",
   "function runLock(r, now = Date.now()){", "const lockNote = "];
 const LOGIC = ["const HOST = null; let fillPhase = '', access = 'granted', ccHere = 'ok', lastView = null; const APP_NAME = 'Workamigo';", ...PIECES.map(piece),
@@ -223,6 +223,12 @@ await check("Status: what waits for you, counted by kind", () => {
   const w = world(), items = jobs(6, {1: "review", 2: "review", 3: "signin"}); items[3].questions = [{q: "Visa?"}];
   const st = w.P.statusOf([row(items)], NEXT);
   same([st.tone, st.key, st.text], ["you", R.key, "Waiting for you: 2 filled forms to check and submit in Chrome, 1 question to answer and 1 sign-in to do."], "status");
+});
+await check("Status: a job that waits for its resume is not counted as a sign-in", () => {
+  const w = world({fill: {f1: {1: {status: "signin", wait: "file", attach: ["resume"], rel: "packets/a", at: t0}}}}), items = jobs(6, {1: "signin", 3: "signin"});
+  same(w.P.statusOf([row(items)], NEXT).text, "Waiting for you: 1 sign-in to do and 1 form needs a file from you.", "status");
+  const two = world({fill: {f1: {1: {status: "signin", wait: "file", attach: ["resume"], at: t0}, 2: {status: "signin", wait: "file", attach: ["cover"], at: t0}}}});
+  same(two.P.statusOf([row(jobs(6, {1: "signin", 2: "signin"}))], NEXT).text, "Waiting for you: 2 forms need a file from you.", "two");
 });
 await check("Status: a job you marked applied does not wait for you", () => {
   const w = world({applied: {f1: [1, 2, 3, 4, 5, 6]}}), st = w.P.statusOf([row(jobs(6, {1: "review", 2: "review"}))], NEXT);

@@ -32,7 +32,7 @@
       stdin: {write: t => pid.then(() => ask("computer.write", id, String(t))), end: () => then(() => ask("computer.end", id))}, on: (e, f) => { if (on[e]) on[e].push(f); }};
   }
   const perms = {state: async () => "granted", request: async () => "granted", manage: async () => {}}; // installing the app was the permission
-  window.wlHost = {name, platform, settings, ...all("host", ["has", "hasClaudeExt", "openInChrome", "openFile", "openLink", "logo", "quote", "chooseFile", "clearFile", "setOpenChrome", "claudeState", "installClaude", "signIn", "stopSignIn", "signInOther", "driveState", "openConnectors", "notify", "updateState", "updateNow"]),
+  window.wlHost = {name, platform, settings, reach: true, ...all("host", ["has", "hasClaudeExt", "openInChrome", "openFile", "dragFile", "openLink", "logo", "quote", "chooseFile", "clearFile", "setOpenChrome", "claudeState", "installClaude", "signIn", "stopSignIn", "signInOther", "driveState", "openConnectors", "notify", "updateState", "updateNow"]),
     onOpenNeeds(cb){ onNeeds = typeof cb === "function" ? () => cb() : null; tellNeeds(); }}; // one listener, the latest wins; called with nothing
   const desk = {
     host: window.wlHost, permissions: perms,

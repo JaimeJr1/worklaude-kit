@@ -45,7 +45,7 @@ function needsModel(lists){ // {need: [{key, id, n, company, kind, q}], fail: [{
       const at = {key: x.r.key, id: v.listId, n: it.n, company: String(it.company || "")};
       if (needsYou(v, it, done, no)){
         const wait = (st[it.n] || {}).wait;
-        need.push({...at, kind: it.status === "review" ? "form" : it.status === "signin" ? (wait === "check" ? "bot" : wait === "failed" ? "stuck" : "signin") : "ask", q: questionsOf(it).length || 1});
+        need.push({...at, kind: it.status === "review" ? "form" : it.status === "signin" ? (wait === "file" ? "file" : wait === "check" ? "bot" : wait === "failed" ? "stuck" : "signin") : "ask", q: questionsOf(it).length || 1, ...(wait === "file" && it.status === "signin" ? {what: attachWords(st[it.n]).join(" and ")} : {})});
       } else if (failedNow(v, it, done, no)) fail.push({...at, note: clip(it.note, 120)});
     }
   }
@@ -54,9 +54,9 @@ function needsModel(lists){ // {need: [{key, id, n, company, kind, q}], fail: [{
 }
 function needsLine(m){ // plain text: the caller escapes it
   const o = m.need.length === 1 ? m.need[0] : null;
-  if (o) return o.company + ": " + {form: "the form is filled in. Check it and press Submit", ask: plural(o.q, "question") + " to answer", signin: "sign in on its site", bot: "stopped at a bot check", stuck: "stopped. Open it and press Try again"}[o.kind];
+  if (o) return o.company + ": " + {form: "the form is filled in. Check it and press Submit", ask: plural(o.q, "question") + " to answer", signin: "sign in on its site", file: "add your " + o.what + " to the form", bot: "stopped at a bot check", stuck: "stopped. Open it and press Try again"}[o.kind];
   const k = c => m.need.filter(x => x.kind === c), q = k("ask").reduce((a, x) => a + x.q, 0);
-  return [k("form").length ? plural(k("form").length, "form") + " to check and submit" : "", q ? plural(q, "question") + " to answer" : "", k("signin").length ? plural(k("signin").length, "sign-in") + " to do" : "",
+  return [k("form").length ? plural(k("form").length, "form") + " to check and submit" : "", q ? plural(q, "question") + " to answer" : "", k("signin").length ? plural(k("signin").length, "sign-in") + " to do" : "", k("file").length ? `${plural(k("file").length, "form")} ${k("file").length === 1 ? "needs" : "need"} ${[...new Set(k("file").map(x => x.what))].length === 1 ? "your " + k("file")[0].what : "a file from you"}` : "",
     k("bot").length ? plural(k("bot").length, "bot check") + " to do yourself" : "", k("stuck").length ? plural(k("stuck").length, "job") + " to try again" : ""].filter(Boolean).join(", ");
 }
 const needsTitle = m => m.need.length ? `${plural(m.need.length, "job")} ${m.need.length === 1 ? "needs" : "need"} you` : "";
@@ -82,7 +82,7 @@ function jobRow(v, it, done, no, asked, w){
   const now = (filling.get(id) || []).includes(it.n) ? PHASE_TAG[fillPhase] || "Applying" : "", other = !done.has(it.n) && it.status !== "review" ? otherClaim(it) : null;
   const tag = done.has(it.n) ? ` <span class="applied">${it.status === "filled" && !numsIn("applied", id).has(it.n) ? "Filled · press Submit" : "Applied"}</span>`
     : now ? ` <span class="asked">${now}</span>` : linedUp(id, it.n) ? ` <span class="asked">Next in line</span>` : it.status === "review" ? ` <span class="asked">Filled in</span>`
-    : it.status === "signin" ? ` <span class="asked">Waiting for your sign-in</span>`
+    : it.status === "signin" ? ` <span class="asked">${fileWait(id, it) ? "Needs your " + esc(attachWords(fileWait(id, it)).join(" and ")) : "Waiting for your sign-in"}</span>`
     : needsYou(v, it, done, no) ? ` <span class="asked">Needs an answer</span>`
     : failedNow(v, it, done, no) ? ` <span class="asked" style="color:var(--bad)">Not done</span>`
     : other ? ` <span class="asked" title="${esc(claimWhy(other))}">${esc(claimTag(other))}</span>`
@@ -317,6 +317,15 @@ const sideBit = it => { const f = factsOf(it); return f.pay || (f.posted ? daysA
 function drawPane(...a){
   try { return jobPane(...a); } catch { return `<div class="jobcard"><div class="jobhead"><h2>${esc(a[1] && (a[1].role || a[1].company))}</h2></div><p>This job couldn't be shown.</p></div>`; }
 }
+function fileAsk(id, it, s, busy, lined){ // the form's resume (or cover letter) box can't be reached by Claude: drag the file onto it in Chrome, then press the button
+  const k = esc(id), n = it.n, w = attachWords(s), what = w.join(" and "), files = w.map(x => x === "cover letter" ? ["cover", s.cover] : ["resume", s.resume]).filter(f => f[1]), drag = !!HOST && typeof HOST.dragFile === "function";
+  const chips = drag && files.length ? `<div class="filechips">${files.map(([f, p]) => `<span class="filechip" draggable="true" data-dragfile="${f}" data-key="${k}" data-n="${n}" title="Drag it onto the form">${FILE_ICON}<span class="fname">${esc(String(p).split(/[\\/]/).pop())}</span></span>`).join("")}<span class="dragerr sm" role="status" aria-live="polite"></span></div>` : "";
+  return `<div class="ask signin file"><h3>${w.length === 1 ? "1 thing" : "2 things"} left: add your ${esc(what)}</h3>
+    <p class="q">${busy ? "Claude is looking at its Chrome tab. Leave that tab alone until it's done" : w.length === 1 ? `Drag it onto the form's ${esc(what)} box in the open Chrome tab.` : "Drag each one onto its box on the form in the open Chrome tab."}</p>${s.note ? `<p class="sm">${esc(s.note)}</p>` : ""}${chips}
+    <p class="sm">${files.map(([f]) => `<button type="button" class="textbtn" data-act="openfile" data-key="${k}" data-n="${n}" data-what="${f}">${f === "cover" ? "Open the cover letter it got" : "Open the resume it got"}</button>`).join(" · ")}</p>${canChat()
+      ? `<button type="button" class="cta" data-act="signedin" data-key="${k}" data-n="${n}" ${busy || lined ? "disabled" : ""}>${busy ? "Filling in Chrome…" : lined ? "Next in line" : fileDone(s)}</button>`
+      : `<p class="sm">Open the installed ${APP_NAME} app to continue.</p>`}</div>`;
+}
 function jobPane(v, it, done, no, asked){
   const id = v.listId, k = esc(id), n = it.n, other = !done.has(n) && it.status !== "review" ? otherClaim(it) : null, off = it.status === "skipped" && !done.has(n);
   const nope = done.has(it.n) || asked.has(it.n) || it.status === "review" ? "" : `<button type="button" class="nope${no.has(it.n) ? " on" : ""}" data-act="nope" data-key="${esc(id)}" data-n="${it.n}" aria-pressed="${no.has(it.n)}" aria-label="${no.has(it.n) ? "Undo thumbs down on" : "Thumbs down"} ${esc(it.company)}">${THUMB_DOWN}${no.has(it.n) ? "Undo not for me" : "Not for me"}</button>`;
@@ -325,7 +334,7 @@ function jobPane(v, it, done, no, asked){
   if (it.status === "review" && !done.has(n)){ // filled in Chrome, never submitted: you check the form and press Submit there
     const s = fillState(id)[n] || {}, wrote = s.written || [];
     ask = `<div class="ask review">${wrote.length ? `<h3>Claude wrote ${wrote.length === 1 ? "this answer" : `these ${wrote.length} answers`} itself. Read ${wrote.length === 1 ? "it" : "them"} first</h3>` + wrote.map(w => `<div><p class="sm"><b>${esc(w.q)}</b></p><p class="said">${esc(w.a)}</p></div>`).join("") : `<h3>Every answer came from what you saved</h3>`}
-      <p class="sm">The form is open in a Chrome tab on this computer. Check it there, change anything you like, then press Submit on it yourself.</p>
+      ${s.note ? `<p class="sm">${esc(s.note)}</p>` : ""}<p class="sm">The form is open in a Chrome tab on this computer. Check it there, change anything you like, then press Submit on it yourself.</p>
       <p class="sm">${s.cover ? `<button type="button" class="textbtn" data-act="openfile" data-key="${k}" data-n="${n}" data-what="cover">Open the cover letter</button> · ` : ""}<button type="button" class="textbtn" data-act="openfile" data-key="${k}" data-n="${n}" data-what="resume">Open the resume it got</button></p></div>
       <div class="acts"><button type="button" class="cta" data-act="selfsubmit" data-key="${k}" data-n="${n}">I submitted it</button><button type="button" class="btn" data-act="skipjob" data-key="${k}" data-n="${n}">Don't submit</button></div>`;
   } else if (it.status === "signin" && !done.has(it.n) && !no.has(it.n)){ // its form sits behind a sign-in: you sign in in its tab, then I signed in has Claude fill it
@@ -335,6 +344,7 @@ function jobPane(v, it, done, no, asked){
       : s.wait === "failed" ? `Claude couldn't finish it${s.note ? ": " + esc(s.note.replace(/[.\s]+$/, "")) : ""}. Press Try again`
       : s.wait === "signin" ? `The tab is still on the sign-in page. Sign in to ${who} there, then press I signed in`
       : `Sign in to ${who} in the Chrome tab, then press I signed in`;
+    if (s.wait === "file") ask = fileAsk(id, it, s, busy, lined); else
     ask = `<div class="ask signin"><p class="q">${line}</p>${canChat()
       ? `<button type="button" class="cta" data-act="signedin" data-key="${esc(id)}" data-n="${it.n}" ${busy || lined ? "disabled" : ""}>${busy ? "Filling in Chrome…" : lined ? "Next in line" : s.wait === "check" ? "I did it" : s.wait === "failed" ? "Try again" : "I signed in"}</button>`
       : `<p class="sm">Open the installed ${APP_NAME} app to continue.</p>`}</div>`;
@@ -351,7 +361,7 @@ function jobPane(v, it, done, no, asked){
       : `<p class="sm">Open the installed ${APP_NAME} app to answer it.</p>`}</div>`;
   }
   if (failedNow(v, it, done, no)) ask += `<div class="ask"><p class="q"><b>Claude couldn't finish this one</b></p><p class="q">${esc(it.note || "It didn't say why.")} Tick it and press Apply to try again, or read the posting and apply there yourself.</p></div>`;
-  const site = fillsHere(v.r) && !done.has(n) ? signinSite(it) : "", x = it.url && linksMap()[it.url];
+  const site = fillsHere(v.r) && !done.has(n) && !fileWait(id, it) ? signinSite(it) : "", x = it.url && linksMap()[it.url];
   const fx = factsOf(it), bits = noteBits(it, fx);
   const facts = [["Pay", fx.pay], ["Posted", bits.posted], ["Apply by", fx.due ? dayOf(fx.due) : ""], ["Status", !it.url || off || done.has(n) ? "" : x && x.s === "dead" ? "Closed" : uncheckedHere(v, it, done, asked) ? (jobNotAsked(it) ? "Not checked yet: open it to check" : "Not checked: open it before you apply") : x && x.s === "open" ? "Still open" : ""],
     ["Form", site ? `On ${site}. You sign in, Claude fills it in` : bits.form], ["Visa", bits.visa], ["Language", !fx.lang ? "" : fx.lang.replace(/^a/, "A") + (fx.en ? ", translated" : translating && toEnglish.has(curlUrl(it.url)) ? ", translating…" : "")], ["Note", !off && it.fit ? bits.rest : ""]].filter(f => f[1]);

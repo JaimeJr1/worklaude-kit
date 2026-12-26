@@ -61,6 +61,31 @@ function alertSend(){
   lastAlert = {check: all.some(a => !a.failed), failed: all.find(a => a.failed) || null};
   try { Promise.resolve(HOST.notify("needs", Math.min(99, all.length))).catch(() => {}); } catch {} // an app that refuses it: the card is still there
 }
+const missingOf = y => { const a = attachOf(y), s = y && y.status; return s === "attach" ? (a.length ? a : ["resume"]) : s === "review" ? a : []; }; // the files a form still needs because Claude couldn't attach them ("review" with one missing isn't ready)
+const writtenOf = (y, before) => { // the answers Claude wrote itself, with the ones it wrote on the pages before
+  const all = new Map(); for (const w of [...(before || []), ...(Array.isArray(y && y.written) ? y.written : [])]) if (w && w.q && w.a) all.set(clip(w.q, 200), String(w.a).trim().slice(0, 3000));
+  return [...all].slice(0, 8).map(([q, a]) => ({q, a}));
+};
+const jobIn = (res, n) => res.jobs.find(j => Number(j && j.n) === n) || (res.jobs.length === 1 ? res.jobs[0] : null);
+// An upload box Claude's tool can't see: the app has one fixed script for it (app/lib/reach.mjs). True when it was uploaded; the run after it looks at the form.
+async function reachFile(y, sess, o){
+  const tab = Number(y && y.tab), files = missingOf(y).map(w => [w, w === "cover" ? o.cover : o.resume]);
+  if (typeof HOST === "undefined" || !HOST || HOST.reach !== true || !sess || !Number.isSafeInteger(tab) || tab < 1 || files.some(f => !f[1])) return false;
+  try {
+    const r = await runClaude(await findClaude(), ["-p", "--resume", sess, "--chrome", "--output-format", "json", ...LOCKED, "--tools=", "--reach-upload", String(tab), "--", REACH_BRIEF(tab, files)], {cwd: o.pdir}, 6*6e4);
+    const res = fillResult(r.out); return !!res && res.attached === true;
+  } catch { return false; } // the person adds it then
+}
+// After a run that filled a form: while a file is missing, try to add it that way and go on with the pages behind it.
+async function addFiles(p, o){
+  let written = [];
+  for (let i = 0; i < 3; i++){
+    const y = jobIn(p.res, o.it.n), miss = missingOf(y); written = writtenOf(y, written);
+    if (!miss.length || !(await reachFile(y, p.sid, o))) break;
+    p = await claudeRun("fill.md", signinBrief({it: o.it, pdir: o.pdir, resume: o.resume, cover: o.cover, form: safeUrl(y.form_url) || o.form, wait: "file", attach: miss}, o.docs, o.sep, o.extra, o.profile), {chrome:CHROME_FILL, dir:o.rel, files:["answers.md"], sess:p.sid});
+  }
+  return {...p, written: writtenOf(jobIn(p.res, o.it.n), written)};
+}
 async function fillHere(v, jobs, extra){
   const id = v.listId, key = fillKey(v);
   if (!jobs.length || filling.size || !canChat()) return false;
@@ -123,14 +148,15 @@ async function fillHere(v, jobs, extra){
       if (await desk.fs.exists(pdir + sep + "cover.html")){ cover = pdir + sep + "Cover_Letter.pdf"; await toPdf(pdir + sep + "cover.html", cover).catch(() => { cover = ""; }); }
       if (wait){ put(it, {status:"signin", site: clip(x.site, 30), form: formOf(x), note, rel, resume, cover, answers: pdir + sep + "answers.md", sess: p1.sid}); tell(); continue; }
       fillPhase = "fill"; reached.add(it.n); render();
-      const p2 = await claudeRun("fill.md", fillBrief({it, pdir, resume, cover}, docs, sep), {chrome:CHROME_FILL, dir:rel, files:["answers.md"], sess:p1.sid});
-      const y = p2.res.jobs.find(j => Number(j && j.n) === it.n) || (p2.res.jobs.length === 1 ? p2.res.jobs[0] : null);
+      const p2 = await addFiles(await claudeRun("fill.md", fillBrief({it, pdir, resume, cover}, docs, sep), {chrome:CHROME_FILL, dir:rel, files:["answers.md"], sess:p1.sid}), {it, pdir, resume, cover, docs, sep, extra, profile, rel, form: formOf(x)});
+      const y = jobIn(p2.res, it.n);
       if (!y){ lines.push(`${it.n}. ${it.company}: Claude didn't say. Check its tab in Chrome.`); tell(); continue; }
-      const status = y.status === "question" && !questionsOf(y).length ? "failed" : ["submitted", "review", "question", "skipped", "failed", "signin"].includes(y.status) ? y.status : "failed", qs = status === "question" ? questionsOf(y) : [];
-      const written = status === "review" ? (Array.isArray(y.written) ? y.written : []).filter(w => w && w.q && w.a).slice(0, 8).map(w => ({q: clip(w.q, 200), a: String(w.a).trim().slice(0, 3000)})) : [];
+      const att = missingOf(y); // a file the form needs that Claude couldn't attach: it waits for you, like a sign-in. "review" with a missing file is "attach"
+      const status = att.length ? "signin" : y.status === "question" && !questionsOf(y).length ? "failed" : ["submitted", "review", "question", "skipped", "failed", "signin"].includes(y.status) ? y.status : "failed", qs = status === "question" ? questionsOf(y) : [];
+      const written = status === "review" || att.length ? p2.written : [];
       const s = {status, questions: qs, question: qs.map(z => z.q).join("; "), note: status === "failed" ? clip(y.note, 200) || "Claude didn't say why." : [note, clip(y.note, 200)].filter(Boolean).join(" "), written,
         sess: p2.sid || p1.sid, dir: rel, resume, cover, answers: pdir + sep + "answers.md", form: formOf(y) || formOf(x),
-        ...(status === "signin" ? {site: clip(y.site, 30), rel} : {})};
+        ...(status === "signin" ? {site: clip(y.site, 30), rel} : {}), ...(att.length ? {wait: "file", attach: att} : {})};
       put(it, s);
       if (["submitted", "review", "skipped"].includes(status)) logApp(it, s);
       if (status === "submitted") packetToDrive(it, s);
@@ -199,12 +225,15 @@ async function continueSignin(v, n, extra){
     const {pdir, sep, docs} = await jobFolder(id, it, s0.rel, cv, ""), resume = pdir + sep + cv.name;
     if (!(await desk.fs.exists(resume))) await copyTo(s0.resume && (await desk.fs.exists(s0.resume)) ? s0.resume : cv.path, resume);
     const cover = s0.cover && (await desk.fs.exists(s0.cover)) ? s0.cover : "";
-    const p = await claudeRun("fill.md", signinBrief({it, pdir, resume, cover, site: s0.site, form: s0.form}, docs, sep, extra, profile), {chrome:CHROME_FILL, dir:s0.rel, files:["answers.md"], sess: ownSess(s0)});
-    const x = p.res.jobs.find(y => Number(y && y.n) === n) || (p.res.jobs.length === 1 && p.res.jobs[0]) || {}, qs = x.status === "question" ? questionsOf(x) : [];
-    const status = qs.length ? "question" : x.status === "review" || x.status === "skipped" ? x.status : "signin"; // anything else: it keeps waiting, and says why
-    const wait = status !== "signin" ? "" : x.status === "signin" ? "signin" : x.status === "blocked" ? "check" : "failed";
-    const written = status === "review" ? (Array.isArray(x.written) ? x.written : []).filter(w => w && w.q && w.a).slice(0, 8).map(w => ({q: clip(w.q, 200), a: String(w.a).trim().slice(0, 3000)})) : [];
-    const s = {...s0, status, wait, questions: qs, question: qs.map(y => y.q).join("; "), note: clip(x.note, 200), written, sess: p.sid, resume, cover, form: (safeUrl(x.form_url) && linkOk(safeUrl(x.form_url)) ? safeUrl(x.form_url) : "") || s0.form || "", at: Date.now()};
+    const filed = s0.wait === "file" || (s0.wait === "failed" && attachOf(s0).length > 0); // the person added a file (the try after it may have failed): not a sign-in
+    const p = await addFiles(await claudeRun("fill.md", signinBrief({it, pdir, resume, cover, site: s0.site, form: s0.form, wait: filed ? "file" : s0.wait, attach: s0.attach}, docs, sep, extra, profile), {chrome:CHROME_FILL, dir:s0.rel, files:["answers.md"], sess: ownSess(s0)}),
+      {it, pdir, resume, cover, docs, sep, extra, profile, rel: s0.rel, form: s0.form});
+    const x = jobIn(p.res, n) || {}, qs = x.status === "question" ? questionsOf(x) : [];
+    const att = missingOf(x); // the file is still missing: it keeps waiting for it
+    const status = qs.length ? "question" : att.length ? "signin" : x.status === "review" || x.status === "skipped" ? x.status : "signin"; // anything else: it keeps waiting, and says why
+    const wait = status !== "signin" ? "" : att.length ? "file" : x.status === "signin" ? "signin" : x.status === "blocked" ? "check" : "failed";
+    const written = status === "review" || att.length || wait === "failed" ? writtenOf({written: p.written}, s0.written) : [];
+    const s = {...s0, status, wait, attach: wait === "file" ? att : wait === "failed" && filed ? attachOf(s0) : [], questions: qs, question: qs.map(y => y.q).join("; "), note: clip(x.note, 200), written, sess: p.sid, resume, cover, form: (safeUrl(x.form_url) && linkOk(safeUrl(x.form_url)) ? safeUrl(x.form_url) : "") || s0.form || "", at: Date.now()};
     const st = fillState(id); st[n] = s; lsSet("fill:" + id, JSON.stringify(st));
     alertNew(v, it, status);
     if (status === "question"){ const a = numsIn("answered", id); a.delete(n); saveNums("answered", id, a); }

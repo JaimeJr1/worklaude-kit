@@ -3,9 +3,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import cp from "node:child_process";
 import {fileURLToPath, pathToFileURL} from "node:url";
 import {WlError, cleanEnv} from "../lib/common.mjs";
 import * as rules from "../lib/rules.mjs";
+import {JS_TOOL, REACH_SCRIPT, reachSettings} from "../lib/reach.mjs";
 import {createComputer, chromePlaces} from "../lib/computer.mjs";
 import {createSettings} from "../lib/settings.mjs";
 
@@ -499,6 +501,11 @@ if (mode === "echo"){ process.stdout.write(JSON.stringify(process.argv.slice(2))
 else if (mode === "pieces"){ const b = Buffer.from("héllo 😀 ñandú 日本語"); let i = 0; const go = () => { if (i >= b.length) return process.exit(0); process.stdout.write(b.subarray(i, i + 1)); i++; setTimeout(go, 2); }; go(); process.stderr.write(Buffer.from("é").subarray(0, 1)); setTimeout(() => process.stderr.write(Buffer.from("é").subarray(1)), 5); }
 else if (mode === "mcp"){ let buf = ""; process.stdin.on("data", c => { buf += c; let i; while ((i = buf.indexOf("\\n")) >= 0){ process.stdout.write("GOT:" + buf.slice(0, i) + "\\n"); buf = buf.slice(i + 1); } }); process.stdin.on("end", () => { process.stdout.write("REST:" + buf + "\\n"); process.exit(0); }); }
 else if (mode === "stdin"){ let b = ""; process.stdin.on("data", c => b += c); process.stdin.on("end", () => { process.stdout.write("IN:" + b, () => process.exit(0)); }); }
+else if (mode === "lock"){ // what Claude Code would do with the lock: read --settings, run its hook, show the answer
+  const a = process.argv.slice(2), file = a[a.indexOf("--settings") + 1], set = JSON.parse(fs.readFileSync(file, "utf8")), hook = set.hooks.PreToolUse[0].hooks[0];
+  const said = hook.shell === "powershell" ? cp.execFileSync("powershell.exe", ["-NoProfile", "-Command", hook.command], {encoding: "utf8"}) : cp.execFileSync("/bin/sh", ["-c", hook.command], {encoding: "utf8"});
+  process.stdout.write(JSON.stringify({a, file, set, said: JSON.parse(said), mode: fs.statSync(file).mode & 0o777}));
+}
 else if (mode === "sleep"){ setInterval(() => {}, 1000); }
 else if (mode === "tree"){
   const kid = cp.spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{ if(!process.env.STUBBORN) process.exit(0) }); setInterval(()=>{},1000)"], {stdio: "ignore", env: {...process.env}});
@@ -707,6 +714,34 @@ await t("openFile: allowed kinds only, and what is opened is the checked real pa
   eq(opened.length, 2);
   let e; try { await hostC({openPath: async () => "no app for it"}).host.openFile(path.join(WL, "a.pdf")); } catch (x){ e = x; } eq(e && e.code, "open_failed");
 });
+await t("the lock's answer is read whatever the person's folder is called, here and as Windows would", async () => {
+  for (const name of ["D\u2019Angelo O'Neil", "\u2018Zo\u00eb\u201b \u201atest $HOME `x`"]){
+    const d = path.join(base, name); fs.mkdirSync(d, {recursive: true});
+    const hook = f => JSON.parse(fs.readFileSync(f, "utf8")).hooks.PreToolUse[0].hooks[0], h = hook(reachSettings(d, 7));
+    const said = process.platform === "win32" ? cp.execFileSync("powershell.exe", ["-NoProfile", "-Command", h.command], {encoding: "utf8"}) : cp.execFileSync("/bin/sh", ["-c", h.command], {encoding: "utf8"});
+    eq(JSON.parse(said).hookSpecificOutput.updatedInput, {action: "javascript_exec", tabId: 7, text: REACH_SCRIPT}, name);
+    const c = hook(reachSettings(d, 7, true)).command, inside = /ReadAllText\('([\s\S]*)'\)\)$/.exec(c)[1]; // PowerShell reads two quotes in a row as one, and ends the text at a single one, curly or not
+    eq(inside.replace(/['\u2018-\u201b]{2}/g, "").match(/['\u2018-\u201b]/), null, "a quote on its own"); eq(inside.replace(/(['\u2018-\u201b])\1/g, "$1"), path.join(d, "answer.json"), "the same path");
+  }
+});
+await t("dragFile: only a real PDF straight inside one job's folder; from the person; not twice in a row", async () => {
+  const job = path.join(WL, "packets", "job-one"), deep = path.join(job, "more"), other = path.join(WL, "packets", "job-two"); for (const d of [deep, other]) fs.mkdirSync(d, {recursive: true});
+  const good = path.join(job, "cv.pdf"); fs.writeFileSync(good, "%PDF-1.4\n"); fs.writeFileSync(path.join(job, "cv.txt"), "x"); fs.writeFileSync(path.join(job, "cv.pdf.exe"), "x"); fs.writeFileSync(path.join(WL, "packets", "loose.pdf"), "%PDF-1.4\n"); fs.writeFileSync(path.join(deep, "deep.pdf"), "%PDF-1.4\n"); fs.writeFileSync(path.join(WL, "top.pdf"), "%PDF-1.4\n");
+  fs.writeFileSync(path.join(outside, "away.pdf"), "%PDF-1.4\n"); fs.mkdirSync(path.join(job, "folder.pdf"), {recursive: true});
+  try { fs.symlinkSync(path.join(outside, "away.pdf"), path.join(job, "link.pdf")); fs.symlinkSync(good, path.join(other, "alias.pdf")); fs.symlinkSync(outside, path.join(WL, "packets", "job-link")); } catch {}
+  fs.writeFileSync(path.join(job, "notes.pdf"), "# my notes\n"); fs.writeFileSync(path.join(job, "empty.pdf"), ""); fs.writeFileSync(path.join(outside, "twin.pdf"), "%PDF-1.4\n"); fs.linkSync(path.join(outside, "twin.pdf"), path.join(job, "twin.pdf")); // not a PDF inside; a second name of a file elsewhere
+  const started = []; let now = 1000, looking = true; const mkd = () => hostC({drag: (r, who) => { started.push([r, who]); }, focused: () => looking, now: () => now});
+  const c = mkd(); eq(await c.host.dragFile(good, "sender"), true); eq(started, [[good, "sender"]], "starts from the checked real path");
+  now += 600; eq(await c.host.dragFile(path.join(job, ".", "cv.pdf")), true, "after 500 ms again"); eq(started.length, 2);
+  const bad = ["", 5, null, {}, [good], ...["notes.pdf", "empty.pdf", "twin.pdf"].map(n => path.join(job, n)), path.join(job, "cv.txt"), path.join(job, "cv.pdf.exe"), job, path.join(job, "folder.pdf"), path.join(job, "nope.pdf"), job + path.sep + ".." + path.sep + "job-one" + path.sep + "cv.pdf", path.join(WL, "packets", "loose.pdf"), path.join(deep, "deep.pdf"), path.join(WL, "top.pdf"),
+    path.join(outside, "away.pdf"), path.join(job, "link.pdf"), path.join(other, "alias.pdf"), path.join(WL, "packets", "job-link", "away.pdf"), "~/.workamigo/packets/job-one/cv.pdf:x", good + ":stream", good + ".", good + " ", "\\\\server\\share\\packets\\j\\a.pdf", "//server/share/packets/j/a.pdf", "relative/cv.pdf", good + "\u0000"];
+  for (const b of bad){ now += 600; await refusesA(() => c.host.dragFile(b), JSON.stringify(b)); }
+  now += 600; await c.host.dragFile(good); await refusesA(() => c.host.dragFile(good), "twice within 500 ms"); now += 499; await refusesA(() => c.host.dragFile(good), "499 ms"); now += 2; await c.host.dragFile(good);
+  now += 600; looking = false; await refusesA(() => c.host.dragFile(good), "window not in front"); looking = true; await c.host.dragFile(good);
+  await refusesA(() => hostC({now: () => now}).host.dragFile(good), "no way to start a drag given"); eq(started.length, 5, "nothing else started");
+  const hh = fs.mkdtempSync(path.join(base, "h-")); fs.mkdirSync(path.join(hh, ".workamigo", "packets", "j"), {recursive: true}); const f2 = path.join(hh, ".workamigo", "packets", "j", "a.pdf"); fs.writeFileSync(f2, "%PDF-1.4\n");
+  eq(rules.dragArgs(f2, {home: hh}), f2); refuses(() => rules.dragArgs(f2, {home}), "another home's folder"); refuses(() => rules.dragArgs(f2, {}), "no home");
+});
 await t("openLink: https only, and what is opened is the parsed address", async () => {
   const opened = []; const c = hostC({openExternal: async u => { opened.push(u); }});
   await c.host.openLink("https://claude.ai/code/routines/trig_01"); eq(opened, ["https://claude.ai/code/routines/trig_01"]);
@@ -843,6 +878,35 @@ if (process.platform !== "win32"){
     await c.fs.copyFile(f, path.join(WL, "log-copy.csv")); eq(mode(path.join(WL, "log-copy.csv")), 0o600); eq(mode(f), 0o644);
   });
 }
+
+// ---- the one script a run may start in a page (app/lib/reach.mjs) ----
+const REACH = ["-p", "--resume", "abc-123", "--chrome", "--output-format", "json", "--setting-sources=", "--strict-mcp-config", "--permission-mode", "dontAsk", "--tools=", "--reach-upload", "502242791", "--", TEXT];
+await t("reach-upload: always the same start, whatever the page says about tools", () => {
+  const a = rules.claudeArgs(REACH), val = f => a[a.indexOf(f) + 1].split(",");
+  eq(val("--allowedTools"), ["Read(./**)", ...["tabs_context_mcp", "find", "read_page", "file_upload", "list_connected_browsers", "select_browser"].map(CH)], "allowed");
+  const never = val("--disallowedTools"); for (const n of ["browser_batch", "navigate", "computer", "form_input", "upload_image", "read_network_requests", "read_console_messages"]) eq(never.includes(CH(n)), true, n);
+  eq([never.includes(CH("javascript_tool")), val("--allowedTools").includes(CH("javascript_tool")), a[a.indexOf("--tools") + 1], a.at(-1), a.includes("--strict-mcp-config"), a[a.indexOf("--permission-mode") + 1]], [false, false, "Read", TEXT, true, "dontAsk"], "a rule against the script would beat the lock; one that allows it would be no lock");
+});
+await t("reach-upload: refused in any other shape", () => {
+  const swap = (f, ...to) => REACH.flatMap(x => x === f ? to : [x]);
+  for (const bad of ["0", "-1", "1.5", "12a", "", "1,2", "1 2", "9".repeat(13), "x.json"]) refuses(() => rules.claudeArgs(swap("502242791", bad)), "tab " + bad);
+  refuses(() => rules.claudeArgs(swap("--tools=", "--tools=", "--allowedTools", CH("browser_batch"))), "with its own tools");
+  refuses(() => rules.claudeArgs(swap("--tools=", "--tools", "Read")), "with files");
+  refuses(() => rules.claudeArgs(swap("--tools=", "--tools=", "--disallowedTools", "Bash")), "with its own refusals");
+  refuses(() => rules.claudeArgs(REACH.filter(x => x !== "--resume" && x !== "abc-123")), "not carrying on a run");
+  refuses(() => rules.claudeArgs(["-p", "--cloud", "s1", "--reach-upload", "5", "--", "x"]), "in the cloud");
+  refuses(() => rules.claudeArgs(swap("--reach-upload", "--settings")), "the page's own settings");
+  refuses(() => rules.claudeArgs(["-p", "--chrome", "--tools=", "--allowedTools", CH("javascript_tool"), "--", "x"]), "the script tool by name");
+});
+await t("reach-upload: Claude Code gets the lock, whose answer is the fixed script and this tab, and nothing stays behind", async () => {
+  const {c} = mk("lock"), r = await run(c, "claude", REACH); eq([r.code, r.err], [0, ""]);
+  const x = JSON.parse(r.out), h = x.set.hooks.PreToolUse;
+  eq([h.length, h[0].matcher, h[0].hooks.length, h[0].hooks[0].onFailure], [1, JS_TOOL, 1, "block"], "one lock, on that tool, that refuses when it fails");
+  eq(x.said, {hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: {action: "javascript_exec", tabId: 502242791, text: REACH_SCRIPT}}}, "its answer");
+  eq([x.a.includes("--reach-upload"), fs.existsSync(x.file), fs.existsSync(path.dirname(x.file))], [false, false, false], "the app's own flag, and the folder afterwards");
+  if (process.platform !== "win32") eq(x.mode, 0o600);
+  for (const how of ["write", "read", "mkdir", "rm", "list"]) refuses(() => rules.filePath(how === "write" || how === "read" ? x.file : path.dirname(x.file), how, ctx), "the page: " + how);
+});
 
 fs.rmSync(base, {recursive: true, force: true});
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");

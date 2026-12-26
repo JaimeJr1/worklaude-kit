@@ -241,6 +241,23 @@ await check("refuses what the page never needs", used(), async (a, pc) => {
   await a.run(`location.href = "https://example.com/b"`); await sleep(500); must((await a.run("location.href")).startsWith("wl-app://page/"), "the window left the app");
   must(fs.existsSync(pc.p("home/secret.txt")), "the file is gone");
 }, {errorsOk: true});
+await check("dragging the resume out: only a PDF in a job's folder, only when the person is in the window, and not twice at once", {...used(), home: {".workamigo/packets/job-one/cv.pdf": "%PDF-1.4\n", ".workamigo/packets/job-one/cv.txt": "x", ".workamigo/other.pdf": "x"}}, async (a, pc) => {
+  await loaded(a); await a.until("the host", `window.wlHost && wlHost.dragFile`);
+  const drags = () => pc.log().filter(l => l.dragFile), good = fs.realpathSync.native(pc.p("home/.workamigo/packets/job-one/cv.pdf")), G = JSON.stringify(pc.p("home/.workamigo/packets/job-one/cv.pdf"));
+  must(await a.asks(`wlHost.dragFile(${G})`) === "not_allowed" && !drags().length, "started while the window was not in front");
+  a.child.send("focus"); await sleep(300);
+  must(await a.run(`wlHost.dragFile(${G})`) === true && drags().length === 1 && drags()[0].dragFile === good, "the drag didn't start from the checked file: " + JSON.stringify(drags()));
+  must(await a.asks(`wlHost.dragFile(${G})`) === "not_allowed" && drags().length === 1, "a second start within half a second");
+  await sleep(600);
+  for (const [what, js] of Object.entries({"a text file": `wlHost.dragFile(${JSON.stringify(pc.p("home/.workamigo/packets/job-one/cv.txt"))})`, "a PDF outside packets": `wlHost.dragFile(${JSON.stringify(pc.p("home/.workamigo/other.pdf"))})`, "a number": `wlHost.dragFile(5)`, "nothing": `wlHost.dragFile()`})){
+    must(await a.asks(js) === "not_allowed", "not refused: " + what); await sleep(600);
+  }
+  must(drags().length === 1, "something else started");
+  must(await a.asks(`wlDoor.ask("host.dragFile", []).then(r => { if (!r.ok) throw r; })`) === "not_allowed", "no file given was accepted");
+  must(await a.run(`wlHost.dragFile(${G}, "extra", {sender: 1})`) === true && drags().length === 2, "an extra argument broke it or was used");
+  a.child.send("blur");
+});
+
 await check("an own application log: chosen, used, and back to the normal one", {...used(), home: {"Documents/log.csv": "date,company,role,location,job_url,application_url,base_resume,tailored_resume,status,needs_from_you,notes,applied_date\n2026-12-01,Zebra Corp,Intern,Berlin,https://jobs.example.com/1,,,,submitted,,,2026-12-01\n"}}, async (a, pc) => {
   await loaded(a); pc.put("answers.json", {"pick:log": pc.p("home/Documents/log.csv")});
   await a.run(`wlHost.chooseFile("log")`).catch(() => {}); await a.until("the page again", `window.wlHost && wlHost.settings.applicationsCsv.endsWith("log.csv")`); await loaded(a);

@@ -53,6 +53,10 @@ img.logo{border:1px solid var(--line)}
 .ask textarea{background:var(--bg);font-size:16px}
 .ask .btn{align-self:flex-start}
 .jobcard .ask .btn[data-act=answer]{background:var(--btn);color:var(--onbtn);border-color:transparent;font-weight:600}
+.ask .filechips{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.filechip{display:inline-flex;align-items:center;gap:8px;min-height:44px;max-width:100%;box-sizing:border-box;padding:8px 14px;border:1px dashed var(--faint);border-radius:8px;background:var(--bg);color:var(--fg);font:500 16px var(--body);cursor:grab;user-select:none}
+.filechip svg{width:20px;height:20px;flex:none}.filechip .fname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ask .dragerr{color:var(--bad);margin:0}
 .ask .textbtn{text-decoration:underline;text-underline-offset:3px;color:var(--fg)}
 .cta,.ask.signin .cta{background:var(--btn);color:var(--onbtn);border-radius:8px;font:600 16px/1.2 var(--body);min-height:44px;padding:10px 20px}
 .jobinline{padding:4px 12px 20px}

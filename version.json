@@ -1,4 +1,4 @@
 {
-  "version": 27,
-  "what": "Workamigo tells you when a job needs you: a card above your jobs, and an alert from the app when you're doing something else. Claude asks for each thing once, uses the answers you already saved, and yes-or-no questions have buttons."
+  "version": 28,
+  "what": "Workamigo now adds your resume on forms that hide their upload box, then goes on to the next pages. If that doesn't work, it tells you that only the resume is missing. Experience and Education are filled in too, even when they're optional."
 }

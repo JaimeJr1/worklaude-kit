@@ -41,7 +41,7 @@ const rememberAnswer = (q, a) => { log.remembered.push([q, a]); return Promise.r
 `;
 const cut = ["function lsGet(", "function lsSet(", "function loadChat(", "function saveChat(", "function numsIn(", "const saveNums = ", "function fillState(", "const fillKey = ",
   "const upNext = ", "const linedUp = ", "const heard = ", "const hearing = ", "const answerSent = ", "function pressContinue(", "function nextUp(", "function heardAnswer(",
-  "async function useAnswer(", "async function answerAll(", "const ALERT_WAIT", "let alertSet", "function alertNew(", "function alertSend(", "async function fillHere("].map(piece).join("\n");
+  "async function useAnswer(", "async function answerAll(", "const attachOf = ", "const ALERT_WAIT", "let alertSet", "function alertNew(", "function alertSend(", "const missingOf = ", "const writtenOf = ", "const jobIn = ", "const REACH_BRIEF = ", "async function reachFile(", "async function addFiles(", "async function fillHere("].map(piece).join("\n");
 const T = new Function("localStorage", "setTimeout", `${prelude}\n${cut}\nreturn {setHost: h => { HOST = h; }, alertNew, filling, drafts, log, upNext, numsIn, fillState, lsSet, loadChat, linedUp, heard, answerSent, pressContinue, nextUp, heardAnswer, answerAll, fillHere,
   setApply: f => { applyAgain = f; }, setRun: f => { onRun = f; }, setView: v => { lastView = v; }};`)(localStorage, setTimeout);
 

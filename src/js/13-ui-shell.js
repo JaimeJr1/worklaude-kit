@@ -20,6 +20,7 @@ function drawSide(html){
 const UPDATE_SAYS = [ // [how the line starts, what the row says, its dot, what is left of the line]
   [/^submitted ✓\s*/, "Submitted", "ok"],
   [/^filled in Chrome, not submitted\.( Check its tab, press Submit on the form yourself, then press I submitted it under the job\.)?\s*/, "Ready for you to submit", "you"],
+  [/^needs your (resume|cover letter|resume and cover letter) on the form\.( Drag it onto the form's box in its Chrome tab, then press [\w ,]+ under the job\.)?\s*/, m => "Needs your " + m[1], "you"],
   [/^needs your sign-in( on .+?)?\.(?= |$)( Sign in in its Chrome tab, then press I signed in under the job\.)?\s*/, m => "Needs your sign-in" + (m[1] || ""), "you"],
   [/^its tab is still on the sign-in page\.( Sign in there, then press I signed in under the job\.)?\s*/, "Still on the sign-in page", "you"],
   [/^stopped at a bot check, which Claude never does\.\s*/, "Stopped at a bot check", "you"],
@@ -136,7 +137,7 @@ function renderNav(lists, w, rest = []){ // lists: the job shortlists on screen.
   const out = own ? ["jobs:" + own.r.key, "Outreach", write, write ? wentWrong(own) : looksAt(own)] : people.length ? ["outreach", "Outreach", write] : null; // its routine's page when there is one
   const inv = waitingItems(), days = streakLength(openedDays()), log = LOG_FILE && canChat() && apps, order = tabOrder();
   const jobs = [...lists.map(x => ["jobs:" + x.r.key, lists.length > 1 ? x.r.name : "Jobs", openToPick(viewOf(x)), wentWrong(x)]),
-    lists.length && ["check", "Check and submit", w.forms + w.asks + w.signins], log && ["apps", "Applications", inv ? inv.items.length : 0],
+    lists.length && ["check", "Check and submit", w.forms + w.asks + w.signins + w.files], log && ["apps", "Applications", inv ? inv.items.length : 0],
     canChat() && ["resume", "Resume", resumeDraft().steps.length ? 1 : 0]].filter(Boolean);
   const others = rest.filter(x => x !== own).map(x => ["jobs:" + x.r.key, x.r.name, 0, looksAt(x)]);
   const tab = ([key, name, n, dot], i, all) => `<button type="button" class="navbtn" data-act="page" data-key="${esc(key)}" data-tab="${esc(key)}"${all.length > 1 ? ` title="Drag to move it" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"` : ""}${here(key) ? ` aria-current="page"` : ""}>${esc(name)}${n ? `<b>${n}</b>` : ""}${dot ? `<i class="dotnew" role="img" aria-label="${esc(dot)}"></i>` : ""}</button>`;

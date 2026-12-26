@@ -243,6 +243,14 @@ document.addEventListener("change", ev => {
   c.checked ? set.add(n) : set.delete(n); savePicks(id, set); render();
   if (set.has(n)) pop(document.querySelector(`input[data-pick="${n}"]`));
 });
+document.addEventListener("dragstart", ev => { // the file chip under a job that waits for its file: this computer's own drag, started by the app (the page can't hand over a file's path)
+  const c = ev.target && ev.target.closest && ev.target.closest("[data-dragfile]"); if (!c) return;
+  ev.preventDefault();
+  const s = fillState(c.dataset.key)[Number(c.dataset.n)], cover = c.dataset.dragfile === "cover", path = s && (cover ? s.cover : s.resume);
+  const bad = () => { const m = c.parentElement && c.parentElement.querySelector(".dragerr"); if (m) m.textContent = `It didn't work. Open the ${cover ? "cover letter" : "resume"} instead`; };
+  if (!path || !HOST || typeof HOST.dragFile !== "function") return bad();
+  try { Promise.resolve(HOST.dragFile(path)).catch(bad); } catch { bad(); }
+});
 document.addEventListener("click", async ev => {
   const a = ev.target.closest && ev.target.closest("button[data-app]");
   if (!a) return;
