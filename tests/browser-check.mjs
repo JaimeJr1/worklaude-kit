@@ -347,7 +347,7 @@ const LIST = "r-job-shortlist1", SHOTS = process.env.WL_SHOTS;
 const setFill = (p, o) => p.run(`lsSet("fill:${LIST}", ${JSON.stringify(JSON.stringify(o))}); render(); 1`);
 const CARD = `[...document.querySelectorAll("#detail .needs")].map(e => { const c = e.cloneNode(true); c.querySelectorAll(".logo").forEach(l => l.remove()); c.querySelectorAll("b,p,button").forEach(x => x.append(" ")); return c.textContent.replace(/\\s+/g, " ").trim(); })`;
 const shot = async (p, name) => { if (!SHOTS) return; for (const th of ["light", "dark"]){ await p.run(`(w => { if ((isDark() ? "dark" : "light") !== w) switchTheme(); })(${JSON.stringify(th)})`); await p.run(`(e => e && e.scrollIntoView({block: "center"}))(document.querySelector("#detail .needs"))`); await sleep(250); await p.shot(path.join(SHOTS, `${name}-${th}.png`)); } };
-const qs4 = [1, 2, 3, 4].map(i => ({q: "Reference " + i + ": name and phone?", file: false}));
+const qs4 = ["Reference 1: name and phone?", "Reference 2: name and phone?", "Reference 3: name and phone?", "Do you agree to a background check? (Yes/No)", "Can you start in May? (Yes/No)", "Which team do you prefer?"].map(q => ({q, file: false})); // the three references are one question
 for (const [name, size] of [["a wide window", {width: 1300, height: 900}], ["a narrow window", {width: 420, height: 800}]]){
   await check("the card on Jobs, in " + name + ": one job, several, a failed one, and nothing on Check and submit", used(), async p => {
     await loaded(p); await sleep(300);
