@@ -124,10 +124,10 @@ const back = () => { if (!win) openWindow(); else { if (win.isMinimized()) win.r
 
 // A job needs the person: a notification the person can click, and a signal that works without notifications.
 const alerting = new Set(); // a notification is kept until it is clicked or closed, or it would be gone before the click
-let lastKind = "found", lastClick = 0;
+let lastKind = "found", lastClick = 0, lastRoute = null;
 function activate(kind, fromCentre){
-  if (fromCentre && Date.now() - lastClick < 2000) return; // the same click, arriving by the second route
-  if (!fromCentre) lastClick = Date.now();
+  if (fromCentre !== lastRoute && Date.now() - lastClick < 2000) return; // the same click, arriving by the other route
+  lastClick = Date.now(); lastRoute = fromCentre;
   const live = !!win && !win.isDestroyed();
   back();
   if (kind === "needs"){ if (live) send({open: "needs"}); else pendingNeeds = true; } // the new window's page asks at start-up (takeNeeds)
