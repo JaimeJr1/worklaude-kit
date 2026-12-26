@@ -47,7 +47,8 @@ export const REACH_SCRIPT = `(() => {
 export function reachSettings(dir, tab, onWin = win){
   const ans = path.join(dir, "answer.json"), file = path.join(dir, "settings.json");
   fs.writeFileSync(ans, JSON.stringify({hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: {action: "javascript_exec", tabId: tab, text: REACH_SCRIPT}}}), {mode: 0o600});
-  const show = onWin ? {type: "command", shell: "powershell", command: `[Console]::Out.Write([IO.File]::ReadAllText('${ans.replace(/'/g, "''")}'))`} : {type: "command", command: `cat '${ans.replace(/'/g, "'\\''")}'`};
+  // PowerShell ends a '...' at a curly quote too, so each of them is doubled (a user folder called D\u2019Angelo).
+  const show = onWin ? {type: "command", shell: "powershell", command: `[Console]::Out.Write([IO.File]::ReadAllText('${ans.replace(/['\u2018-\u201b]/g, "$&$&")}'))`} : {type: "command", command: `cat '${ans.replace(/'/g, "'\\''")}'`};
   fs.writeFileSync(file, JSON.stringify({hooks: {PreToolUse: [{matcher: JS_TOOL, hooks: [{...show, timeout: 30, onFailure: "block"}]}]}}), {mode: 0o600});
   return file;
 }

@@ -355,7 +355,9 @@ export function dragArgs(p, {home} = {}){
   if (parts.length !== 3 || fold(parts[0]) !== "packets" || path.extname(r).toLowerCase() !== ".pdf") no("That file can't be dragged.");
   const given = path.resolve(p);
   try { for (const d of [given, path.dirname(given), path.dirname(path.dirname(given))]) if (fs.lstatSync(d).isSymbolicLink()) no("That file can't be dragged."); } catch (e){ if (e instanceof WlError) throw e; no("That file can't be dragged."); }
-  if (!fs.lstatSync(r).isFile()) no("That file can't be dragged.");
+  const st = fs.lstatSync(r); if (!st.isFile() || st.nlink > 1) no("That file can't be dragged.");
+  const five = Buffer.alloc(5), fd = fs.openSync(r, "r"); try { fs.readSync(fd, five, 0, 5, 0); } finally { fs.closeSync(fd); }
+  if (five.toString("latin1") !== "%PDF-") no("That file can't be dragged."); // the notes copied to a name ending in .pdf
   return r;
 }
 
