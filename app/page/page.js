@@ -2063,6 +2063,15 @@ function rememberAnswer(q, a){
   return saveAnswers().catch(() => {});
 }
 function forgetAnswer(i){ if (!answers[i]) return; answers.splice(i, 1); render(); saveAnswers().catch(() => {}); }
+// The boxes under "Claude needs these to apply", one for each question. k: "<list>:<job>"
+function askFields(it, k){
+  const field = (q, i) => {
+    if (q.file){ const f = pendingDocs.get(`${k}:${i}`); return `<p class="q">${esc(q.q)}</p><div class="links"><label class="btn">${f ? "Choose another file" : "Choose the file"}<input type="file" data-docfile="${esc(k + ":" + i)}" hidden></label>${f ? `<span class="sm">${esc(f.name)}</span>` : ""}</div>`; }
+    const dk = `ans:${k}:${i}`, known = savedAnswer(q.q); if (known && !drafts.has(dk)) drafts.set(dk, known.a);
+    return `<p class="q">${esc(q.q)}</p><textarea data-draft="${esc(dk)}" maxlength="600" placeholder="Type it once; it's saved for next time" aria-label="${esc(q.q)} (for ${esc(it.company)})">${esc(drafts.get(dk) || "")}</textarea>`;
+  };
+  return it.questions.map(field).join("");
+}
 async function answerAll(v, it){ // every field in the box, then Apply again for that job
   const id = v.listId, n = it.n, k = `${id}:${n}`, parts = [];
   if (heard(id, n) || hearing.has(k)) return; // a second press while the first is being taken in
@@ -5819,13 +5828,8 @@ function jobPane(v, it, done, no, asked){
       : `<p class="sm">Open the installed ${APP_NAME} app to continue.</p>`}</div>`;
   } else if (it.questions && fillsHere(v.r) && !done.has(it.n) && !no.has(it.n)){ // Apply here needs these for this job; typed answers are saved
     const sent = answerSent(v.r, id, it.n), lined = linedUp(id, it.n), one = it.questions.length === 1, k = `${id}:${it.n}`;
-    const field = (q, i) => {
-      if (q.file){ const f = pendingDocs.get(`${k}:${i}`); return `<p class="q">${esc(q.q)}</p><div class="links"><label class="btn">${f ? "Choose another file" : "Choose the file"}<input type="file" data-docfile="${esc(k + ":" + i)}" hidden></label>${f ? `<span class="sm">${esc(f.name)}</span>` : ""}</div>`; }
-      const dk = `ans:${k}:${i}`, known = savedAnswer(q.q); if (known && !drafts.has(dk)) drafts.set(dk, known.a);
-      return `<p class="q">${esc(q.q)}</p><textarea data-draft="${esc(dk)}" maxlength="600" placeholder="Type it once; it's saved for next time" aria-label="${esc(q.q)} (for ${esc(it.company)})">${esc(drafts.get(dk) || "")}</textarea>`;
-    };
     ask = `<div class="ask"><p class="q"><b>Claude needs ${one ? "this" : "these"} to apply:</b></p>${sent ? `<p class="sm">${lined ? `Got it ✓ Claude uses ${one ? "it" : "them"} right after the job it's on.` : `Using ${one ? "it" : "them"} now ✓`} Typed answers are saved, so they're never asked again.</p>` : canChat()
-      ? `${it.questions.map(field).join("")}${askNote.has(k) ? `<p class="err-msg">${esc(askNote.get(k))}</p>` : ""}<button type="button" class="btn" data-act="answer" data-key="${esc(id)}" data-n="${it.n}">Apply with ${one ? "this" : "these"}</button>${filling.size ? `<p class="sm">Claude is on another job. Answer now: it's used as soon as that one ends.</p>` : ""}`
+      ? `${askFields(it, k)}${askNote.has(k) ? `<p class="err-msg">${esc(askNote.get(k))}</p>` : ""}<button type="button" class="btn" data-act="answer" data-key="${esc(id)}" data-n="${it.n}">Apply with ${one ? "this" : "these"}</button>${filling.size ? `<p class="sm">Claude is on another job. Answer now: it's used as soon as that one ends.</p>` : ""}`
       : `<p class="sm">Open the installed ${APP_NAME} app to answer ${it.questions.length === 1 ? "it" : "them"}.</p>`}</div>`;
   } else if (it.question && !done.has(it.n) && !no.has(it.n)){ // the run needs one thing for this job; the answer is saved so it's never asked again
     const here = fillsHere(v.r), sent = answerSent(v.r, id, it.n), lined = linedUp(id, it.n), busy = !here && ((!!v.sid && sending.has(v.sid)) || filling.size > 0), dk = `ans:${id}:${it.n}`, known = savedAnswer(it.question);

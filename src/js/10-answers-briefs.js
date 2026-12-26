@@ -65,6 +65,15 @@ function rememberAnswer(q, a){
   return saveAnswers().catch(() => {});
 }
 function forgetAnswer(i){ if (!answers[i]) return; answers.splice(i, 1); render(); saveAnswers().catch(() => {}); }
+// The boxes under "Claude needs these to apply", one for each question. k: "<list>:<job>"
+function askFields(it, k){
+  const field = (q, i) => {
+    if (q.file){ const f = pendingDocs.get(`${k}:${i}`); return `<p class="q">${esc(q.q)}</p><div class="links"><label class="btn">${f ? "Choose another file" : "Choose the file"}<input type="file" data-docfile="${esc(k + ":" + i)}" hidden></label>${f ? `<span class="sm">${esc(f.name)}</span>` : ""}</div>`; }
+    const dk = `ans:${k}:${i}`, known = savedAnswer(q.q); if (known && !drafts.has(dk)) drafts.set(dk, known.a);
+    return `<p class="q">${esc(q.q)}</p><textarea data-draft="${esc(dk)}" maxlength="600" placeholder="Type it once; it's saved for next time" aria-label="${esc(q.q)} (for ${esc(it.company)})">${esc(drafts.get(dk) || "")}</textarea>`;
+  };
+  return it.questions.map(field).join("");
+}
 async function answerAll(v, it){ // every field in the box, then Apply again for that job
   const id = v.listId, n = it.n, k = `${id}:${n}`, parts = [];
   if (heard(id, n) || hearing.has(k)) return; // a second press while the first is being taken in
