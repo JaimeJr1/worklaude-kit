@@ -120,7 +120,7 @@ const OTHER = [{id: "trig_Other", name: "Another routine", enabled: true, cron_e
 const allowSites = async a => { await a.press('.six-go[data-six="sites"]'); await a.press('.six-go[data-six="sitesdone"]'); }; // the last step before the first search
 const screen = (a, name, ms) => a.until("the screen " + name, `wiz && SIX[wiz.six.step] === "${name}"`, ms);
 await check("a new person goes through the six screens to a running search and the first list", {triggers: OTHER, mode: {signedOut: true, loginMs: 300, connectors: {"Google Drive": "missing"}}}, async (a, pc) => {
-  await a.press('[data-six="next"]'); await screen(a, "signin"); must(await a.run(`(r => r.width === innerWidth && r.height === innerHeight)(document.querySelector("#setup").getBoundingClientRect())`), "it doesn't fill the window"); must(await a.run(`[...document.querySelectorAll("button, a[href], input, summary")].filter(e => e.getClientRects().length && !e.closest("#setup") && !e.closest("[inert]")).length === 0`), "the page behind can be reached");
+  await a.press('[data-six="next"]'); await screen(a, "signin"); must(await a.run(`(r => r.width === innerWidth && r.height === innerHeight)(document.querySelector("#setup").getBoundingClientRect())`), "it doesn't fill the window"); must(await a.run(`document.scrollingElement.scrollHeight <= innerHeight`), "the page is taller than the window by " + await a.run(`document.scrollingElement.scrollHeight - innerHeight`) + " pixels: Windows draws a scroll bar"); must(await a.run(`[...document.querySelectorAll("button, a[href], input, summary")].filter(e => e.getClientRects().length && !e.closest("#setup") && !e.closest("[inert]")).length === 0`), "the page behind can be reached");
   await a.press('[data-six="signin"]'); await screen(a, "drive", 40000);
   await a.press('[data-six="connect"]'); await a.until("the page for the connection", async () => pc.log().some(l => l.openExternal === "https://claude.ai/settings/connectors"));
   must(pc.log().filter(l => l.openExternal).length === 1, "more pages opened"); pc.put("fake/mode.json", {connectors: {"Google Drive": "connected"}}); await screen(a, "cv", 60000);
@@ -255,5 +255,30 @@ for (const [name, n] of [["Keep going: the app stays until the form is done, the
     must(await Promise.race([a.ended.then(() => 1), sleep(30000)]) === 1, "the app didn't close"); const ms = Date.now() - t;
     must(pc.log().some(l => l.closing === 1), "it didn't ask"); must(n ? ms < 5500 : ms > 5500, `closed after ${ms} ms`);
   });
+
+await check("A job needs you: a notification and a signal, a click opens the list", {...used()}, async (a, pc) => {
+  await a.until("the host", `window.wlHost && wlHost.onOpenNeeds`);
+  const notes = () => pc.log().filter(l => l.notify), signals = () => pc.log().filter(l => l.signal), want = process.platform === "win32" ? "flash" : process.platform === "darwin" ? "bounce" : null;
+  const says = js => a.run(`(async () => { try { return String(await (${js})); } catch (e){ return "refused:" + e.code; } })()`);
+  must(await says(`wlHost.notify("needs", 0)`) === "refused:not_allowed" && await says(`wlHost.notify("needs", 100)`) === "refused:not_allowed" && await says(`wlHost.notify("needs", "2")`) === "refused:not_allowed" && await says(`wlHost.notify("needs", 2, "evil")`) === "refused:not_allowed" && await says(`wlHost.notify("bogus", 2)`) === "refused:not_allowed", "a refused call was allowed");
+  must(!notes().length && !signals().length, "a refused call showed something");
+  must(await says(`wlHost.notify("found", 2)`) === "true" && notes().length === 1 && !signals().length, "found: not shown, or it made a signal");
+  must(await says(`wlHost.notify("needs", 3)`) === "true", "needs: swallowed by found"); await sleep(300);
+  must(notes().length === 2 && notes()[1].notify === "Open Workamigo to see them.", "the text: " + JSON.stringify(notes()));
+  must(signals().length === (want ? 1 : 0) && (!want || signals()[0].signal === want), "the signal: " + JSON.stringify(signals()));
+  must(await says(`wlHost.notify("needs", 1)`) === "false" && notes().length === 2, "a second one within 10 s was shown");
+  // a person who is looking at the window gets nothing
+  a.child.send("focus"); await sleep(300);
+  must(await says(`wlHost.notify("needs", 2)`) === "false" && notes().length === 2, "shown to someone who is looking");
+  a.child.send("blur"); await sleep(300);
+  // a click on the alert: the page hears it, the latest listener wins
+  await a.run(`window.__a = 0; window.__b = 0; wlHost.onOpenNeeds(() => { window.__a++; })`);
+  a.child.send("click-needs"); await a.until("the click", `window.__a === 1`);
+  await a.run(`wlHost.onOpenNeeds(function () { window.__b++; if (arguments.length) window.__b = 99; })`);
+  a.child.send("click-needs"); await a.until("the click", `window.__b === 1`); must(await a.run(`window.__a`) === 1, "the old listener still heard it");
+  // on Windows the same click also arrives by the notification centre's own route: that counts once, but a later one still works
+  a.child.send("click-needs"); await a.until("the click", `window.__b === 2`); a.child.send("activation"); await sleep(500); must(await a.run(`window.__b`) === 2, "one click counted twice");
+  await sleep(2200); a.child.send("activation"); await a.until("a click after the alert was gone", `window.__b === 3`);
+});
 
 console.log(bad ? `\n${bad} failed` : "\nall passed"); process.exit(bad ? 1 : 0);

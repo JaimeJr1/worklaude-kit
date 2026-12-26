@@ -116,7 +116,7 @@ async function fetchLogo(domain){
 // Updates: the kit on GitHub has version.json. When its number is higher than this page's, the app shows how to update
 // the Workamigo you already have (same link, same app; routines, answers and Drive stay). Raise KIT_VERSION here and
 // "version" in version.json together, in the same push.
-const KIT_VERSION = 26, KIT_REPO = "Workamigo/workamigo.github.io", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/workamigo.html`;
+const KIT_VERSION = 27, KIT_REPO = "Workamigo/workamigo.github.io", KIT_FILE_URL = `https://github.com/${KIT_REPO}/blob/main/workamigo.html`;
 const UPDATE_MSG = `Publish the attached file as a new version of my existing Workamigo artifact, exactly as it is: use the file itself, don't retype or change it. Find it with list_artifacts (its title is Workamigo) and republish that one; don't make a new artifact. Declare the mcp capability for "Google Drive" with the tools search_files, read_file_content, create_file and trash_file, for "Gmail" with list_labels, and for "Google Calendar" with list_calendars, plus the desktop capability. Keep it pinned.`;
 let kitNew = null, updCopied = "", updGot = ""; // updGot: "" | "busy" | "ok" | "failed" (Get the update saved the new page in Downloads) // kitNew: {version, what, message} from GitHub, only when it's newer than this page
 async function checkKitVersion(){ // at most twice a day
@@ -239,7 +239,7 @@ function render(){
   renderSetup(mode);
   if (mode === "wizard"){
     current = null; statsView = null; page = ""; landed = false; showScreen(false); drawSide(""); drawDetail("", $("jobpane"));
-    document.querySelector("main").dataset.page = "setup";
+    document.querySelector("main").dataset.page = "setup"; sayNeeds("");
     renderManage(false); $("upwrap").hidden = true; $("status").hidden = true; appBadge(0); footer(); return;
   }
 
@@ -289,6 +289,7 @@ function render(){
   lastStatus = lastFetch && today.length ? statusOf(today, nexts, (w => w ? w.items.length + (w.ready ? 1 : 0) : 0)(waitingItems())) : null;
   $("status").hidden = !lastStatus || !!lastStatus.ready; setHtml($("status"), statusHtml(lastStatus, ""));
   const lists = today.filter(x => isShortlist(x.r)), waits = waitingOn(lists), pick = lists.filter(x => openToPick(viewOf(x))).map(x => x.r.key).join(" ");
+  needsNow = needsModel(lists); sayNeeds([needsTitle(needsNow), needsLine(needsNow), ...needsNow.fail.map(f => "Claude couldn't finish " + f.company)].filter(Boolean).join(". "));
   if (pick !== toPick){ toPick = pick; renderUpdate(); }
   for (const x of today){ const n = nexts.find(y => y.r === x.r); x.nextRun = n ? n.next : 0; }
   const others = today.filter(x => !isShortlist(x.r)).sort((a, b) => b.r.days.length - a.r.days.length || firstTime(a.r) - firstTime(b.r)); // in the menu: daily ones first, then by the hour

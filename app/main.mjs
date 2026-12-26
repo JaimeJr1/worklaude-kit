@@ -4,7 +4,7 @@ import {app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, protocol, 
 import electronUpdater from "electron-updater"; import {EventEmitter} from "node:events";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import {fileURLToPath} from "node:url";
 import {cleanEnv, findClaude, WlError} from "./lib/common.mjs";
-import {createComputer} from "./lib/computer.mjs"; import {createDrive} from "./lib/drive.mjs"; import {createSettings} from "./lib/settings.mjs"; import {createSetup} from "./lib/setup.mjs"; import {createUpdates} from "./lib/updates.mjs";
+import {createComputer} from "./lib/computer.mjs"; import {createDrive} from "./lib/drive.mjs"; import {createSettings} from "./lib/settings.mjs"; import {createSetup, createAlerts} from "./lib/setup.mjs"; import {createUpdates} from "./lib/updates.mjs";
 
 const NAME = "Workamigo", here = path.dirname(fileURLToPath(import.meta.url)), PAGE = "wl-app://page/", ICON = path.join(here, "icon", process.platform === "win32" ? "icon.ico" : "icon.png");
 // Tests use another home folder, a stand-in for Claude Code and ready answers to questions. Never in the app people get.
@@ -12,6 +12,7 @@ const T = app.isPackaged ? {} : {home: process.env.WL_HOME, tmp: process.env.WL_
 const note = o => { if (T.log) fs.appendFileSync(T.log, JSON.stringify(o) + "\n"); };
 const answer = kind => { try { return JSON.parse(fs.readFileSync(T.answers, "utf8"))[kind]; } catch { return undefined; } };
 app.setName(NAME);
+if (process.platform === "win32") app.setAppUserModelId("io.github.workamigo"); // the id of the Start menu shortcut (appId in builder.config.mjs): without it Windows may show no notifications
 app.setPath("userData", T.data || path.join(app.getPath("appData"), "io.github.workamigo")); // stays the same if the name ever changes
 
 const POLICY = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
@@ -19,7 +20,7 @@ const TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; cha
 protocol.registerSchemesAsPrivileged([{scheme: "wl-app", privileges: {standard: true, secure: true}}]);
 
 const DOWNLOAD = "https://workamigo.github.io/"; // where an app that can't replace itself sends the person
-let win = null, computer, drive, settings, setup, updates, leaving = false, waiting = null;
+let win = null, pendingNeeds = false, fakeFocus = null, computer, drive, settings, setup, updates, leaving = false, waiting = null;
 const watches = new Map(), runs = new Map();
 const send = ev => { if (win && !win.isDestroyed()) win.webContents.send("wl:event", ev); };
 const visible = () => !!win && !win.isDestroyed() && (win.isVisible() || !!T.data) && !win.isMinimized(); // a test's window is never shown
@@ -59,12 +60,12 @@ const ASK = {
 // The setup calls take nothing from the page (notify takes a kind and a number, checked in rules.mjs): what the page passes is dropped.
 for (const k of ["claudeState", "installClaude", "signIn", "stopSignIn", "signInOther", "driveState", "openConnectors"]) ASK["host." + k] = () => setup[k]();
 ASK["host.updateState"] = () => updates.state(); ASK["host.updateNow"] = () => updates.installNow();
-ASK["host.notify"] = (kind, n) => setup.notify(kind, n);
+ASK["host.notify"] = (...a) => setup.notify(...a); // every argument goes on: an extra one is refused in rules.notifyArgs
 for (const k of ["exists", "readFile", "writeFile", "rm", "mkdir", "readdir", "copyFile"]) ASK["fs." + k] = (...a) => computer.fs[k](...a);
 for (const k of ["has", "hasClaudeExt", "openInChrome", "openFile", "openLink", "logo", "quote"]) ASK["host." + k] = (...a) => computer.host[k](...a);
 
 const fromPage = e => !!win && e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.startsWith(PAGE);
-ipcMain.on("wl:start", e => { e.returnValue = fromPage(e) ? {name: NAME, platform: process.platform, home, tmp, settings: settings.get()} : null; });
+ipcMain.on("wl:start", e => { e.returnValue = fromPage(e) ? {name: NAME, platform: process.platform, home, tmp, settings: settings.get(), needs: takeNeeds()} : null; });
 ipcMain.handle("wl:ask", async (e, what, args) => {
   try {
     if (!fromPage(e) || !Object.hasOwn(ASK, what) || !Array.isArray(args)) throw new WlError("not_allowed", "the app doesn't do that");
@@ -94,6 +95,7 @@ function openWindow(){
   win.webContents.on("render-process-gone", () => { stopPage(); if (!leaving) win.reload(); });
   win.on("page-title-updated", e => e.preventDefault());
   win.on("show", () => { stopWaiting(); drive.wake(); }); win.on("restore", () => drive.wake()); win.on("focus", () => drive.wake());
+  win.on("focus", () => { if (process.platform === "win32") win.flashFrame(false); });
   win.on("close", closing);
   win.on("closed", () => { stopPage(); win = null; });
   win.loadURL(PAGE + "index.html");
@@ -117,7 +119,34 @@ function inUse(){ if (computer.busy()) usedAt = Date.now(); return Date.now() - 
 setInterval(() => { if (computer) inUse(); }, 1000).unref();
 function stopWaiting(){ clearInterval(waiting); waiting = null; }
 function quit(){ leaving = true; stopWaiting(); app.quit(); }
+const takeNeeds = () => { const was = pendingNeeds; pendingNeeds = false; return was; }; // a click that came while there was no page: the next page hears it once
 const back = () => { if (!win) openWindow(); else { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } };
+
+// A job needs the person: a notification the person can click, and a signal that works without notifications.
+const alerting = new Set(); // a notification is kept until it is clicked or closed, or it would be gone before the click
+let lastKind = "found", lastClick = 0, lastRoute = null;
+function activate(kind, fromCentre){
+  if (fromCentre !== lastRoute && Date.now() - lastClick < 2000) return; // the same click, arriving by the other route
+  lastClick = Date.now(); lastRoute = fromCentre;
+  const live = !!win && !win.isDestroyed();
+  back();
+  if (kind === "needs"){ if (live) send({open: "needs"}); else pendingNeeds = true; } // the new window's page asks at start-up (takeNeeds)
+}
+function showAlert(m, needs){
+  const kind = needs ? "needs" : "found"; lastKind = kind;
+  if (T.data){ note({notify: m.body}); return; }
+  if (!Notification.isSupported()) throw new Error("notifications aren't supported");
+  const n = new Notification({title: m.title, body: m.body}), drop = () => alerting.delete(n);
+  alerting.add(n);
+  n.on("click", () => { drop(); activate(kind, false); });
+  n.on("close", drop);
+  n.on("failed", (_e, error) => { drop(); note({notifyFailed: String(error).slice(0, 200)}); }); // a Mac app without Apple's signature gets this
+  n.show();
+}
+const alert = createAlerts({show: async (m, needs) => showAlert(m, needs), log: note,
+  focused: () => fakeFocus !== null ? fakeFocus : !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused(),
+  flash: () => { if (T.data) note({signal: "flash"}); else if (win && !win.isDestroyed()) win.flashFrame(true); },
+  bounce: () => { if (T.data) note({signal: "bounce"}); else if (app.dock) app.dock.bounce("informational"); }});
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -146,7 +175,8 @@ else {
       openPath: T.data ? async p => { note({openPath: p}); return ""; } : p => shell.openPath(p)});
     setup = createSetup({claude, env, home, tmp, log: note, openLink: url => computer.host.openLink(url),
       install: T.data ? () => T.install ? {cmd: process.env.WL_NODE, args: [T.install]} : null : undefined, // a test never runs the real installer
-      ...(T.data ? {openTerminal: async s => note({openTerminal: !!(s.file || s.cmd)}), notify: async m => note({notify: m.body})} : {notify: m => { const n = new Notification(m); n.on("click", back); n.show(); }})});
+      ...(T.data ? {openTerminal: async s => note({openTerminal: !!(s.file || s.cmd)})} : {}), notify: alert});
+    if (process.platform === "win32" && Notification.handleActivation) Notification.handleActivation(() => activate(lastKind, true)); // a click in the notification centre, after the object is gone
     // An app without Apple's signature can't replace itself on a Mac, and neither can one that was opened from the disk image: they only say that a new one is there.
     const signed = (() => { try { return JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8")).signed || {}; } catch { return {}; } })();
     updates = createUpdates({updater: app.isPackaged ? updater(endAll) : Object.assign(new EventEmitter(), {checkForUpdates: async () => null}), version: app.getVersion(), busy: inUse, token: () => new electronUpdater.CancellationToken(),
@@ -163,6 +193,7 @@ else {
     s.setPermissionRequestHandler((_w, p, cb) => cb(ok(p))); s.setPermissionCheckHandler((_w, p) => ok(p));
     s.on("will-download", e => e.preventDefault());
     openWindow();
-    if (T.data) process.on("message", m => { if (m === "close" && win) win.close(); if (m === "reload" && win) win.webContents.reload(); }); // the test presses the window's own button
+    if (T.data) process.on("message", m => { if (m === "close" && win) win.close(); if (m === "reload" && win) win.webContents.reload();
+      if (m === "click-needs") activate("needs", false); if (m === "activation") activate(lastKind, true); if (m === "focus") fakeFocus = true; if (m === "blur") fakeFocus = false; }); // the test presses the window's own button
   });
 }

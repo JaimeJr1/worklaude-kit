@@ -1,4 +1,4 @@
 {
-  "version": 26,
-  "what": "More internships in every field, from more job lists. Workamigo now lets Claude open job sites before your first search, so it isn't wasted, and shows which other sites have jobs for you. Searches are faster and no longer skip jobs you haven't seen."
+  "version": 27,
+  "what": "Workamigo tells you when a job needs you: a card above your jobs, and an alert from the app when you're doing something else. Claude asks for each thing once, uses the answers you already saved, and yes-or-no questions have buttons."
 }

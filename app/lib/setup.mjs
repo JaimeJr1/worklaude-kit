@@ -36,7 +36,7 @@ function openHere(spec){
 }
 
 export function createSetup({claude, env, home, tmp, openLink, openTerminal = openHere, notify, install, platform = process.platform, log = () => {},
-  installMs = 5 * 6e4, signInMs = 5 * 6e4, driveMs = 2e4, statusMs = 15e3, cleanupMs = 10 * 6e4, gapMs = 3000, noteMs = 60000}){
+  installMs = 5 * 6e4, signInMs = 5 * 6e4, driveMs = 2e4, statusMs = 15e3, cleanupMs = 10 * 6e4, gapMs = 3000, noteMs = 60000, needsMs = 10000}){
   const E = cleanEnv(env, home), procs = new Set(), folders = new Map();
   for (const k of ["BASH_ENV", "ENV"]) delete E[k]; // bash would run what they name before Anthropic's installer
   let sign = null, installing = null;
@@ -155,10 +155,10 @@ export function createSetup({claude, env, home, tmp, openLink, openTerminal = op
   });
 
   const openConnectors = async () => { if (!soon("page", gapMs)) await openLink(CONNECTORS); return true; };
-  async function notifyFound(kind, n){
-    const m = rules.notifyArgs(kind, n);
-    if (soon("note", noteMs)) return false;
-    try { await notify(m); return true; } catch { return false; }
+  async function notifyFound(kind, n, ...extra){
+    const m = rules.notifyArgs(kind, n, ...extra), key = kind === "needs" ? "needs" : "note"; // each kind has its own time limit
+    if (soon(key, key === "needs" ? needsMs : noteMs)) return false;
+    try { const shown = await notify(m, kind) !== false; if (!shown) opened[key] = 0; return shown; } catch { opened[key] = 0; return false; }
   }
 
   async function stopAll(){
@@ -166,4 +166,18 @@ export function createSetup({claude, env, home, tmp, openLink, openTerminal = op
     for (const dir of [...folders.keys()]) drop(dir);
   }
   return {claudeState, installClaude, signIn, stopSignIn, signInOther, driveState, openConnectors, notify: notifyFound, stopAll};
+}
+
+// What the app does for a notification, with the parts that need Electron given in. "found" is only shown. "needs" is for a person
+// who isn't looking: nothing when the window is visible and focused; otherwise the notification AND a signal that works without
+// notifications (Windows: the taskbar button flashes; Mac: the Dock icon bounces once). One failing never stops the other.
+export function createAlerts({show, focused, flash, bounce, platform = process.platform, log = () => {}}){
+  return async (m, kind) => {
+    if (kind !== "needs"){ await show(m, false); return true; }
+    if (focused()) return false;
+    let done = false;
+    try { await show(m, true); done = true; } catch (e){ log({notifyFailed: String(e && e.message || e).slice(0, 200)}); }
+    try { if (platform === "win32") { flash(); done = true; } else if (platform === "darwin") { bounce(); done = true; } } catch (e){ log({signalFailed: String(e && e.message || e).slice(0, 200)}); }
+    return done;
+  };
 }

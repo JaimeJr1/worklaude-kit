@@ -27,10 +27,11 @@ const same = (a, b, msg) => must(JSON.stringify(a) === JSON.stringify(b), `${msg
 const PIECES = ["const DONE_STATUS = ", "function numsIn(kind, id){", "const saveNums = ", "function fillState(id){", "const doneFor = ",
   "const stoppedRun = ", "const resultsOf = ", "const HOLD_FOR = ", "function openJobs(id, items){", "function openList(key){", "const pausedHere = ", "let pauseBusy = ", "async function syncPause(){",
   "const skipWait = ", "function busyOn(id){", "function skipOpen(key){", "function skipDue(){", "function openNoteHtml(x){",
+  "const calmStatus = ", "const needsYou = ", "const FAIL_AGE = ", "const failOk = ", "const failedNow = ", "const questionsOf = ", "function needsModel(lists){", "function needsLine(m){", "const needsTitle = ", "function needCardHtml(m){",
   "let lastStatus = ", "const plural = ", "const listed = ", "function waitingOn(today){", "function statusOf(today, coming, mine = 0){", "function statusHtml(st, here){",
   "function runLock(r, now = Date.now()){", "const lockNote = "];
 const LOGIC = ["const HOST = null; let fillPhase = '', access = 'granted', ccHere = 'ok', lastView = null; const APP_NAME = 'Workamigo';", ...PIECES.map(piece),
-  "return {openJobs, openList, syncPause, skipOpen, skipDue, openNoteHtml, statusOf, statusHtml, runLock, lockNote, skipWait, set: o => { if ('fillPhase' in o) fillPhase = o.fillPhase; if ('access' in o) access = o.access; if ('ccHere' in o) ccHere = o.ccHere; if ('lastView' in o) lastView = o.lastView; }};"].join("\n");
+  "return {calmStatus, needsModel, needsLine, needsTitle, needCardHtml, openJobs, openList, syncPause, skipOpen, skipDue, openNoteHtml, statusOf, statusHtml, runLock, lockNote, skipWait, set: o => { if ('fillPhase' in o) fillPhase = o.fillPhase; if ('access' in o) access = o.access; if ('ccHere' in o) ccHere = o.ccHere; if ('lastView' in o) lastView = o.lastView; }};"].join("\n");
 
 const R = {key: "job-shortlist", name: "Daily job shortlist", action: "fill"}, NEWS = {key: "news", name: "Morning news"};
 const DAY = 864e5, t0 = Date.now();
@@ -53,12 +54,12 @@ function world({lists = [{id: "f1", items: jobs(6)}], fill = {}, applied = {}, r
     inLog: () => false, routines: [R, NEWS], isShortlist: r => !!r && r.action === "fill", canChat: () => true, findClaude: async () => "claude",
     remoteTrigger: async (bin, req) => { calls.push(req); if (fail) throw new Error("no answer"); return {}; },
     render: () => { draws.n++; }, esc: s => String(s).replace(/[&<>"]/g, c => "&#" + c.charCodeAt(0) + ";"), fmtWhen: t => "at " + t, fmtTime: t => "at " + t,
-    viewOf: x => ({r: x.r, listId: x.id || "", sid: "", items: x.items || []}), answerSent: () => false,
+    viewOf: x => ({r: x.r, listId: x.id || "", sid: "", items: x.items || []}), answerSent: () => false, jobGone: () => false, logoHtml: c => `<span class="logo">${String(c).replace(/[<>]/g, "")[0]}</span>`, clip: (t, n) => String(t || "").slice(0, n),
     planOf: v => ({go: v.items.filter(it => it.status === "new" && !new Set(JSON.parse(lsGet("applied:" + v.listId) || "[]")).has(it.n)), swap: []}),
     RUN_GAP: 30*6e4, fileTime: f => Date.parse(f.createdTime),
   };
   const P = new Function(...Object.keys(stand), LOGIC)(...Object.values(stand));
-  return {P, store, lsGet, filling, upNext, applying, prechecking, calls, draws, files, entries};
+  return {P, store, lsGet, lsSet, filling, upNext, applying, prechecking, calls, draws, files, entries};
 }
 const review = (ago = 1000) => ({status: "review", at: t0 - ago});
 const row = (items, more = {}) => ({r: R, id: "f1", f: {id: "f1"}, status: "worked", items, ...more});
@@ -260,14 +261,72 @@ await check("The page draws the line on Today and on an open routine, from one p
   must(page.includes(`<div id="status" hidden></div>`), "no place for it on Today");
   const render = piece("function render(){");
   must(render.includes("skipDue();") && render.includes(`lastStatus = lastFetch && today.length ? statusOf(today, nexts, (w => w ? w.items.length + (w.ready ? 1 : 0) : 0)(waitingItems())) : null;`) && render.includes(`setHtml($("status"), statusHtml(lastStatus, ""));`), "render does not draw it");
-  must(piece("function detailHtml(x){").includes("${statusHtml(lastStatus, r.key)}"), "an open routine does not show it");
+  must(piece("function detailHtml(x){").includes("statusHtml(jobs && (needsNow.need.length || needsNow.fail.length) ? calmStatus(lastStatus) : lastStatus, r.key)"), "an open routine does not show it");
   must(page.includes(`ev.target.closest(".row,.status")`), "pressing the line opens nothing");
   must(page.includes(`if (act === "skipopen") return skipOpen(key);`), "the link does not use skipOpen");
   must(/\n\.status\{/.test(page) && /\n\.status \.sdot\{[^}]*border-radius:50%/.test(page), "no look for it");
   must(!/\.sdot\{[^}]*border:/.test(page), "the mark is an open circle");
 });
+// --- what waits for you, and the card on Jobs ----------------------------------------------------------------------------
+const need = (n, more) => ({n, company: "Toshiba", status: "new", ...more});
+const model = (items, fill = {}, more = {}) => { const w = world({fill: {f1: fill}, ...more}); return {w, m: w.P.needsModel([row(items)])}; };
+const said = ({w, m}) => [w.P.needsTitle(m), w.P.needsLine(m)];
+await check("The card says what each kind of status waits for, and names the job", () => {
+  same(said(model([need(1, {status: "review"})])), ["1 job needs you", "Toshiba: the form is filled in. Check it and press Submit"], "review");
+  same(said(model([need(1, {status: "signin"})], {1: {status: "signin", wait: "", at: t0}})), ["1 job needs you", "Toshiba: sign in on its site"], "sign-in");
+  same(said(model([need(1, {status: "signin"})], {1: {status: "signin", wait: "check", at: t0}})), ["1 job needs you", "Toshiba: stopped at a bot check"], "bot check");
+  same(said(model([need(1, {status: "signin"})], {1: {status: "signin", wait: "failed", at: t0}})), ["1 job needs you", "Toshiba: stopped. Open it and press Try again"], "stopped");
+  same(said(model([need(1, {questions: [1, 2, 3, 4].map(i => ({q: "Q" + i}))})])), ["1 job needs you", "Toshiba: 4 questions to answer"], "four questions");
+  same(said(model([need(1, {questions: [1, 2, 3].map(i => ({q: `Reference #${i} for Toshiba: name, phone and email?`})).concat({q: "Do you agree to a background check? (Yes/No)"})})])), ["1 job needs you", "Toshiba: 2 questions to answer"], "three references are one question, as in the box");
+  same(said(model([need(1, {question: "Your phone number"})])), ["1 job needs you", "Toshiba: 1 question to answer"], "one question");
+});
+await check("Several jobs: a count of each kind, in the order forms, questions, sign-ins", () => {
+  const items = [need(1, {status: "review"}), need(2, {status: "review"}), need(3, {question: "Phone"}), need(4, {status: "signin"}), need(5)];
+  same(said(model(items, {4: {status: "signin", wait: "check", at: t0}})), ["4 jobs need you", "2 forms to check and submit, 1 question to answer, 1 bot check to do yourself"], "four jobs");
+  same(said(model(items.slice(0, 3)))[0], "3 jobs need you", "title");
+  const one = model([need(1, {status: "review"}), need(2, {status: "review"})]);
+  same(said(one), ["2 jobs need you", "2 forms to check and submit"], "two forms");
+  must(one.w.P.needCardHtml(one.m).includes(">See them<") && model([need(1, {status: "review"})]).w.P.needCardHtml(model([need(1, {status: "review"})]).m).includes(">See it<"), "the button says See it for one and See them for several");
+});
+await check("A job Claude is on, one marked applied and one not for me wait for nothing; another job being filled doesn't hide the card", () => {
+  const items = [need(1, {status: "review"}), need(2, {status: "review"}), need(3, {status: "review"}), need(4)], w = world({applied: {f1: [2]}});
+  w.lsSet("nope:f1", "[3]"); w.filling.set("f1", [4]);
+  same(w.P.needsModel([row(items)]).need.map(x => x.n), [1], "who waits");
+});
+await check("A failed job within 3 days that isn't dismissed gets its own line: See why and OK", () => {
+  const items = [need(1, {failed: t0 - 1000}), need(2, {failed: t0 - 4 * DAY}), need(3, {failed: t0 - 5000}), need(4, {failed: 0})], w = world();
+  w.lsSet("failok:f1", JSON.stringify({3: t0 - 5000}));
+  const m = w.P.needsModel([row(items)]);
+  same(m.fail.map(x => x.n), [1], "which failed jobs show");
+  const html = w.P.needCardHtml(m);
+  must(html.includes("Claude couldn&#39;t finish Toshiba") || html.includes("Claude couldn't finish Toshiba"), "its words: " + html);
+  must(html.includes(">See why<") && html.includes(">OK<") && html.includes(`data-act="seewhy"`) && html.includes(`data-act="failok"`) && !html.includes(">See it<"), "buttons: " + html);
+  same(w.P.needsTitle(m), "", "a failed job alone is not a job that needs you");
+  const dismissedAgain = items[0]; w.lsSet("failok:f1", JSON.stringify({1: dismissedAgain.failed, 3: t0 - 5000}));
+  same(w.P.needsModel([row(items)]).fail.length, 0, "dismissed");
+  dismissedAgain.failed = t0 - 500; same(w.P.needsModel([row(items)]).fail.map(x => x.n), [1], "a newer failure of the same job shows again");
+});
+await check("A needs card and a failed line together; nothing at all draws nothing", () => {
+  const {w, m} = model([need(1, {status: "review"}), need(2, {failed: t0 - 100})]);
+  const html = w.P.needCardHtml(m);
+  must(html.includes(">See it<") && html.includes(">See why<"), html);
+  same(w.P.needCardHtml(w.P.needsModel([row([need(1)])])), "", "an empty card");
+});
+await check("A company's name is text, never markup, in the card", () => {
+  const bad = `<img src=x onerror="window.__hacked=1">`, {w, m} = model([need(1, {status: "review", company: bad}), need(2, {company: bad, failed: t0 - 1})]);
+  const html = w.P.needCardHtml(m);
+  must(!html.includes("<img") && html.includes("&#60;img"), "the card holds markup: " + html);
+});
+await check("While the card shows, the busy line is the small one and no longer repeats what waits", () => {
+  const w = world(), busy = {tone: "busy", key: "", text: "Claude is filling 2 applications in Chrome. Waiting for you meanwhile: 1 question to answer."};
+  const calm = w.P.calmStatus(busy), html = w.P.statusHtml(calm, "");
+  same(calm.text, "Claude is filling 2 applications in Chrome.", "the text");
+  must(html.includes('class="status busy quiet"') && !html.includes("Waiting for you"), html);
+  same(w.P.calmStatus({tone: "you", text: "x"}).quiet, undefined, "other lines stay as they are");
+  same(w.P.calmStatus(null), null, "no line");
+});
 await check("No em dashes in the new text", () => {
-  const src = PIECES.slice(5).map(piece).join("\n") + piece("function runBarHtml(v){");
+  const src = PIECES.slice(5).filter(x => !x.includes("questionsOf")).map(piece).join("\n") + piece("function runBarHtml(v){");
   must(!/[—–]/.test(src), "a dash that is not a plain one");
 });
 

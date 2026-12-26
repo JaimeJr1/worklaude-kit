@@ -210,6 +210,24 @@ function showTab(){ // a small window's menu scrolls sideways: the open tab come
   const n = nav.getBoundingClientRect(), r = t.getBoundingClientRect(), over = r.right - (n.right - 104), under = r.left - (n.left + 12);
   if (under < 0) nav.scrollLeft += under; else if (over > 0) nav.scrollLeft += Math.min(over, under);
 }
+// The card on Jobs and the system alert lead here. Nothing opens by itself: only a press does.
+function goCheck(at){ // Check and submit, with that job open
+  landed = true; statsView = null; menuOpen = false; formState = null; seenBubbles = null; allUpdates = false; current = null; page = "check"; sel = at ? {id: at.id, n: at.n} : null;
+  render(); window.scrollTo(0, 0); showTab();
+}
+function seeWhy(id, n, rk){ // the failed job, picked in Jobs: it stays where it is in the list
+  landed = true; statsView = null; menuOpen = false; formState = null; seenBubbles = null; allUpdates = false; page = "manage"; current = rk; sel = {id, n};
+  loadHistory(rk); render(); showTab();
+  const row = document.querySelector(".job.on"); if (row && row.scrollIntoView) row.scrollIntoView({block: "nearest"});
+}
+function failOkSet(id, n){ const o = failOk(id), s = fillState(id)[n]; o[n] = (s && s.at) || 0; lsSet("failok:" + id, JSON.stringify(o)); render(); }
+function openNeeds(){ // the person pressed the system alert: Check and submit, or the failed job in Jobs when that is all that was new
+  const a = lastAlert;
+  if (a && !a.check && a.failed) return seeWhy(a.failed.id, a.failed.n, a.failed.rk);
+  goCheck(needsNow.need[0]);
+}
+let saidNeeds = "";
+function sayNeeds(t){ if (t === saidNeeds) return; saidNeeds = t; const l = $("live"); if (l) l.textContent = t; } // the spoken line: it never takes focus or opens anything
 function openPage(key){ // a press in the menu
   const typed = $("nav").contains(document.activeElement);
   landed = true; // a press before the feed is in: the app no longer opens on the jobs by itself

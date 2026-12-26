@@ -88,6 +88,7 @@ textarea.block{width:100%;min-height:180px;font:14px/1.5 var(--mono);color:var(-
 .sr .ok{color:var(--ok);font-size:14px;font-weight:500}
 .sr .wait{color:var(--faint);font-size:14px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#live{position:fixed;top:0;left:0} /* below the page it made every screen a pixel too tall, and Windows drew a scroll bar */
 .foot{font-size:14px;color:var(--faint);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
 .footbtns{display:flex;gap:16px}
 .foot button{font:500 14px var(--body);background:none;border:none;color:var(--muted);text-decoration:underline;cursor:pointer;padding:0}
@@ -349,3 +350,6 @@ main.fold-companies #left>:not(.sechead){display:none}
 main.fold-waiting .waitcard>:not(.wtitle),main.fold-streak .streakcard>:not(.sk-head){display:none}
 main.fold-streak .sk-head,main.fold-waiting .wtitle{font-size:inherit}
 .appupd{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px;border-style:solid}
+.yn{display:flex;gap:8px}
+.jobcard .ask .yn button{min-height:44px;min-width:84px;border:1px solid var(--faint);border-radius:8px;background:var(--bg);color:var(--fg);font:600 16px var(--body);cursor:pointer}
+.jobcard .ask .yn button[aria-pressed=true]{background:var(--btn);color:var(--onbtn);border-color:var(--btn)}

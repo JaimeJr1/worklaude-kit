@@ -246,3 +246,4 @@ OS = (HOST && HOST.platform) || (/Windows/i.test(navigator.userAgent) ? "win32" 
     desk.install.request().then(r => { if (r === "installed") b.hidden = true; }).catch(() => {});
   };
 })();
+if (HOST && typeof HOST.onOpenNeeds === "function") try { HOST.onOpenNeeds(openNeeds); } catch {} // an older app has none: the card is still there
