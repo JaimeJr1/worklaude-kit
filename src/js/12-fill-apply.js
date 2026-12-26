@@ -46,6 +46,21 @@ async function goApply(){ // once, for exactly those jobs, minus any that were p
     return ok;
   } finally { goingApply = false; }
 }
+// A status that waits for you goes to the app, which may show a system alert. Only where a status is written (put, continueSignin):
+// never from render() or settleJob, so a redraw, a restart or a button of yours can't say it again. Collected for 1.5 s: one alert.
+const ALERT_WAIT = 1500;
+let alertSet = new Map(), alertTimer = null, lastAlert = null; // job -> {id, n, rk: its routine, failed}; lastAlert: what the person's press on the alert opens
+function alertNew(v, it, status){
+  if (!["question", "signin", "review", "failed"].includes(status) || typeof HOST === "undefined" || !HOST || typeof HOST.notify !== "function") return;
+  alertSet.set(v.listId + ":" + it.n, {id: v.listId, n: it.n, rk: v.r && v.r.key, failed: status === "failed"});
+  if (!alertTimer) alertTimer = setTimeout(alertSend, ALERT_WAIT);
+}
+function alertSend(){
+  alertTimer = null; const all = [...alertSet.values()]; alertSet = new Map();
+  if (!all.length) return;
+  lastAlert = {check: all.some(a => !a.failed), failed: all.find(a => a.failed) || null};
+  try { Promise.resolve(HOST.notify("needs", Math.min(99, all.length))).catch(() => {}); } catch {} // an app that refuses it: the card is still there
+}
 async function fillHere(v, jobs, extra){
   const id = v.listId, key = fillKey(v);
   if (!jobs.length || filling.size || !canChat()) return false;
@@ -61,7 +76,7 @@ async function fillHere(v, jobs, extra){
     if (filling.has(id)) filling.set(id, filling.get(id).filter(n => n !== it.n));
     const cur = fillState(id); cur[it.n] = st[it.n] = {...s, at: Date.now()}; lsSet("fill:" + id, JSON.stringify(cur));
     if (s.status === "question"){ const a = numsIn("answered", id); a.delete(it.n); saveNums("answered", id, a); }
-    lines.push(fillLine(it, s));
+    lines.push(fillLine(it, s)); alertNew(v, it, s.status);
   };
   let ok = false, cl = null, told = false;
   const tell = () => { if (lines.length){ addFillMsg(key, lines.join("\n\n")); lines.length = 0; told = true; render(); } }; // to Updates, as soon as it is known
@@ -191,6 +206,7 @@ async function continueSignin(v, n, extra){
     const written = status === "review" ? (Array.isArray(x.written) ? x.written : []).filter(w => w && w.q && w.a).slice(0, 8).map(w => ({q: clip(w.q, 200), a: String(w.a).trim().slice(0, 3000)})) : [];
     const s = {...s0, status, wait, questions: qs, question: qs.map(y => y.q).join("; "), note: clip(x.note, 200), written, sess: p.sid, resume, cover, form: (safeUrl(x.form_url) && linkOk(safeUrl(x.form_url)) ? safeUrl(x.form_url) : "") || s0.form || "", at: Date.now()};
     const st = fillState(id); st[n] = s; lsSet("fill:" + id, JSON.stringify(st));
+    alertNew(v, it, status);
     if (status === "question"){ const a = numsIn("answered", id); a.delete(n); saveNums("answered", id, a); }
     if (status === "review" || status === "skipped") logApp(it, s);
     reclaim(it, status);

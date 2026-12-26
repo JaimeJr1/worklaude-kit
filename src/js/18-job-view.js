@@ -32,6 +32,40 @@ const wentWrong = x => (x.status === "failed" || x.status === "missed") && !x.ol
 const looksAt = x => wentWrong(x) || (viewOf(x).needsYou ? "Waiting for you" : ""); // the dot on a routine's tab
 // Waiting for you: a filled form to check, a sign-in, or a question. These are listed under Check and submit, not under Jobs.
 const needsYou = (v, it, done, no) => !done.has(it.n) && !no.has(it.n) && (it.status === "review" || it.status === "signin" || (!!(it.question || it.questions) && !answerSent(v.r, v.listId, it.n)));
+// What waits for you across the shortlists on screen, and what stopped. The card on Jobs and the spoken line both come from here.
+const FAIL_AGE = 3*864e5; // a job that failed longer ago than this is no longer news
+const failOk = id => { try { const o = JSON.parse(lsGet("failok:" + id) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; } }; // {job: when it failed}: OK was pressed for that failure
+const failedNow = (v, it, done, no) => !!it.failed && !done.has(it.n) && !no.has(it.n) && Date.now() - it.failed < FAIL_AGE && failOk(v.listId)[it.n] !== it.failed && !(filling.get(v.listId) || []).includes(it.n) && !jobGone(it);
+let needsNow = {need: [], fail: []}; // set by render()
+function needsModel(lists){ // {need: [{key, id, n, company, kind, q}], fail: [{key, id, n, company}]}; key: the routine
+  const need = [], fail = [];
+  for (const x of lists){
+    const v = viewOf(x), done = doneFor(v.listId, v.items), no = numsIn("nope", v.listId), st = fillState(v.listId);
+    for (const it of v.items){
+      const at = {key: x.r.key, id: v.listId, n: it.n, company: String(it.company || "")};
+      if (needsYou(v, it, done, no)){
+        const wait = (st[it.n] || {}).wait;
+        need.push({...at, kind: it.status === "review" ? "form" : it.status === "signin" ? (wait === "check" ? "bot" : wait === "failed" ? "stuck" : "signin") : "ask", q: it.questions ? it.questions.length : 1});
+      } else if (failedNow(v, it, done, no)) fail.push({...at, note: clip(it.note, 120)});
+    }
+  }
+  const first = k => (k === "form" ? 0 : 1);
+  return {need: need.sort((a, b) => first(a.kind) - first(b.kind)), fail};
+}
+function needsLine(m){ // plain text: the caller escapes it
+  const o = m.need.length === 1 ? m.need[0] : null;
+  if (o) return o.company + ": " + {form: "the form is filled in. Check it and press Submit", ask: plural(o.q, "question") + " to answer", signin: "sign in on its site", bot: "stopped at a bot check", stuck: "stopped. Open it and press Try again"}[o.kind];
+  const k = c => m.need.filter(x => x.kind === c), q = k("ask").reduce((a, x) => a + x.q, 0);
+  return [k("form").length ? plural(k("form").length, "form") + " to check and submit" : "", q ? plural(q, "question") + " to answer" : "", k("signin").length ? plural(k("signin").length, "sign-in") + " to do" : "",
+    k("bot").length ? plural(k("bot").length, "bot check") + " to do yourself" : "", k("stuck").length ? plural(k("stuck").length, "job") + " to try again" : ""].filter(Boolean).join(", ");
+}
+const needsTitle = m => m.need.length ? `${plural(m.need.length, "job")} ${m.need.length === 1 ? "needs" : "need"} you` : "";
+function needCardHtml(m){ // the card on Jobs: one for everything that waits, and one for each job that stopped
+  if (!m.need.length && !m.fail.length) return "";
+  const top = m.need.length ? `<div class="needs">${m.need.length === 1 ? logoHtml(m.need[0].company) : ""}<div class="txt"><b>${esc(needsTitle(m))}</b><p>${esc(needsLine(m))}</p></div><button type="button" class="cta" data-act="seeneeds">${m.need.length === 1 ? "See it" : "See them"}</button></div>` : "";
+  const bad = m.fail.slice(0, 3).map(f => `<div class="needs bad">${logoHtml(f.company)}<div class="txt"><b>${esc("Claude couldn't finish " + f.company)}</b><p>${esc(f.note || "Open it to see why.")}</p></div><button type="button" class="cta" data-act="seewhy" data-key="${esc(f.id)}" data-rk="${esc(f.key)}" data-n="${f.n}">See why</button><button type="button" class="ok" data-act="failok" data-key="${esc(f.id)}" data-n="${f.n}">OK</button></div>`).join("");
+  return `${top}${bad}${m.fail.length > 3 ? `<p class="sm">and ${m.fail.length - 3} more that weren't done</p>` : ""}`;
+}
 const openToPick = v => { const done = doneFor(v.listId, v.items), no = numsIn("nope", v.listId), asked = askedFor(v.listId, v.sid, v.r); return v.items.filter(it => tickable(it, done, no, asked) && !needsYou(v, it, done, no)).length; };
 const selected = (v, it) => !!sel && sel.id === v.listId && sel.n === it.n;
 function pickJob(id, n){ // on a small window the details open under the job, and a second press closes them
@@ -50,6 +84,7 @@ function jobRow(v, it, done, no, asked, w){
     : now ? ` <span class="asked">${now}</span>` : linedUp(id, it.n) ? ` <span class="asked">Next in line</span>` : it.status === "review" ? ` <span class="asked">Filled in</span>`
     : it.status === "signin" ? ` <span class="asked">Waiting for your sign-in</span>`
     : needsYou(v, it, done, no) ? ` <span class="asked">Needs an answer</span>`
+    : failedNow(v, it, done, no) ? ` <span class="asked" style="color:var(--bad)">Not done</span>`
     : other ? ` <span class="asked" title="${esc(claimWhy(other))}">${esc(claimTag(other))}</span>`
     : asked.has(it.n) && !jobGone(it) ? ` <span class="asked">${!fillsHere(v.r) && v.r.action === "cover_letters" ? "Drafting letter" : "Applying"}</span>` : it.status === "skipped" ? ` <span class="asked" style="color:var(--faint)">Crossed off</span>`
     : isShortlist(v.r) && jobGone(it) ? ` <span class="asked" style="color:var(--faint)">Closed</span>`
@@ -315,6 +350,7 @@ function jobPane(v, it, done, no, asked){
       ? `<textarea data-draft="${esc(dk)}" maxlength="600" placeholder="Type it once; it's saved for next time" aria-label="${esc(it.question)} (for ${esc(it.company)})">${esc(drafts.get(dk) || "")}</textarea>${known ? `<p class="sm">Filled in from your saved answers.</p>` : ""}<button type="button" class="btn" data-act="answer" data-key="${esc(id)}" data-n="${it.n}" ${busy ? "disabled" : ""}>${busy ? (filling.size ? "Wait…" : "Sending…") : fillsHere(v.r) ? "Fill it in" : "Send"}</button>`
       : `<p class="sm">Open the installed ${APP_NAME} app to answer it.</p>`}</div>`;
   }
+  if (failedNow(v, it, done, no)) ask += `<div class="ask"><p class="q"><b>Claude couldn't finish this one</b></p><p class="q">${esc(it.note || "It didn't say why.")} Tick it and press Apply to try again, or read the posting and apply there yourself.</p></div>`;
   const site = fillsHere(v.r) && !done.has(n) ? signinSite(it) : "", x = it.url && linksMap()[it.url];
   const fx = factsOf(it), bits = noteBits(it, fx);
   const facts = [["Pay", fx.pay], ["Posted", bits.posted], ["Apply by", fx.due ? dayOf(fx.due) : ""], ["Status", !it.url || off || done.has(n) ? "" : x && x.s === "dead" ? "Closed" : uncheckedHere(v, it, done, asked) ? (jobNotAsked(it) ? "Not checked yet: open it to check" : "Not checked: open it before you apply") : x && x.s === "open" ? "Still open" : ""],
