@@ -121,7 +121,7 @@ check("The old sentences that left unfilled tabs open are gone", () => {
 
 // --- the app: the Updates line and the job's row -----------------------------------------------------------------
 const rowSrc = [piece("const esc = "), piece("const DONE_STATUS = "), piece("const tickable = "), piece("function withFill("),
-  piece("function fillLine("), piece("const needsYou = "), piece("const FAIL_AGE = "), piece("const failOk = "), piece("const failedNow = "), piece("function jobRow("), piece("function jobPane("), "return {withFill, fillLine, jobRow, jobPane};"].join("\n");
+  piece("function fillLine("), piece("const needsYou = "), piece("const FAIL_AGE = "), piece("const failOk = "), piece("const failedNow = "), piece("function askFields("), piece("function jobRow("), piece("function jobPane("), "return {withFill, fillLine, jobRow, jobPane};"].join("\n");
 // What Apply saved on this computer for each job of the list (the page keeps it under "fill:<list>")
 const saved = {
   1: {status: "skipped", note: "The posting is closed."}, 3: {status: "review", written: []},
