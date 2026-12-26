@@ -110,6 +110,7 @@ function withFill(id, items){ // what Apply on this computer did, on top of what
     it.question = x.status === "question" ? x.question || it.question : "";
     it.questions = x.status === "question" && Array.isArray(x.questions) && x.questions.length ? x.questions : null;
     if ((x.status === "failed" || x.status === "skipped") && x.note) it.note = x.note;
+    it.failed = x.status === "failed" ? x.at || 0 : 0; // stays in the list, but says it was not done
   }
   return items;
 }
